@@ -1,363 +1,141 @@
 'use strict';
-
-const { test } = require('node:test');
+const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs/promises');
-const os = require('node:os');
+const { EventEmitter } = require('node:events');
 const path = require('node:path');
-const { loadNodeCliSession } = require('./helpers/node-cli-session');
-const PreviewSession = loadNodeCliSession('fake-markit.js');
-
-const source = '# 中文 heading\n\nFirst viewport.\n\n[forward][ref]\n\n[ref]: https://example.com\n';
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
-
-// This intentionally small executable exercises the real pipe/process lifecycle without
-// requiring a native build, VS Code, or a browser. Native parser equality has separate tests.
-const fakeCli = `
-'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-const readline = require('node:readline');
-const args = process.argv.slice(2);
-const value = key => args[args.indexOf(key) + 1];
-const source = fs.readFileSync(value('--page'), 'utf8');
-const output = value('-o');
-fs.mkdirSync(output, { recursive: true });
-const mode = process.env.MARKIT_FAKE_MODE || 'normal';
-const html = '<html><head><title>Preview</title></head><body class="document-mode"><div class="content"><script id="markit-page-markdown-source">' + Buffer.from(mode === 'stale' ? 'different source' : source).toString('hex') + '</script></div></body></html>';
-const frame = data => {
-  const bytes = Buffer.from('MARKIT_PREVIEW\\t' + JSON.stringify(data) + '\\n');
-  if (mode === 'fragmented') {
-    for (let index = 0; index < bytes.length; index++) process.stdout.write(bytes.subarray(index, index + 1));
-  } else process.stdout.write(bytes);
-};
-const input = readline.createInterface({ input: process.stdin });
-let stage = 0;
-input.on('line', line => {
-  if (line !== 'ack') process.exit(4);
-  fs.appendFileSync(path.join(output, 'acks'), line + '\\n');
-  if (stage++ === 0) {
-    frame({ type:'preview', operations:[{id:1,kind:'append',html:mode === 'fragmented' ? '<h1>甲😀</h1>' : '<h1>First viewport</h1>'}], consumedBytes:32,totalBytes:Buffer.byteLength(source) });
-  } else {
-    fs.writeFileSync(path.join(output, 'finished'), 'complete');
-    input.close();
-    process.exit(0);
-  }
-});
-process.stderr.write('diagnostic on stderr\\n');
-process.stdout.write('ordinary build log\\n');
-if (mode === 'malformed') process.stdout.write('MARKIT_PREVIEW\\t{not-json}\\n');
-else if (mode === 'missing-shell') frame({type:'preview',operations:[]});
-else if (mode === 'invalid') frame({type:'preview',operations:'wrong'});
-else if (mode === 'exit-error') process.exit(7);
-else if (mode === 'timeout') {} // Keep stdin alive until killed by the host.
-else frame({type:'preview',operations:[],consumedBytes:0,totalBytes:Buffer.byteLength(source),shell:html});
-`;
-
-async function fixture(t, options = {}) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'markit-stream-test-'));
-  const executable = path.join(root, 'fake-markit.js');
-  await fs.writeFile(executable, fakeCli, { mode: 0o755 });
-  const session = new PreviewSession({ root, variants: [] }, {
-    executable, startupTimeoutMs: 3000, ...options
-  });
-  session.file = path.join(root, 'source.md');
-  session.snapshot = root;
-  session.output = path.join(root, 'output');
-  session.assets = path.join(root, 'assets');
-  session.runtimeConfig = path.join(root, 'markit.json');
-  session.language = 'zh';
-  session.buffers = new Map([[session.file, source]]);
-  session.fullBuild = true;
-  await fs.writeFile(session.file, source);
-  session.pageMetadata = () => ({file:session.file,language:session.language,root,input:root,
-    output:session.output,outputFile:path.join(session.output,'source.html'),assets:session.assets,temp:root});
-  let published = 0;
-  session.readPage = async () => {
-    assert.equal(await fs.readFile(path.join(session.output, 'finished'), 'utf8'), 'complete', 'final page is read only after native completion');
-    return { ...session.pageMetadata(), markdown: source, body: '<h1>Final resolved output</h1>', offsets: [0] };
-  };
-  session.publish = async page => { published++; session.current = page; session.emit('updated', page); };
-  t.after(async () => { await session.dispose(); await fs.rm(root, {recursive:true,force:true}); });
-  return { session, root, published: () => published };
-}
-
-async function exists(file) { try { await fs.access(file); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; } }
-
-test('progressive callback precedes completion and ACK provides real producer backpressure', { timeout: 10000 }, async t => {
-  const entered = deferred(), release = deferred(), frames = [], logs = [];
-  const { session, published } = await fixture(t, { onPreview: async (page, frame) => {
-    frames.push(frame);
-    assert.equal(page.markdown, source);
-    assert.equal(page.file, session.file);
-    assert.equal(frame.renderId, session.renderId);
-    if (frame.batchId === 1) { entered.resolve(); await release.promise; }
-  }});
-  session.on('log', text => logs.push(text));
-  const rendering = session.render();
-  await entered.promise;
-  await delay(40);
-  assert.equal(frames.length, 1, 'producer cannot deliver its next batch before presentation resolves');
-  assert.equal(published(), 0);
-  assert.equal(await exists(path.join(session.output, 'finished')), false);
-  assert.equal(await exists(path.join(session.output, 'acks')), false);
-  assert(session.child?.pid, 'real subprocess still runs while the shell is presented');
-  release.resolve();
-  await rendering;
-  assert.equal(frames.length, 2);
-  assert.deepEqual(frames.map(frame => frame.batchId), [1, 2]);
-  assert.equal(frames[1].operations[0].html, '<h1>First viewport</h1>');
-  assert.equal(await fs.readFile(path.join(session.output, 'acks'), 'utf8'), 'ack\nack\n');
-  assert.equal(published(), 1);
-  assert.equal(session.fullBuild, false);
-  assert.equal(session.child, undefined);
-  assert.match(logs.join(''), /diagnostic on stderr/);
-  assert.match(logs.join(''), /ordinary build log/);
-  assert.doesNotMatch(logs.join(''), /MARKIT_PREVIEW/);
-});
-
-test('canceling an outstanding presentation suppresses ACK and stale publication; next render works', { timeout: 10000 }, async t => {
-  const entered = deferred(), release = deferred();
-  const { session, published } = await fixture(t, { onPreview: async () => { entered.resolve(); await release.promise; } });
-  const rendering = session.render();
-  await entered.promise;
-  const oldId = session.renderId;
-  session.cancelRender();
-  release.resolve();
-  await rendering;
-  assert(session.renderId > oldId);
-  assert.equal(published(), 0);
-  assert.equal(await exists(path.join(session.output, 'acks')), false);
-  assert.equal(await exists(path.join(session.output, 'finished')), false);
-  session.options.onPreview = async () => {};
-  await session.render();
-  assert.equal(published(), 1);
-  assert(session.current.renderId > oldId);
-});
-
-test('real pipe preserves fragmented UTF-8 frames through the Node fixture launcher', { timeout: 10000 }, async t => {
-  const frames = [];
-  const { session, published } = await fixture(t, {
-    environment: { MARKIT_FAKE_MODE: 'fragmented' },
-    onPreview: async (_page, frame) => frames.push(frame)
-  });
-  await session.render();
-  assert.equal(frames.length, 2);
-  assert.deepEqual(frames.map(frame => frame.batchId), [1, 2]);
-  assert.equal(frames[1].operations[0].html, '<h1>甲😀</h1>');
-  assert.equal(await fs.readFile(path.join(session.output, 'acks'), 'utf8'), 'ack\nack\n');
-  assert.equal(published(), 1);
-  assert.equal(session.child, undefined);
-});
-
-test('each repeated render starts fresh batch IDs and advances render identity', { timeout: 10000 }, async t => {
-  const identities = [];
-  const { session, published } = await fixture(t, { onPreview: async (_page, frame) => identities.push([frame.renderId, frame.batchId]) });
-  await session.render();
-  await session.render();
-  assert.deepEqual(identities, [[1,1],[1,2],[2,1],[2,2]]);
-  assert.equal(published(), 2);
-});
-
-for (const [mode, expected] of [
-  ['malformed', /JSON|Unexpected|property name/i],
-  ['missing-shell', /omitted its shell/],
-  ['invalid', /Invalid Markit preview stream frame/],
-  ['stale', /stale preview source map/],
-  ['exit-error', /Markit exited \(7\)/],
-  ['timeout', /Timed out rendering/]
-]) {
-  test(`stream failure ${mode} rejects, clears child and never publishes`, { timeout: 10000 }, async t => {
-    const { session, published } = await fixture(t, { environment: {MARKIT_FAKE_MODE:mode}, startupTimeoutMs: mode === 'timeout' ? 100 : 3000 });
-    await assert.rejects(session.render(), expected);
-    assert.equal(published(), 0);
-    assert.equal(session.child, undefined);
-  });
-}
-
-test('presentation rejection terminates the waiting producer and never publishes', {timeout:10000}, async t => {
-  const {session,published} = await fixture(t,{onPreview:async()=>{throw new Error('webview disposed');}});
-  await assert.rejects(session.render(), /webview disposed/);
-  assert.equal(published(),0);
-  assert.equal(session.child,undefined);
-});
-
-test('source changes while rendering cancel the obsolete stream without publishing', {timeout:10000}, async t => {
-  const { session, published } = await fixture(t, { onPreview: async (_page, frame) => {
-    if (frame.batchId === 1) session.setBuffer(session.file, source + '\nnew edit\n');
-  }});
-  await session.render();
-  assert.equal(published(), 0);
-  assert.equal(session.child, undefined);
-});
-
-for (const action of ['cancel', 'dispose', 'timeout']) {
-  test(`${action} unblocks a presentation whose webview ACK never arrives`, {timeout:10000}, async t => {
-    const entered = deferred();
-    const {session,published} = await fixture(t, {
-      startupTimeoutMs: action === 'timeout' ? 300 : 3000,
-      onPreview: async () => { entered.resolve(); await new Promise(() => {}); }
+const { SessionHost } = require('../src/session');
+const { stage } = require('../media/native-view');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a; reject=b; }); return {promise,resolve,reject}; };
+const blank = () => ({nodes:new Map(),parents:new Map(),history:[],version:-1});
+function editor(name='a.md') { return {uri:{fsPath:path.resolve(name)},version:7,reads:0,getText(){this.reads++;return 'same source';}}; }
+// A controllable request transport, not a parser/renderer: tests supply complete typed transactions.
+class Client extends EventEmitter {
+  constructor(){ super();this.calls=[];this.docs=new Map();this.waiting=new Map();this.sequence=0;this.nextSession=0; }
+  async start(){ return {workerEpoch:'worker-1',code:'OK'}; }
+  request(method,fields){
+    const id='request-'+(++this.sequence), gate=deferred();
+    const call={id,method,fields,gate};this.calls.push(call);
+    Promise.resolve().then(async()=>{
+      try {
+        if(this.handle){const answer=await this.handle(call);if(answer!==undefined){gate.resolve(answer);return;}}
+        if(method==='workspace/open'){gate.resolve({code:'OK',result:{workspaceId:'workspace-1',projects:[{projectId:'project-1',languages:['en','zh']}]}});return;}
+        if(method==='document/open'){
+          const n=++this.nextSession,r={sourceVersion:1,parseVersion:1,contextVersion:0,result:{sessionId:'session-'+n,documentId:'document-'+n,projectId:'project-1',language:'en',hasSavedLanguage:true}};
+          this.docs.set(fields.uri,r);gate.resolve({code:'OK',...r});return;
+        }
+        const r=this.docs.get(fields.uri);
+        if(method==='document/change'){assert.equal(fields.baseVersion,r.sourceVersion);r.sourceVersion++;r.contextVersion++;gate.resolve({code:'OK',...r,result:{sourceDamage:[]}});return;}
+        if(method==='document/flush'||method==='resync'){this.waiting.set(id,call);this.emit('compute',call);return;}
+        if(method==='cancel'){const pending=this.waiting.get(fields.targetRequestId);if(pending){pending.gate.resolve({code:'E_CANCELLED'});this.waiting.delete(pending.id);}gate.resolve({code:'CANCELLED'});return;}
+        if(method==='document/close')this.docs.delete(fields.uri);
+        gate.resolve({code:'OK',result:{language:fields.language,invalidatedDocuments:[]}});
+      }catch(error){gate.reject(error);}
     });
-    const rendering = session.render();
-    // Install a rejection handler before the timeout can fire.
-    const result = action === 'timeout' ? assert.rejects(rendering, /Timed out rendering/) : rendering;
-    await entered.promise;
-    if (action === 'cancel') session.cancelRender();
-    if (action === 'dispose') await session.dispose();
-    await result;
-    assert.equal(published(),0);
-    assert.equal(session.child,undefined);
-  });
+    return {id,completion:gate.promise};
+  }
+  finish(call,response={}){this.waiting.delete(call.id);call.gate.resolve({...this.docs.get(call.fields.uri),code:'COMMITTED',...response});}
+  async dispose(){this.closed=true;for(const call of this.waiting.values())call.gate.resolve({code:'E_CANCELLED'});this.waiting.clear();}
 }
-
-test('spawn failure rejects cleanly without a lingering child', {timeout:10000}, async t => {
-  const {session,published,root} = await fixture(t);
-  session.options.executable = path.join(root,'nonexistent-command');
-  await assert.rejects(session.render(), {code:'ENOENT'});
-  assert.equal(published(),0);
-  assert.equal(session.child,undefined);
-});
-
-test('explicit negative presentation acknowledgement cancels without reporting a render error', {timeout:10000}, async t => {
-  const {session,published} = await fixture(t,{onPreview:async()=>false});
-  await session.render();
-  assert.equal(published(),0);
-  assert.equal(session.child,undefined);
-});
-
-test('initial configuration finishes before a concurrent edit is rendered', {timeout:10000}, async t => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(),'markit-stream-start-test-'));
-  const file = path.join(root,'source.md');
-  await fs.writeFile(file,source);
-  const entered = deferred(), release = deferred(), renders = [];
-  const session = new PreviewSession({root,file:path.join(root,'markit.json'),variants:[]},{});
-  let configured = false;
-  session.configure = async () => { entered.resolve(); await release.promise; configured = true; };
-  session.render = async () => { renders.push({configured,text:await session.source(file)}); };
-  t.after(async()=>{release.resolve();await session.dispose();await fs.rm(root,{recursive:true,force:true});});
-  const started = session.start('en',[],file);
-  await entered.promise;
-  session.cancelRender();
-  const edit = session.update(file,source+'\nLATEST EDIT\n');
-  await delay(30);
-  const premature = renders.length;
-  release.resolve();
-  await Promise.all([started,edit]);
-  assert.equal(premature,0,'no child may spawn while initial runtime configuration is incomplete');
-  assert(renders.length > 0);
-  assert(renders.every(render=>render.configured));
-  assert.match(renders.at(-1).text,/LATEST EDIT/);
-});
-
-test('an interrupted switch cannot reuse another file with identical Markdown', {timeout:10000}, async t => {
-  const {session,root} = await fixture(t);
-  const oldFile = path.join(root,'old.md');
-  session.current = {file:oldFile,language:session.language,markdown:source,renderId:0};
-  let configured = 0, rendered = 0;
-  session.configure = async () => {configured++;};
-  session.render = async () => {rendered++;};
-  await session.selectDocument(session.file);
-  assert.equal(configured,1);
-  assert.equal(rendered,1);
-});
-
-for (const boundary of ['source','asset-copy']) {
-  test(`cancellation during publication ${boundary} cannot publish stale content`, {timeout:10000}, async t => {
-    const {session} = await fixture(t);
-    const entered = deferred(), release = deferred();
-    session.config = {};
-    session.renderId = 8;
-    const page = {file:session.file,language:session.language,markdown:source,renderId:8};
-    let updates = 0;
-    session.on('updated',()=>updates++);
-    if (boundary === 'source') session.source = async () => {entered.resolve();await release.promise;return source;};
-    else t.mock.method(fs,'cp',async()=>{entered.resolve();await release.promise;});
-    const publishing = PreviewSession.prototype.publish.call(session,page);
-    await entered.promise;
-    session.cancelRender();
-    release.resolve();
-    await publishing;
-    assert.equal(updates,0);
-    assert.equal(session.current,undefined);
-    assert.equal(session.assetKey,undefined);
-  });
+async function fixture(t,{post,client=new Client()}={}){
+  const posted=[],failures=[],host=new SessionHost({roots:[process.cwd()],client,debounceMs:0,postMessage:async message=>{posted.push(message);return post?post(message):true;}});
+  host.on('failure',error=>failures.push(error));host.scheduler.pause();t.after(()=>host.dispose());
+  const doc=editor(),record=await host.show(doc);await host.setReady();host.scheduler.pause();
+  return {host,client,doc,record,posted,failures};
 }
-
-for (const action of ['document','language']) {
-  test(`${action} reconfiguration finishes before a concurrent edit render`, {timeout:10000}, async t => {
-    const {session} = await fixture(t);
-    const entered = deferred(), release = deferred(), renders = [];
-    let configured = false;
-    session.configure = async()=>{entered.resolve();await release.promise;configured=true;};
-    session.render = async()=>{renders.push(configured);};
-    const changing = action === 'document' ? session.selectDocument(session.file) : session.switchLanguage('en');
-    await entered.promise;
-    const edit = session.update(session.file,source+'\nLatest edit\n');
-    await delay(30);
-    const premature = renders.length;
-    release.resolve();
-    await Promise.all([changing,edit]);
-    assert.equal(premature,0);
-    assert(renders.length>0);
-    assert(renders.every(Boolean));
-  });
+function computing(f){ const ready=new Promise(resolve=>f.client.once('compute',resolve));const done=f.host.flush();return ready.then(call=>({call,done})); }
+function tx(f,call,{base=-1,target=0,text='First viewport',source=f.record.sourceVersion,baseSource=source,initialize=base===-1,epoch=0}={}){
+  const begin={workerEpoch:f.host.workerEpoch,workspaceId:f.host.workspaceId,sessionId:f.record.sessionId,documentId:f.record.documentId,
+    requestId:call.id,sourceVersion:source,parseVersion:source,contextVersion:source-1,renderEpoch:epoch,baseRenderRevision:base,targetRenderRevision:target};
+  const node={nodeId:2,type:'text',text};
+  const operations=initialize?[{op:'initialize',root:{nodeId:1,type:'element',htmlTemplate:'<p><markit-slot data-children="preserve"></markit-slot></p>',children:[node],childIds:[2]}}]:[{op:'nodeTemplate',node}];
+  return {begin,transaction:{documentId:f.record.documentId,coordinate:'logical-text-utf8',baseVersion:baseSource,targetVersion:source,sourceDamage:[],operations},commit:{phase:'commit'}};
 }
+function applied(f,message,view=f.host.view()) {const b=message.begin;return f.host.applied({view,sourceVersion:b.sourceVersion,contextVersion:b.contextVersion,renderEpoch:b.renderEpoch,renderRevision:b.targetRenderRevision});}
+async function publish(f,call,options){const value=tx(f,call,options);f.client.emit('transaction',value);await f.host.outgoing;return value;}
 
-test('completed same-page edits consume progressive frames in background and publish only final content', async t => {
-  const frames = [], modes = [];
-  const { session, published } = await fixture(t, { onPreview: (page, frame) => frames.push(frame) });
-  session.on('rendering', event => modes.push(event.background));
-  await session.render({ background: true });
-  assert.equal(modes.at(-1), false, 'an edit during first load still needs progressive content');
-  assert.equal(frames.length, 2);
-  frames.length = 0;
-  const old = session.current;
-  session.readPage = async () => { assert.equal(session.current, old, 'old coherent page remains until completion'); return { ...old, markdown: source }; };
-  await session.render({ background: true });
-  assert.equal(modes.at(-1), true);
-  assert.equal(frames.length, 0, 'no shell or partial batches replace the displayed article');
-  assert.equal(published(), 2);
-  assert.equal(session.current.background, true);
-  assert.equal((await fs.readFile(path.join(session.output, 'acks'), 'utf8')).trim().split('\n').length, 4);
+test('first and later committed prefixes are delivered before terminal; postMessage is not a DOM acknowledgement',async t=>{
+  const f=await fixture(t),statuses=[];f.host.on('status',value=>statuses.push(value));
+  const {call,done}=await computing(f);
+  const first=await publish(f,call,{});
+  assert.equal(f.record.receivedRevision,0);assert.equal(f.record.applied,undefined);assert(f.record.flushTicket);
+  const one=stage(blank(),first.transaction);assert.equal(one.nodes.get(2).text,'First viewport');
+  assert(applied(f,first));
+  const last=await publish(f,call,{base:0,target:1,text:'Complete page'});
+  const two=stage(one,last.transaction);assert.equal(two.nodes.get(2).text,'Complete page');
+  f.client.finish(call,{code:'COMMITTED',result:{renderRevision:1}});await done;
+  assert.equal(statuses.at(-1).busy,true,'terminal cannot claim unapplied DOM');
+  assert(applied(f,last));assert.equal(statuses.at(-1).busy,false);
+  assert.equal(f.posted.filter(m=>m.type==='transaction').length,2);
 });
 
-test('background errors retain the previous page and foreground replacement requires streaming until complete', async t => {
-  const frames = [];
-  const { session } = await fixture(t, { onPreview: (page, frame) => frames.push(frame) });
-  await session.render(); const old = session.current;
-  session.options.environment = { MARKIT_FAKE_MODE: 'exit-error' };
-  await assert.rejects(session.render({ background: true }), /Markit exited/);
-  assert.equal(session.current, old);
-  session.options.environment = {};
-  session.foregroundPending = true; frames.length = 0;
-  await session.render({ background: true });
-  assert.equal(session.current.background, false, 'canceled foreground has no complete currently visible article');
-  assert.equal(frames.length, 2);
+test('cancel after an accepted edit preserves old applied snapshot and the source ACK; the next flush continues',async t=>{
+  const f=await fixture(t);let current=await computing(f);
+  const first=await publish(f,current.call,{});let state=stage(blank(),first.transaction);assert(applied(f,first));
+  f.client.finish(current.call,{result:{renderRevision:0}});await current.done;
+  const old=state,oldText=state.nodes.get(2);f.doc.version=12;
+  await f.host.change(f.doc,[{rangeOffset:0,rangeLength:1,text:'S'}]);f.host.scheduler.pause();
+  current=await computing(f);await f.host.cancel();await current.done;
+  assert.equal(f.record.sourceVersion,2);assert.equal(f.record.applied.sourceVersion,1);assert.equal(state,old);assert.equal(state.nodes.get(2),oldText);
+  assert.equal(f.posted.filter(m=>m.type==='transaction').length,1,'no partial/aborted candidate is presented');
+  current=await computing(f);const final=await publish(f,current.call,{base:0,target:1,baseSource:1,text:'Source after cancel'});
+  state=stage(state,final.transaction);assert(applied(f,final));f.client.finish(current.call,{result:{renderRevision:1}});await current.done;
+  assert.equal(state.nodes.get(2).text,'Source after cancel');assert.equal(f.record.applied.sourceVersion,2);assert.equal(f.doc.reads,1);
 });
 
+test('an edit arriving during open waits for its actual source ACK and never recaptures the whole buffer',async t=>{
+  const client=new Client(),opened=deferred(),entered=deferred();client.handle=async call=>{if(call.method==='document/open'){entered.resolve();await opened.promise;}};
+  const host=new SessionHost({roots:[process.cwd()],client});host.on('failure',error=>assert.fail(error));host.scheduler.pause();t.after(()=>host.dispose());
+  const doc=editor(),show=host.show(doc);await entered.promise;doc.version=21;
+  const changed=host.change(doc,[{rangeOffset:0,rangeLength:1,text:'S'}]);await tick();
+  assert.equal(client.calls.filter(c=>c.method==='document/change').length,0);
+  opened.resolve();const record=await show;await changed;
+  const change=client.calls.find(c=>c.method==='document/change');assert.equal(change.fields.baseVersion,1);assert.equal(change.fields.newVersion,2);
+  assert.equal(record.sourceVersion,2);assert.equal(record.versions.get(2),21);assert.equal(doc.reads,1);
+});
 
-test('reverting a canceled background render republishes the retained page to settle its status', async t => {
-  const { session } = await fixture(t);
-  await session.render();
-  const retained = session.current;
-  const started = deferred();
-  session.on('rendering', event => { if (event.background) started.resolve(event); });
-  session.options.environment = { MARKIT_FAKE_MODE: 'timeout' };
-  const changed = session.update(session.file, source + '\nChanged B\n');
-  const background = await started.promise;
-  session.setBuffer(session.file, source); // real host immediately cancels outdated work
-  session.cancelRender();
-  await changed;
-  const updates = [];
-  session.on('updated', page => updates.push(page));
-  await session.update(session.file, source);
-  assert.equal(updates.length, 1, 'no-op revert still supplies final settlement');
-  assert.equal(session.current.body, retained.body);
-  assert.equal(session.current.markdown, source);
-  assert.equal(session.current.background, true);
-  assert.equal(session.current.renderId, session.renderId);
-  assert(session.current.renderId > background.renderId);
-  await session.update(session.file, source);
-  assert.equal(updates.length, 1, 'ordinary duplicate saves do not republish');
+test('switching identical source documents isolates views while retaining legal background server commits',async t=>{
+  const f=await fixture(t);const pending=await computing(f);const first=await publish(f,pending.call,{});assert(applied(f,first));
+  f.client.finish(pending.call,{result:{renderRevision:0}});await pending.done;
+  const oldView=f.host.view(),other=editor('identical.md');await f.host.show(other);f.host.scheduler.pause();
+  const before=f.posted.filter(m=>m.type==='transaction').length;
+  f.client.emit('transaction',tx(f,pending.call,{base:0,target:1,text:'Legal background'}));await f.host.outgoing;
+  assert.equal(f.record.receivedRevision,1);assert.equal(f.posted.filter(m=>m.type==='transaction').length,before);
+  assert.notEqual(f.host.active.sessionId,f.record.sessionId);assert.equal(applied(f,first,oldView),false);
+  await f.host.show(f.doc);f.host.scheduler.pause();assert(f.record.needsResync);assert.equal(f.doc.reads,1);
+  const resume=await computing(f);assert.equal(resume.call.method,'resync');assert.equal(resume.call.fields.lastRenderRevision,-1);
+  const value=await publish(f,resume.call,{base:-1,target:2,text:'Resynchronized original',epoch:1});assert(applied(f,value));
+  f.client.finish(resume.call,{result:{renderRevision:2}});await resume.done;
+});
+
+test('rejected presentation does not advance applied state and requests resynchronization',async t=>{
+  let deliver=true;const f=await fixture(t,{post:message=>message.type!=='transaction'||deliver});
+  const first=await computing(f),initial=await publish(f,first.call,{});let state=stage(blank(),initial.transaction);assert(applied(f,initial));
+  f.client.finish(first.call,{result:{renderRevision:0}});await first.done;
+  deliver=false;const second=await computing(f);await publish(f,second.call,{base:0,target:1,text:'Not installed'});
+  f.client.finish(second.call,{result:{renderRevision:1}});await second.done;
+  assert(f.record.needsResync);assert.equal(f.record.receivedRevision,1);assert.equal(f.record.applied.renderRevision,0);
+  assert.equal(state.nodes.get(2).text,'First viewport');assert.equal(f.failures.length,1);
+  const old=state;assert.throws(()=>stage(state,{coordinate:'logical-text-utf8',targetVersion:1,baseVersion:1,operations:[{op:'textSplice',nodeId:2,field:'text',startUtf16:999,endUtf16:999,text:'x',insertedUtf16Length:1,sourceRuns:null}]}),/E_TEXT_SPLICE/);
+  assert.equal(state,old,'native reducer rejects invalid candidate without mutating its input');
+});
+
+test('close and dispose do not wait for a missing DOM acknowledgement or let late records revive a closed view',async t=>{
+  const f=await fixture(t);const pending=await computing(f),value=await publish(f,pending.call,{});
+  f.client.finish(pending.call,{result:{renderRevision:0}});await pending.done;
+  assert.equal(f.record.applied,undefined);const view=f.host.view();await f.host.close(f.doc);
+  assert.equal(f.host.active,undefined);assert.equal(f.host.documents.size,0);assert.equal(applied(f,value,view),false);
+  const before=f.posted.filter(m=>m.type==='transaction').length;f.client.emit('transaction',tx(f,pending.call,{base:0,target:1}));await f.host.outgoing;
+  assert.equal(f.posted.filter(m=>m.type==='transaction').length,before);
+  await f.host.dispose();await f.host.dispose();assert(f.client.closed);
+});
+
+test('a failed computation retains applied content and accepted source; transport disconnect never replays uncertain edits',async t=>{
+  const f=await fixture(t);let pending=await computing(f);const initial=await publish(f,pending.call,{});const state=stage(blank(),initial.transaction);assert(applied(f,initial));
+  f.client.finish(pending.call,{result:{renderRevision:0}});await pending.done;
+  f.doc.version=8;await f.host.change(f.doc,[{rangeOffset:0,rangeLength:1,text:'S'}]);f.host.scheduler.pause();
+  pending=await computing(f);f.client.finish(pending.call,{code:'E_COMPUTE',message:'Native computation failed'});await assert.rejects(pending.done,e=>e.code==='E_COMPUTE');
+  assert.equal(f.record.sourceVersion,2);assert.equal(state.nodes.get(2).text,'First viewport');assert.equal(f.record.applied.sourceVersion,1);
+  const changes=f.client.calls.filter(c=>c.method==='document/change').length;f.client.emit('disconnect',{uncertain:['unanswered']});
+  assert(f.host.disconnected);assert.equal(f.client.calls.filter(c=>c.method==='document/change').length,changes);assert.equal(f.doc.reads,1);
 });

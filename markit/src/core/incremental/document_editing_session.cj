@@ -1,12 +1,13 @@
 package markit.core.incremental
 
-import std.collection.{ArrayList, HashMap}
+import std.collection.{ArrayList, HashMap, HashSet}
 import markit.core.block.*
 import markit.core.document.*
 import markit.core.editing.*
 import markit.core.nodes.*
 import markit.core.session.*
 import markit.core.source.*
+import markit.core.inline.InlineEditingFacet
 
 // Editing-only staging, shared by initialization and later semantic replay.
 // A payload update visits the identity/path index, never captures its subtree.
@@ -61,10 +62,13 @@ private class BlockResultStage {
             changed(revokeGone)
             patches.add(EditingNodePatch(owner, Some(bundle.root)))
         }
+        updatePayloads(payloads, revokeGone: revokeGone)
+    }
+    public func updatePayloads(payloads: Array<BlockPayloadUpdate>, revokeGone!: Bool = false): Unit {
         for (update in payloads) {
             if (let Some(tx) <- transaction) {
-                tx.replacePayload(update.nodeId, update.payload, current.version); current = tx.preview(current.version)
-            } else { current = current.replacingPayload(update.nodeId, update.payload, current.version) }
+                tx.replacePayload(update.nodeId, update.payload, current.version, anchors: update.anchors); current = tx.preview(current.version)
+            } else { current = current.replacingPayload(update.nodeId, update.payload, current.version, anchors: update.anchors) }
             changed(revokeGone)
             patches.add(EditingNodePatch(update.nodeId, Some(current.raw(update.nodeId).getOrThrow())))
         }
@@ -76,12 +80,118 @@ private class BlockResultStage {
     }
 }
 
+// Same-source publications do not consume the displayed source base. Preserve
+// its actual source operations and any derived header IDs until a consumer can
+// apply them; renderers resolve every header from the final immutable view.
+private func carryRenderingPatches(published: EditingDocumentSnapshot, next: PersistentDocumentVersion,
+    following!: Array<EditingNodePatch> = []): Array<EditingNodePatch> {
+    let carried = ArrayList<EditingNodePatch>(); let headers = HashSet<Int64>()
+    for (patch in published.patches) {
+        carried.add(patch)
+        if (patch.replacement.isSome()) { headers.add(patch.replacedId) }
+    }
+    for (view in published.tree.exportProjections()) {
+        for (id in view.renderingChanges()) {
+            if (!headers.add(id)) { continue }
+            if (let Some(raw) <- next.raw(id)) { carried.add(EditingNodePatch(id, Some(raw))) }
+        }
+    }
+    for (patch in following) { carried.add(patch) }
+    return carried.toArray()
+}
+
 private func validateSemanticResult(result: BlockUnitParseResult, provider: BlockEditingFacet,
     context: BlockEditingContext): Unit {
     if (!result.converged || result.exit.documentId != context.documentId ||
         result.exit.owner != provider.owner || result.exit.sourceVersion != context.sourceVersion) {
         throw IllegalArgumentException("Invalid semantic result identity/convergence")
     }
+}
+
+private func isPostExportFacet(facet: IncrementalParserFacet, post: Array<IncrementalParserFacet>): Bool {
+    for (registered in post) {
+        if (refEq((facet as Object).getOrThrow(), (registered as Object).getOrThrow())) { return true }
+    }
+    return false
+}
+private func capturePostExportProjections(clean: PersistentDocumentVersion, effects: OwnedEffectSnapshot,
+    keys: Array<String>, changedIds: Array<Int64>, previous: ?PersistentDocumentVersion,
+    completed: Array<NodeExportProjection>, post: Array<IncrementalParserFacet>,
+    replacement!: ?NodeExportProjection = None): Array<NodeExportProjection> {
+    let result = ArrayList<NodeExportProjection>()
+    for (projection in completed) { result.add(projection) }
+    for (provider in post) {
+        // Bind only this version's completed views. Each provider derives a
+        // fresh immutable result; no prior projection is attached to this tree.
+        let current = clean.withExportProjections(result.toArray())
+        let old = previous.flatMap({ tree => tree.exportProjection(provider.owner) })
+        let captured = if (replacement.map({ value => value.owner == provider.owner }) ?? false) {
+            replacement
+        } else if (let block: BlockEditingFacet <- provider) {
+            block.captureExportProjection(current, effects, keys, old, changedIds)
+        } else if (let inline: InlineEditingFacet <- provider) {
+            inline.captureExportProjection(current, effects, keys, old, changedIds)
+        } else { throw IllegalArgumentException("Invalid postprocessor execution facet") }
+        if (let Some(projection) <- captured) {
+            if (projection.owner != provider.owner) { throw IllegalArgumentException("Foreign export projection owner") }
+            for (other in result) {
+                if (other.owner == projection.owner) { throw IllegalArgumentException("Duplicate export projection owner") }
+            }
+            result.add(projection)
+        }
+    }
+    return result.toArray()
+}
+private func captureExportProjections(view: PersistentDocumentVersion, effects: PreparedOwnedEffects,
+    providers: Array<BlockEditingFacet>, inlineProviders: Array<InlineEditingFacet>, previous: ?PersistentDocumentVersion,
+    patches!: Array<EditingNodePatch> = [], post!: Array<IncrementalParserFacet> = []): Array<NodeExportProjection> {
+    let clean = view.withExportProjections([])
+    let result = ArrayList<NodeExportProjection>(); let keys = effects.changedKeys()
+    let changed = HashSet<Int64>(); let nodeIds = ArrayList<Int64>()
+    if (previous.isNone()) { nodeIds.add(view.root.identity.nodeId) }
+    for (patch in patches) {
+        for (id in [patch.replacedId, patch.parentId]) {
+            if (id >= 0 && changed.add(id)) { nodeIds.add(id) }
+        }
+        for (node in patch.inserted) {
+            if (changed.add(node.identity.nodeId)) { nodeIds.add(node.identity.nodeId) }
+        }
+    }
+    let changedNodeIds = nodeIds.toArray()
+    for (provider in providers) {
+        if (isPostExportFacet(provider, post)) { continue }
+        let old = previous.flatMap({ tree => tree.exportProjection(provider.owner) })
+        if (let Some(projection) <- provider.captureExportProjection(clean, effects.snapshot, keys, old, changedNodeIds)) {
+            if (projection.owner != provider.owner) { throw IllegalArgumentException("Foreign export projection owner") }
+            for (other in result) {
+                if (other.owner == projection.owner) { throw IllegalArgumentException("Duplicate export projection owner") }
+            }
+            result.add(projection)
+        }
+    }
+    for (provider in inlineProviders) {
+        if (isPostExportFacet(provider, post)) { continue }
+        let old = previous.flatMap({ tree => tree.exportProjection(provider.owner) })
+        if (let Some(projection) <- provider.captureExportProjection(clean, effects.snapshot, keys, old, changedNodeIds)) {
+            if (projection.owner != provider.owner) { throw IllegalArgumentException("Foreign export projection owner") }
+            for (other in result) {
+                if (other.owner == projection.owner) { throw IllegalArgumentException("Duplicate export projection owner") }
+            }
+            result.add(projection)
+        }
+    }
+    return capturePostExportProjections(clean, effects.snapshot, keys, changedNodeIds, previous, result.toArray(), post)
+}
+private func hasTypedExport(root: Node, codec: NodeCodec): Bool {
+    let pending = ArrayList<Node>(); let seen = HashMap<Int64, Bool>(); pending.add(root)
+    while (!pending.isEmpty()) {
+        let node = pending.remove(at: pending.size - 1)
+        if (seen.contains(node.id)) { continue }; seen[node.id] = true
+        if (!codec.supports(node)) { return false }
+        for (child in node.children) { pending.add(child) }
+        for (reference in codec.references(node)) { pending.add(reference) }
+    }
+    return true
 }
 
 public class EditingNodePatch {
@@ -106,40 +216,41 @@ public class EditingNodePatch {
 public class EditingDocumentSnapshot {
     internal let persistentTree: PersistentDocumentVersion
     public let legacySnapshot: ?DocumentSnapshot
-    public prop fallbackScope: EditingFallbackScope {
-        get() { return if (legacySnapshot.isSome()) { EditingFallbackScope.Session } else { EditingFallbackScope.NoFallback } }
-    }
-    public prop fallbackReason: String {
-        get() { return if (legacySnapshot.isSome()) { "Executable incremental provider unavailable; complete legacy graph published" } else { "" } }
-    }
     public prop tree: PersistentDocumentVersion {
         get() {
-            if (legacySnapshot.isSome()) { throw IllegalArgumentException("Session fallback exposes legacySnapshot; no incremental raw identity is claimed") }
+            if (legacySnapshot.isSome()) { throw IllegalArgumentException("Original full result exposes legacySnapshot") }
             return persistentTree
         }
     }
     public let effects: OwnedEffectSnapshot
+    public let patchBaseVersion: Int64
     private let patchRecords: Array<EditingNodePatch>
     public prop patches: Array<EditingNodePatch> { get() { return patchRecords.clone() } }
     private let lease: SourceVersionLease
     private var closed: Bool = false
     public EditingDocumentSnapshot(tree: PersistentDocumentVersion, effects: OwnedEffectSnapshot,
-        patches: Array<EditingNodePatch>, lease: SourceVersionLease, legacySnapshot!: ?DocumentSnapshot = None) {
+        patches: Array<EditingNodePatch>, lease: SourceVersionLease, legacySnapshot!: ?DocumentSnapshot = None,
+        patchBaseVersion!: Int64 = -1) {
         this.persistentTree = tree; this.effects = effects; this.patchRecords = patches.clone(); this.lease = lease
         this.legacySnapshot = legacySnapshot
+        this.patchBaseVersion = if (patchBaseVersion < 0) { tree.version } else { patchBaseVersion }
     }
     public func release(): Unit { if (!closed) { lease.release(); closed = true } }
 }
 
-private class LegacySessionMarker <: SyntaxNodePayload {
-    public prop codecId: String { get() { return "legacy-session-fallback" } }
-    public func clonePayload(): SyntaxNodePayload { return LegacySessionMarker() }
+private class FullSessionMarker <: SyntaxNodePayload {
+    public prop codecId: String { get() { return "original-full-document" } }
+    public func clonePayload(): SyntaxNodePayload { return FullSessionMarker() }
+}
+private class FullParserState <: IncrementalStatePayload {
+    public func clonePayload(): IncrementalStatePayload { return this }
+    public func fingerprint(): String { return "original-full-parser" }
 }
 
-private func legacySessionRaw(source: EditableSourceVersion): RawSyntaxNode {
+private func fullSessionRaw(source: EditableSourceVersion): RawSyntaxNode {
     return RawSyntaxNode(SyntaxNodeIdentity(source.identity.documentId, 0), source.identity.version,
         SourceAnchor(source.identity, 0, affinity: AnchorAffinity.Before),
-        SourceAnchor(source.identity, source.byteLength, affinity: AnchorAffinity.After), LegacySessionMarker())
+        SourceAnchor(source.identity, source.byteLength, affinity: AnchorAffinity.After), FullSessionMarker())
 }
 
 public class EditingFlushResult {
@@ -173,10 +284,14 @@ public class DocumentEditingSession {
     private let parser: ParseSession
     private let kernelFactory: (ParseSession) -> BlockParsingKernel
     private let providers: Array<BlockEditingFacet>
+    private let inlineExportProviders: Array<InlineEditingFacet>
+    private let postExportFacets: Array<IncrementalParserFacet>
     private let grammarIdentities: Array<String>
     private let codec: NodeCodec
+    private let parserHooks: Array<IncrementalParser>
+    private let defaultHooks: Array<IncrementalParser>
     private let conservativeHistory: ?SourceVersionLease
-    private let fallbackParser: ?(EditableSourceVersion) -> DocumentSnapshot
+    private let fullParser: ?(EditableSourceVersion) -> DocumentSnapshot
     private let validateExecution: ?() -> Unit
     private let effects = OwnedEffectStore()
     private let tree: PersistentDocumentStore
@@ -191,13 +306,18 @@ public class DocumentEditingSession {
 
     public DocumentEditingSession(source: EditableRopeStore, parser: ParseSession,
         kernelFactory: (ParseSession) -> BlockParsingKernel, providers: Array<BlockEditingFacet>, codec: NodeCodec,
-        fallbackParser!: ?(EditableSourceVersion) -> DocumentSnapshot = None,
-        validateExecution!: ?() -> Unit = None) {
+        fullParser!: ?(EditableSourceVersion) -> DocumentSnapshot = None,
+        validateExecution!: ?() -> Unit = None, parserHooks!: Array<IncrementalParser> = [],
+        defaultHooks!: Array<IncrementalParser> = [], inlineExportProviders!: Array<InlineEditingFacet> = [],
+        postExportFacets!: Array<IncrementalParserFacet> = []) {
         let initialSource = source.current
         this.source = source; this.parser = parser; this.kernelFactory = kernelFactory
         this.providers = providers.clone(); this.codec = codec
+        this.inlineExportProviders = inlineExportProviders.clone()
+        this.postExportFacets = postExportFacets.clone()
+        this.parserHooks = parserHooks.clone(); this.defaultHooks = defaultHooks.clone()
         this.grammarIdentities = Array<String>(providers.size, { i => providers[i].grammarVersion })
-        this.fallbackParser = fallbackParser
+        this.fullParser = fullParser
         this.validateExecution = validateExecution
         if (let Some(validate) <- validateExecution) { validate() }
         this.lifecycle = EditableSourceLifecycle(source)
@@ -211,10 +331,13 @@ public class DocumentEditingSession {
         parser.lineIndex.bindEditableSource(initialSource)
         var initialRoot = parser.root
         var legacyInitial: ?DocumentSnapshot = Option<DocumentSnapshot>.None
-        if (let Some(parse) <- fallbackParser) {
-            let legacy = parse(initialSource); legacyInitial = Some(legacy); initialRoot = legacy.root
-        }
-        else {
+        if (!defaultHooks.isEmpty() && fullParser.isSome()) {
+            let parse = fullParser.getOrThrow()
+            let legacy = defaultHooks[0].parseIncremental(IncrementalParseRequest<DocumentSnapshot>(
+                { => parse(initialSource) }, { _: IncrementalParserFacet => parse(initialSource) },
+                context: Some(context), source: Some(initialSource)))
+            legacyInitial = Some(legacy); initialRoot = legacy.root
+        } else {
             let kernel = kernelFactory(parser)
             kernel.setEmissionSink({ node: Node => parser.root.addChild(node) })
             for (line in context.lines(0, initialSource.byteLength)) { kernel.feed(line) }
@@ -222,8 +345,13 @@ public class DocumentEditingSession {
             let end = initialSource.coordinateAtByte(initialSource.byteLength).getOrThrow()
             parser.root.sourceSpan = SourceSpan(0, end.byteOffset, 0, end.runeOffset)
         }
+        if (legacyInitial.isNone() && !hasTypedExport(initialRoot, codec)) {
+            let legacy = fullParser.getOrThrow()(initialSource)
+            legacyInitial = Some(legacy); initialRoot = legacy.root
+            initialEffects.revokeAllForFullParse()
+        }
         if (let Some(validate) <- validateExecution) { validate() }
-        let bundle = if (fallbackParser.isSome()) { PersistentNodeBundle(legacySessionRaw(initialSource)) }
+        let bundle = if (legacyInitial.isSome()) { PersistentNodeBundle(fullSessionRaw(initialSource)) }
             else { PersistentNodeCapture(codec).capture(initialRoot, initialSource.identity) }
         let initial = PersistentDocumentVersion(bundle, source: Some(source))
         let initialPatches = ArrayList<EditingNodePatch>()
@@ -273,22 +401,145 @@ public class DocumentEditingSession {
             if (providers[i].grammarVersion != grammarIdentities[i]) { throw IllegalArgumentException("Editing grammar identity changed") }
         }
         if (source.current.identity.version != initialSource.identity.version) { throw IllegalArgumentException("Stale initial editing source") }
-        this.tree = PersistentDocumentStore(initialStage.view)
+        // The original parse has already finalized its output. Its raw marker
+        // is private storage and has no typed nodes for editing projections.
+        let initialView = if (legacyInitial.isSome()) { initialStage.view }
+            else { initialStage.view.withExportProjections(captureExportProjections(initialStage.view,
+                initialPrepared, providers, inlineExportProviders, Option<PersistentDocumentVersion>.None, post: postExportFacets)) }
+        this.tree = PersistentDocumentStore(initialView)
         initialEffects.installPrepared(initialPrepared)
         this.nextNodeId = parser.nextNodeId
         this.lifecycle.retention.setCurrent(initialSource.identity.version)
-        this.published = EditingDocumentSnapshot(initialStage.view, effects.snapshot(), [],
-            lifecycle.retention.retain(initialStage.view.earliestAnchorVersion), legacySnapshot: legacyInitial)
+        this.published = EditingDocumentSnapshot(initialView, effects.snapshot(), [],
+            lifecycle.retention.retain(initialView.earliestAnchorVersion), legacySnapshot: legacyInitial)
         parser.releaseEditingWorkspace()
         parser.editingContext = None
     }
 
+    // Retain the last published parse. The caller releases the snapshot.
     public func snapshot(): EditingDocumentSnapshot {
         requireOpen()
         return EditingDocumentSnapshot(published.persistentTree, published.effects, published.patches,
-            lifecycle.retention.retain(published.persistentTree.earliestAnchorVersion), legacySnapshot: published.legacySnapshot)
+            lifecycle.retention.retain(published.persistentTree.earliestAnchorVersion), legacySnapshot: published.legacySnapshot,
+            patchBaseVersion: published.patchBaseVersion)
     }
 
+    // View changes do not acknowledge a source edit or run a parser. Both the
+    // store and published lease must see this shell so the next edit derives
+    // its immutable plugin view from the newly selected configuration.
+    public func publishProjection(expectedSourceVersion: Int64,
+        projection: NodeExportProjection): EditingDocumentSnapshot {
+        requireOpen()
+        if (computing || !dirty.isEmpty() || source.current.identity.version != expectedSourceVersion ||
+            versions.parseVersion != expectedSourceVersion || published.legacySnapshot.isSome()) {
+            throw IllegalArgumentException("Projection publication requires a current parsed source")
+        }
+        retryCleanup()
+        let epoch = computationEpoch
+        computing = true
+        var candidate: ?EditingDocumentSnapshot = None
+        var committed = false
+        try {
+            let base = tree.snapshot
+            let replaced = base.replacingExportProjection(projection)
+            let completed = ArrayList<NodeExportProjection>()
+            for (bound in replaced.exportProjections()) {
+                var deferred = false
+                for (provider in postExportFacets) { if (provider.owner == bound.owner) { deferred = true; break } }
+                if (!deferred) { completed.add(bound) }
+            }
+            let bindings = capturePostExportProjections(replaced.withExportProjections([]), published.effects, [],
+                [base.root.identity.nodeId], Some(base), completed.toArray(), postExportFacets, replacement: Some(projection))
+            let nextTree = replaced.withExportProjections(bindings)
+            // A view publication does not consume the source transaction. A
+            // renderer may still be displaying its original source base.
+            let prepared = EditingDocumentSnapshot(nextTree, published.effects, carryRenderingPatches(published, nextTree),
+                lifecycle.retention.retain(nextTree.earliestAnchorVersion), patchBaseVersion: published.patchBaseVersion)
+            candidate = Some(prepared)
+            if (closed || computationEpoch != epoch || source.current.identity.version != expectedSourceVersion || !tree.validates(base)) {
+                throw IllegalArgumentException("Stale projection publication")
+            }
+            let previous = published
+            tree.installPrepared(nextTree)
+            published = prepared
+            computationEpoch += 1
+            committed = true
+            retiredSnapshots.add(previous)
+        } finally {
+            computing = false
+            if (!committed) { if (let Some(value) <- candidate) { value.release() } }
+        }
+        // As with parse commits, cleanup cannot undo the publication.
+        try { retryCleanup() } catch (_: Exception) { }
+        return snapshot()
+    }
+
+    // External semantic inputs can change typed headers and owned facts while
+    // leaving the acknowledged source and grammar untouched. This uses the
+    // same prepared syntax/effects publication as a parsed edit.
+    public func publishSemanticChanges(expectedSourceVersion: Int64,
+        update: (BlockEditingContext) -> Array<BlockPayloadUpdate>): EditingDocumentSnapshot {
+        requireOpen()
+        if (computing || !dirty.isEmpty() || source.current.identity.version != expectedSourceVersion ||
+            versions.parseVersion != expectedSourceVersion || published.legacySnapshot.isSome()) {
+            throw IllegalArgumentException("Semantic publication requires a current parsed source")
+        }
+        retryCleanup()
+        let epoch = computationEpoch; let base = tree.snapshot
+        let rollback = parser.checkpoint()
+        let syntax = PersistentDocumentTransaction(tree, base)
+        let semantic = effects.beginTransaction()
+        var candidate: ?EditingDocumentSnapshot = None
+        var committed = false
+        computing = true
+        try {
+            let context = BlockEditingContext(parser, source.current, Some(base), semantic,
+                resolve: Some({ anchor: SourceAnchor => source.resolve(anchor, expectedSourceVersion) }),
+                recoveryCheckpoint: Some(rollback), baseSourceVersion: expectedSourceVersion, baseSnapshot: Some(base))
+            parser.editingContext = Some(context)
+            let patches = ArrayList<EditingNodePatch>()
+            let stage = BlockResultStage(base, Some(syntax), codec, semantic, patches)
+            stage.updatePayloads(update(context))
+            let preparedEffects = semantic.prepare()
+            // This entry never invokes parsers. Inputs needing semantic reader
+            // replay must use the existing editing pipeline instead.
+            if (!preparedEffects.invalidatedOwners().isEmpty()) {
+                throw IllegalArgumentException("Semantic publication requires dependent parser replay")
+            }
+            syntax.bindExportProjections(captureExportProjections(stage.view, preparedEffects,
+                providers, inlineExportProviders, Some(base), patches: patches.toArray(), post: postExportFacets))
+            // The ordinary syntax commit requires a newer source version.
+            // Semantic-only headers use the existing current-source shell
+            // publication path; do not weaken the normal source-version gate.
+            let preparedTree = syntax.preview(expectedSourceVersion)
+            let next = EditingDocumentSnapshot(preparedTree, preparedEffects.snapshot,
+                carryRenderingPatches(published, preparedTree, following: patches.toArray()),
+                lifecycle.retention.retain(preparedTree.earliestAnchorVersion), patchBaseVersion: published.patchBaseVersion)
+            candidate = Some(next)
+            parser.releaseEditingWorkspace(); parser.editingContext = None
+            guardCurrent(epoch, expectedSourceVersion)
+            if (!tree.validates(base) || !semantic.validatePrepared(preparedEffects)) {
+                throw IllegalArgumentException("Stale semantic publication")
+            }
+            let allocatedNext = parser.nextNodeId
+            tree.installPrepared(preparedTree); semantic.installPrepared(preparedEffects)
+            syntax.cancel()
+            let previous = published; published = next; candidate = None
+            nextNodeId = allocatedNext; computationEpoch += 1; committed = true
+            retiredSnapshots.add(previous)
+        } finally {
+            if (!committed) {
+                syntax.cancel(); semantic.cancel()
+                parser.restoreCheckpoint(rollback); parser.editingContext = None
+                if (let Some(value) <- candidate) { value.release() }
+            }
+            computing = false
+        }
+        try { retryCleanup() } catch (_: Exception) { }
+        return snapshot()
+    }
+
+    // Acknowledge a batch against one source version. Publication happens in flush.
     public func applyEdits(expectedVersion: Int64, edits: Array<EditingTextEdit>): EditableSourceVersion {
         requireOpen()
         let before = source.current
@@ -297,6 +548,7 @@ public class DocumentEditingSession {
         for (edit in edits) {
             let start = before.byteAtCoordinate(edit.range.start, edit.range.coordinate).getOrThrow()
             let end = before.byteAtCoordinate(edit.range.end, edit.range.coordinate).getOrThrow()
+            if (end - start == edit.text.size && before.sliceBytes(start, end) == edit.text) { continue }
             ranges.add(DirtySourceRange(SourceAnchor(before.identity, start, affinity: AnchorAffinity.Before),
                 SourceAnchor(before.identity, end, affinity: AnchorAffinity.After)))
         }
@@ -311,6 +563,34 @@ public class DocumentEditingSession {
 
     public func cancelComputation(): Unit { computationEpoch += 1; versions.cancelComputation() }
 
+    private func parseUnitWithHook(provider: BlockEditingFacet, context: BlockEditingContext,
+        unit: BlockRecoveryUnit, kernel: BlockParsingKernel): BlockUnitParseResult {
+        for (i in 0..parserHooks.size) {
+            if (refEq((provider as Object).getOrThrow(), (providers[i] as Object).getOrThrow())) {
+                return parserHooks[i].parseIncremental(IncrementalParseRequest<BlockUnitParseResult>(
+                    { => parseFullCore(context) }, { implementation: IncrementalParserFacet =>
+                        (implementation as BlockEditingFacet).getOrThrow().parseUnit(context, unit, kernel)
+                    }, context: Some(context), source: Some(context.source), node: context.previous.getOrThrow().find(unit.nodeId)))
+            }
+        }
+        return provider.parseUnit(context, unit, kernel)
+    }
+    private func parseWholeDocument(context: BlockEditingContext): BlockUnitParseResult {
+        if (defaultHooks.isEmpty()) { return parseFullCore(context) }
+        return defaultHooks[0].parseIncremental(IncrementalParseRequest<BlockUnitParseResult>(
+            { => parseFullCore(context) }, { _: IncrementalParserFacet => parseFullCore(context) },
+            context: Some(context), source: Some(context.source), node: Some(context.previous.getOrThrow().root)))
+    }
+    private func parseFullCore(context: BlockEditingContext): BlockUnitParseResult {
+        let legacy = fullParser.getOrThrow()(context.source)
+        context.effects.revokeAllForFullParse()
+        return BlockUnitParseResult(legacy.root,
+            IncrementalCheckpoint(context.documentId, "core.original-parser", context.sourceVersion, FullParserState()),
+            rawReplacement: Some(PersistentNodeBundle(fullSessionRaw(context.source))),
+            fullDocument: true, fullSnapshot: Some(legacy))
+    }
+
+    // Commit the current accepted source while keeping the session open for edits.
     public func flush(): EditingFlushResult {
         requireOpen()
         if (computing) { throw IllegalArgumentException("Editing computation is already active") }
@@ -321,7 +601,9 @@ public class DocumentEditingSession {
         computing = true
         try {
             retryCleanup()
-            if (let Some(parse) <- fallbackParser) { return flushFallback(parse, target) }
+            if (published.legacySnapshot.isSome()) {
+                if (let Some(parse) <- fullParser) { return flushFull(parse, target) }
+            }
             var totalSyntax: Int64 = 0
             var totalSemantic: Int64 = 0
             var passes: Int64 = 0
@@ -355,14 +637,21 @@ public class DocumentEditingSession {
         try {
             guardCurrent(epoch, target.identity.version)
             parser.source.bindEditableSource(target)
-            let currentView = tree.snapshot.atVersion(target.identity.version)
+            var currentView = tree.snapshot.atVersion(target.identity.version)
             var context = BlockEditingContext(parser, target, Some(currentView), semantic,
                 resolve: Some({ anchor: SourceAnchor => source.resolve(anchor, target.identity.version) }),
-                recoveryCheckpoint: Some(rollback), baseSourceVersion: tree.snapshot.version)
+                recoveryCheckpoint: Some(rollback), baseSourceVersion: tree.snapshot.version, baseSnapshot: Some(tree.snapshot))
             parser.editingContext = Some(context)
-            let selected = ArrayList<BlockRecoveryUnit>()
-            let selectedProviders = HashMap<Int64, BlockEditingFacet>()
+            let patches = ArrayList<EditingNodePatch>()
+            var fullDocumentParsed = false
+            var fullSnapshot: ?DocumentSnapshot = None
             for (range in dirty) {
+                // Each damage range is recovered against the preceding staged
+                // result. Two edits in one owner must not discard one another,
+                // and distant ranges must not become a whole-owner scan.
+                currentView = syntax.preview(target.identity.version)
+                context = context.withPrevious(currentView)
+                parser.editingContext = Some(context)
                 let start = source.resolve(range.start, target.identity.version).getOrThrow()
                 let end = source.resolve(range.end, target.identity.version).getOrThrow()
                 var best: ?BlockRecoveryUnit = None
@@ -379,37 +668,39 @@ public class DocumentEditingSession {
                         }
                     }
                 }
+                // A prefix/gap edit can change the preceding owner's real
+                // termination even when a following owner contains the edit.
+                // Reuse providers' existing source-boundary recovery, choosing
+                // it only when it begins earlier, or proves a wider dependency
+                // with the same start, and covers the actual damage.
+                var gap: ?BlockRecoveryUnit = None
+                var gapProvider: ?BlockEditingFacet = None
+                for (provider in providers) {
+                    if (let Some(unit) <- provider.recoverGap(context, start, end)) {
+                        let first = context.resolve(unit.start).getOrThrow()
+                        let last = context.resolve(unit.end).getOrThrow()
+                        let broader = if (let Some(selected) <- best) {
+                            let selectedStart = context.resolve(selected.start).getOrThrow()
+                            let selectedEnd = context.resolve(selected.end).getOrThrow()
+                            first < selectedStart || first == selectedStart && last > selectedEnd
+                        } else { true }
+                        if (!broader || first > start || last < end) { continue }
+                        if (gap.isSome()) { throw IllegalArgumentException("Ambiguous gap recovery provider") }
+                        gap = Some(unit); gapProvider = Some(provider)
+                    }
+                }
+                if (gap.isSome()) { best = gap; bestProvider = gapProvider }
                 if (best.isNone()) {
-                    for (provider in providers) {
-                        if (let Some(unit) <- provider.recoverGap(context, start, end)) {
-                            if (best.isSome()) { throw IllegalArgumentException("Ambiguous gap recovery provider") }
-                            best = Some(unit); bestProvider = Some(provider)
-                        }
-                    }
+                    let full = parseWholeDocument(context)
+                    fullSnapshot = full.fullSnapshot
+                    patches.clear()
+                    BlockResultStage(syntax.preview(target.identity.version), Some(syntax), codec, semantic, patches)
+                        .apply(currentView.root.identity.nodeId, full)
+                    allocatedNext = parser.nextNodeId; syntaxCount += 1
+                    break
                 }
-                let unit = best.getOrThrow()
-                if (let Some(explicit) <- unit.provider) { bestProvider = Some(requireRegistered(explicit)) }
-                let path = currentView.pathTo(unit.nodeId)
-                var covered = false
-                for (previous in selected) { if (path.contains(previous.nodeId)) { covered = true } }
-                if (!covered) {
-                    var index = selected.size
-                    while (index > 0) {
-                        index -= 1
-                        if (currentView.pathTo(selected[index].nodeId).contains(unit.nodeId)) { selected.remove(at: index) }
-                    }
-                    selected.add(unit)
-                    selectedProviders[unit.nodeId] = bestProvider.getOrThrow()
-                }
-            }
-            let patches = ArrayList<EditingNodePatch>()
-            let completedUnits = ArrayList<Int64>()
-            for (selectedUnit in selected) {
-                var covered = false
-                for (id in completedUnits) { if (currentView.pathTo(selectedUnit.nodeId).contains(id)) { covered = true } }
-                if (covered) { continue }
-                var unit = selectedUnit
-                var provider = selectedProviders.get(unit.nodeId).getOrThrow()
+                var unit = best.getOrThrow()
+                var provider = bestProvider.getOrThrow()
                 var complete = false
                 var expansions: Int64 = 0
                 while (!complete) {
@@ -454,7 +745,7 @@ public class DocumentEditingSession {
                     if (!provider.preservesUntouchedChildEffects) {
                         revokeSubtree(semantic, currentView.raw(unit.nodeId).getOrThrow())
                     }
-                    let result = provider.parseUnit(context, unit, kernel)
+                    let result = parseUnitWithHook(provider, context, unit, kernel)
                     syntaxCount += 1
                     allocatedNext = parser.nextNodeId
                     guardCurrent(epoch, target.identity.version)
@@ -462,6 +753,7 @@ public class DocumentEditingSession {
                         unit = provider.expandRecovery(context, unit, result.reason).getOrThrow()
                         continue
                     }
+                    if (!result.fullDocument) {
                     let expectedExit = unit.expectedExit.getOrThrow()
                     let expectedKernel = unit.expectedKernel.getOrThrow()
                     if (expectedExit.documentId != target.identity.documentId || expectedExit.owner != unit.owner ||
@@ -473,17 +765,13 @@ public class DocumentEditingSession {
                         unit = provider.expandRecovery(context, unit, "syntax context did not converge").getOrThrow()
                         continue
                     }
-                    let patchBase = patches.size
-                    let resultStage = BlockResultStage(syntax.preview(target.identity.version), Some(syntax), codec, semantic, patches)
-                    resultStage.apply(unit.nodeId, result)
-                    // Supersede earlier recovery-unit patches, retaining every
-                    // ordered child edit emitted by this result's atomic batch.
-                    var patchIndex = patchBase
-                    while (patchIndex > 0) {
-                        patchIndex -= 1
-                        if (currentView.pathTo(patches[patchIndex].replacedId).contains(unit.nodeId)) { patches.remove(at: patchIndex) }
                     }
-                    completedUnits.add(unit.nodeId)
+                    let resultStage = BlockResultStage(syntax.preview(target.identity.version), Some(syntax), codec, semantic, patches)
+                    if (result.fullDocument) { patches.clear(); fullDocumentParsed = true; fullSnapshot = result.fullSnapshot }
+                    resultStage.apply(if (result.fullDocument) { currentView.root.identity.nodeId } else { unit.nodeId }, result,
+                        revokeGone: true)
+                    // Keep every ordered patch: a following range may edit
+                    // this same owner using the already staged coordinates.
                     complete = true
                     keepAttempt = true
                     } finally {
@@ -491,6 +779,7 @@ public class DocumentEditingSession {
                         if (!keepAttempt) { allocatedNext = attemptNext }
                     }
                 }
+                if (fullDocumentParsed) { break }
             }
             // Semantic readers are a separate worklist. Raw syntax convergence
             // never depends on a global semantic-map fingerprint.
@@ -545,6 +834,11 @@ public class DocumentEditingSession {
                                     resultStage.apply(owner, result, revokeGone: true)
                                     preparedTree = resultStage.view
                                 }
+                                // Semantic replay can create new typed inline
+                                // nodes too. Their IDs belong to this same
+                                // atomic publication and must raise the floor
+                                // used after a later historical checkpoint.
+                                if (parser.nextNodeId > allocatedNext) { allocatedNext = parser.nextNodeId }
                                 semanticCount += 1; progressed = true; foundProvider = true; break
                             }
                         }
@@ -554,9 +848,14 @@ public class DocumentEditingSession {
                 if (progressed) { preparedEffects = semantic.prepare() }
             }
             // Seal syntax only after all local semantic changes have converged.
+            let projections: Array<NodeExportProjection> = if (fullSnapshot.isSome()) { [] }
+                else { captureExportProjections(syntax.preview(target.identity.version), preparedEffects, providers,
+                    inlineExportProviders, Some(tree.snapshot), patches: patches.toArray(), post: postExportFacets) }
+            syntax.bindExportProjections(projections, target.identity.version)
             preparedTree = syntax.prepare(target.identity.version)
             let candidate = EditingDocumentSnapshot(preparedTree, preparedEffects.snapshot, patches.toArray(),
-                lifecycle.retention.retain(preparedTree.earliestAnchorVersion))
+                lifecycle.retention.retain(preparedTree.earliestAnchorVersion), patchBaseVersion: tree.snapshot.version,
+                legacySnapshot: fullSnapshot)
             candidateSnapshot = Some(candidate)
             // Workspace disposal belongs to preparation; it cannot invalidate
             // an already installed document if it fails.
@@ -648,7 +947,7 @@ public class DocumentEditingSession {
         if (let Some(provider) <- selected) { return provider }
         throw IllegalArgumentException("Missing block editing provider: " + owner)
     }
-    private func flushFallback(parse: (EditableSourceVersion) -> DocumentSnapshot, target: EditableSourceVersion): EditingFlushResult {
+    private func flushFull(parse: (EditableSourceVersion) -> DocumentSnapshot, target: EditableSourceVersion): EditingFlushResult {
         let epoch = computationEpoch
         let syntax = PersistentDocumentTransaction(tree, tree.snapshot)
         let semantic = effects.beginTransaction()
@@ -656,7 +955,7 @@ public class DocumentEditingSession {
         var committed = false
         try {
             let legacy = parse(target)
-            let raw = legacySessionRaw(target)
+            let raw = fullSessionRaw(target)
             syntax.replace(tree.snapshot.root.identity.nodeId, raw)
             let preparedTree = syntax.prepare(target.identity.version)
             let preparedEffects = semantic.prepare()

@@ -12,7 +12,8 @@ public class MathBlockNode <: Node {
         id: Int64,
         sourceSpan: SourceSpan,
         content: String,
-        indentLevel: Int64
+        indentLevel: Int64,
+        public let editingPayload!: ?MathBlockPayload = None
     ) {
         super("MathBlock", id: id, sourceSpan: sourceSpan, literal: content)
         this.content = content

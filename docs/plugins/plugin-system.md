@@ -354,6 +354,22 @@ registrar.registerPostFinalizeProcessor({ root: Node, tables: SessionSymbolTable
 
 如果 finalize hook 修改了已经 emit 过的节点，应通过 session patch queue 产生 `AstPatch`，让 streaming UI 能同步更新。
 
+## Parsers in Editable Documents
+
+Existing parsers keep their ordinary entry points. `IncrementalParser.parseIncremental<T>` calls `request.parseFull()` by default, so a plugin can keep its current implementation for batch parsing, append sessions, and the original full pipeline used by an editing session.
+
+A parser that implements local editing returns `request.parseWith(facet)` from its override. The facet is the parser's block or inline editing implementation. Keep that implementation stable for the editing session and use its grammar to prove recovery boundaries and track semantic reads. Register typed node codecs for any custom nodes that need persistent capture and export.
+
+```cangjie
+public func parseIncremental<T>(request: IncrementalParseRequest<T>): T {
+    return request.parseWith(facet)
+}
+```
+
+The caller determines `T`. It can be a facet lookup, a probe result, or a concrete parse result. Some requests carry a source, node, or editing context. Treat those fields as optional. A plugin may register several parsers and choose which ones implement a local editing path.
+
+Test an override by comparing the edited result with a fresh parse using the same grammar and source, and by checking that an older retained snapshot and untouched siblings keep their results. See the [document editing lifecycle](../advanced/streaming-incremental.md#editing-an-existing-document).
+
 ## Bundle
 
 bundle 是插件数组。它让用户用一个对象启用一组能力。

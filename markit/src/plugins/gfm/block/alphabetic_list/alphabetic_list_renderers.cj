@@ -30,7 +30,7 @@ public class AlphabeticListItemHtmlRenderer <: HtmlRenderer {
     }
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
-        out.raw("<li${registry.htmlClassAttribute(node)}>")
+        writeOpen(node, out, registry)
         if (node.children.isEmpty()) {
             out.text(node.literal)
         } else {
@@ -42,8 +42,12 @@ public class AlphabeticListItemHtmlRenderer <: HtmlRenderer {
                 }
             }
         }
-        out.raw("</li>")
+        writeClose(out)
     }
+    public func writeOpen(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
+        out.raw("<li${registry.htmlClassAttribute(node)}>")
+    }
+    public func writeClose(out: HtmlWriter): Unit { out.raw("</li>") }
 
     private func writeParagraphChildrenInline(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (node.children.isEmpty()) {

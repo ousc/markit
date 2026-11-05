@@ -180,8 +180,7 @@ private class EngineLeaf <: LeafBlockParser {
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [] } }
     public prop acceptsAnyNonBlank: Bool { get() { return true } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryParse(session: ParseSession, line: String): ?Node {
         var saved: ?ParseSessionCheckpoint = None
         var checkpoint: ?IncrementalCheckpoint = None
@@ -212,8 +211,7 @@ private class EngineContainer <: ContinuationBlockParser {
     public prop ownerPlugin: String { get() { return facet.owner } }
     public prop priority: Int64 { get() { return 0 } }
     public prop startBytes: Array<Byte> { get() { return [b'['] } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryStart(session: ParseSession, line: String): ?BlockFrame {
         if (line != "[") { return None }
         var saved: ?ParseSessionCheckpoint = None
@@ -320,8 +318,7 @@ private class RejectingEngineLeaf <: LeafBlockParser {
     public prop priority: Int64 { get() { return 0 } }
     public prop startBytes: Array<Byte> { get() { return [] } }
     public prop acceptsAnyNonBlank: Bool { get() { return true } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryParse(session: ParseSession, _: String): ?Node {
         let node = session.createNode("rejected")
         session.root.addChild(node); session.patches.replace(node); session.addPendingParagraphLine(session.currentSourceLine())
@@ -349,8 +346,7 @@ private class BodyOnlyEngineLeaf <: LeafBlockParser {
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [b'b'] } }
     public prop acceptsAnyNonBlank: Bool { get() { return false } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryParse(session: ParseSession, line: String): ?Node { return delegate.tryParse(session, line) }
 }
 private class RejectingEngineParagraph <: ParagraphBlockParser {
@@ -358,8 +354,7 @@ private class RejectingEngineParagraph <: ParagraphBlockParser {
     public init(facet: EngineFacet) { this.facet = facet }
     public prop name: String { get() { return "rejected-paragraph" } }
     public prop ownerPlugin: String { get() { return facet.owner } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func canStart(session: ParseSession, _: String): Bool {
         let node = session.createNode("rejected-paragraph")
         session.root.addChild(node); session.patches.replace(node); session.addPendingParagraphLine(session.currentSourceLine())
@@ -392,8 +387,7 @@ private class TaggedEngineLeaf <: LeafBlockParser {
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [head] } }
     public prop acceptsAnyNonBlank: Bool { get() { return false } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryParse(session: ParseSession, line: String): ?Node { return delegate.tryParse(session, line) }
 }
 private class MultipleFacetEnginePlugin <: Plugin {
@@ -412,7 +406,7 @@ class Task05EngineTests {
     @TestCase
     func nestedReplacementSharesOtherRawUnits(): Unit {
         let plugin = EnginePlugin(); let markit = Markit(plugin)
-        let editing = markit.createEditingSession("nested", "left\n[\none\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = markit.createEditingSession("nested", "left\n[\none\ntwo\n]\nright", engineCodec())
         let before = editing.snapshot(); let root = (before.tree.root as RawSyntaxNode).getOrThrow()
         let container = root.childAt(1); let unchanged = container.childAt(1)
         editing.applyEdits(0, engineEdit(7, 10, "ONE"))
@@ -424,7 +418,7 @@ class Task05EngineTests {
         @Expect(container.childAt(0).identity.nodeId != next.childAt(1).childAt(0).identity.nodeId, true)
         @Expect(before.tree.materializeLegacy().rawContent(), "left\n[\none\ntwo\n]\nright")
         @Expect(after.tree.materializeLegacy().rawContent(), "left\n[\nONE\ntwo\n]\nright")
-        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-nested", "left\n[\nONE\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-nested", "left\n[\nONE\ntwo\n]\nright", engineCodec())
         let oracle = fresh.snapshot()
         @Expect(after.tree.materializeLegacy().toString(), oracle.tree.materializeLegacy().toString())
         @Expect(after.tree.materializeLegacy().toJson(), oracle.tree.materializeLegacy().toJson())
@@ -435,7 +429,7 @@ class Task05EngineTests {
 
     @TestCase
     func semanticReadersReplayWithoutParsingPlainBodies(): Unit {
-        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("semantic", "=old\nplain\n?key", engineCodec(), policy: EditingPolicy.Strict)
+        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("semantic", "=old\nplain\n?key", engineCodec())
         let before = editing.snapshot(); let reader = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(2).identity.nodeId
         editing.applyEdits(0, engineEdit(1, 4, "new"))
         let update = editing.flush(); @Expect(update.committed, true)
@@ -447,7 +441,7 @@ class Task05EngineTests {
 
     @TestCase
     func cancelledV2CannotPublishOverAcknowledgedV3(): Unit {
-        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("versions", "one\ntwo", engineCodec(), policy: EditingPolicy.Strict)
+        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("versions", "one\ntwo", engineCodec())
         editing.applyEdits(0, engineEdit(0, 3, "ONE"))
         plugin.facet.duringParse = Some({ => editing.applyEdits(1, engineEdit(4, 7, "TWO")); editing.cancelComputation() })
         let cancelled = editing.flush(); @Expect(cancelled.committed, false)
@@ -461,7 +455,7 @@ class Task05EngineTests {
 
     @TestCase
     func parseFailureLeavesPublishedTreeAndCanRetry(): Unit {
-        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("failure", "one\ntwo", engineCodec(), policy: EditingPolicy.Strict)
+        let plugin = EnginePlugin(); let editing = Markit(plugin).createEditingSession("failure", "one\ntwo", engineCodec())
         let before = editing.snapshot()
         editing.applyEdits(0, engineEdit(0, 3, "ONE")); plugin.facet.fail = true
         @Expect(editing.flush().committed, false)
@@ -472,7 +466,7 @@ class Task05EngineTests {
 
     @TestCase
     func nestedSiblingInsertionAndDeletionUseSplice(): Unit {
-        let editing = Markit(EnginePlugin()).createEditingSession("splice", "left\n[\none\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(EnginePlugin()).createEditingSession("splice", "left\n[\none\ntwo\n]\nright", engineCodec())
         let before = editing.snapshot(); let oldRoot = (before.tree.root as RawSyntaxNode).getOrThrow()
         let unchanged = oldRoot.childAt(1).childAt(1)
         editing.applyEdits(0, engineEdit(7, 10, "ONE\nnew"))
@@ -486,7 +480,7 @@ class Task05EngineTests {
         let deleted = editing.snapshot(); let next = (deleted.tree.root as RawSyntaxNode).getOrThrow()
         @Expect(next.childAt(1).childCount, 2)
         @Expect(refEq(unchanged, next.childAt(1).childAt(1)), true)
-        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-splice", "left\n[\nONE\n\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-splice", "left\n[\nONE\n\ntwo\n]\nright", engineCodec())
         let oracle = fresh.snapshot()
         @Expect(deleted.tree.materializeLegacy().toString(), oracle.tree.materializeLegacy().toString())
         @Expect(deleted.tree.materializeLegacy().toJson(), oracle.tree.materializeLegacy().toJson())
@@ -496,21 +490,26 @@ class Task05EngineTests {
 
     @TestCase
     func batchedAncestorAndChildRecoveryMatchesFresh(): Unit {
-        let editing = Markit(EnginePlugin()).createEditingSession("batch", "left\n[\none\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(EnginePlugin()).createEditingSession("batch", "left\n[\none\ntwo\n]\nright", engineCodec())
+        let before = editing.snapshot()
+        let original = before.tree.materializeLegacy().toString()
+        let stable = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(2)
         editing.applyEdits(0, [EditingTextEdit(EditingRange(7, 10), "ONE"), EditingTextEdit(EditingRange(15, 16), "]")])
         let result = editing.flush(); @Expect(result.committed, true); @Expect(result.syntaxUnitsParsed, 1)
         let actual = editing.snapshot()
-        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-batch", "left\n[\nONE\ntwo\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let fresh = Markit(EnginePlugin()).createEditingSession("fresh-batch", "left\n[\nONE\ntwo\n]\nright", engineCodec())
         let oracle = fresh.snapshot()
         @Expect(actual.tree.materializeLegacy().toString(), oracle.tree.materializeLegacy().toString())
-        actual.release(); oracle.release(); editing.close(); fresh.close()
+        @Expect(before.tree.materializeLegacy().toString(), original)
+        @Expect(refEq(stable, (actual.tree.root as RawSyntaxNode).getOrThrow().childAt(2)), true)
+        before.release(); actual.release(); oracle.release(); editing.close(); fresh.close()
     }
 
     @TestCase
     func unknownExternalTypedGraphUsesCompleteSessionFallback(): Unit {
         let markit = Markit(LegacyEnginePlugin())
         let editing = markit.createEditingSession("external", "一\r\n二", NodeCodec())
-        let before = editing.snapshot(); @Expect(before.fallbackScope, EditingFallbackScope.Session)
+        let before = editing.snapshot()
         let old = before.legacySnapshot.getOrThrow().root
         let oldSecond = (old.children[1] as LegacyEngineNode).getOrThrow()
         @Expect(oldSecond.extra, "typed:二"); @Expect(refEq(oldSecond.linked.getOrThrow(), old.children[0]), true)
@@ -539,7 +538,7 @@ class Task05EngineTests {
 
     @TestCase
     func rejectedCandidateDoesNotLeakIdsPendingEffectsOrPatches(): Unit {
-        let editing = Markit(RejectingEnginePlugin()).createEditingSession("candidate", "one", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(RejectingEnginePlugin()).createEditingSession("candidate", "one", engineCodec())
         let before = editing.snapshot(); let first = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(0)
         @Expect(first.identity.nodeId, 1); @Expect(before.effects.winner("candidate-leak").isNone(), true)
         editing.applyEdits(0, engineEdit(0, 3, "two")); @Expect(editing.flush().committed, true)
@@ -552,7 +551,7 @@ class Task05EngineTests {
     @TestCase
     func opaqueCheckpointEpochRemainsPinnedUntilSessionClose(): Unit {
         let plugin = EnginePlugin(); plugin.facet.rawBirthOnly = false
-        let editing = Markit(plugin).createEditingSession("opaque-epoch", "one", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(plugin).createEditingSession("opaque-epoch", "one", engineCodec())
         let oldAnchor = SourceAnchor(editing.source.current.identity, 1)
         editing.applyEdits(0, engineEdit(0, 3, "ONE")); @Expect(editing.flush().committed, true)
         let current = editing.snapshot(); @Expect(current.tree.earliestAnchorVersion, 1)
@@ -565,7 +564,7 @@ class Task05EngineTests {
 
     @TestCase
     func actualGrammarReaderReparsesButUnrelatedBodyDoesNot(): Unit {
-        let editing = Markit(EnginePlugin()).createEditingSession("grammar-read", "=old\nplain\n!key", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(EnginePlugin()).createEditingSession("grammar-read", "=old\nplain\n!key", engineCodec())
         let before = editing.snapshot(); let plain = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(1)
         editing.applyEdits(0, engineEdit(1, 4, "new"))
         let result = editing.flush(); @Expect(result.committed, true); @Expect(result.syntaxUnitsParsed >= 2, true)
@@ -578,7 +577,7 @@ class Task05EngineTests {
     @TestCase
     func distinctEntryAndExitStateConvergesAndChangedExitExpands(): Unit {
         let plugin = EnginePlugin(); plugin.facet.stateful = true
-        let editing = Markit(plugin).createEditingSession("state-exit", "left\n[\nstate:exit\nother\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(plugin).createEditingSession("state-exit", "left\n[\nstate:exit\nother\n]\nright", engineCodec())
         editing.applyEdits(0, engineEdit(7, 17, "state:exit")); @Expect(editing.flush().committed, true)
         @Expect(plugin.facet.expansions, 0)
         editing.applyEdits(1, engineEdit(7, 17, "state:changed"))
@@ -586,14 +585,14 @@ class Task05EngineTests {
         @Expect(expanded.syntaxUnitsParsed, 2)
         let actual = editing.snapshot()
         let freshPlugin = EnginePlugin(); freshPlugin.facet.stateful = true
-        let fresh = Markit(freshPlugin).createEditingSession("fresh-state-exit", "left\n[\nstate:changed\nother\n]\nright", engineCodec(), policy: EditingPolicy.Strict)
+        let fresh = Markit(freshPlugin).createEditingSession("fresh-state-exit", "left\n[\nstate:changed\nother\n]\nright", engineCodec())
         let oracle = fresh.snapshot(); @Expect(actual.tree.materializeLegacy().toString(), oracle.tree.materializeLegacy().toString())
         actual.release(); oracle.release(); editing.close(); fresh.close()
     }
 
     @TestCase
     func falseParagraphCandidateHasTheSameRollbackGuarantee(): Unit {
-        let editing = Markit(RejectingParagraphPlugin()).createEditingSession("paragraph-probe", "skip\nbody", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(RejectingParagraphPlugin()).createEditingSession("paragraph-probe", "skip\nbody", engineCodec())
         let snapshot = editing.snapshot(); let root = (snapshot.tree.root as RawSyntaxNode).getOrThrow()
         @Expect(root.childCount, 1); @Expect(root.childAt(0).identity.nodeId, 1)
         @Expect(snapshot.effects.winner("candidate-leak").isNone(), true)
@@ -603,7 +602,7 @@ class Task05EngineTests {
     @TestCase
     func separateFacetsWithOnePluginOwnerKeepTheirExecutionIdentity(): Unit {
         let plugin = MultipleFacetEnginePlugin()
-        let editing = Markit(plugin).createEditingSession("multiple-facets", "aaa\nbbb", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(plugin).createEditingSession("multiple-facets", "aaa\nbbb", engineCodec())
         editing.applyEdits(0, engineEdit(4, 7, "bBB")); @Expect(editing.flush().committed, true)
         @Expect(plugin.first.syntaxCalls, 0); @Expect(plugin.second.syntaxCalls, 1)
         let snapshot = editing.snapshot()
@@ -629,7 +628,7 @@ class Task05EngineTests {
 
     @TestCase
     func emptyDocumentFirstEditUsesProviderGapRecovery(): Unit {
-        let editing = Markit(EnginePlugin()).createEditingSession("empty-document", "", engineCodec(), policy: EditingPolicy.Strict)
+        let editing = Markit(EnginePlugin()).createEditingSession("empty-document", "", engineCodec())
         editing.applyEdits(0, engineEdit(0, 0, "first"))
         let result = editing.flush(); @Expect(result.committed, true); @Expect(result.syntaxUnitsParsed, 1)
         let snapshot = editing.snapshot(); let root = (snapshot.tree.root as RawSyntaxNode).getOrThrow()

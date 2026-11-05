@@ -35,6 +35,7 @@ private func rebaseHeadingNode(context: BlockEditingContext, node: Node, facet: 
 
 public func revokeHeadingContributions(context: BlockEditingContext, node: RawSyntaxNode): Unit {
     if (let Some(state) <- headingState(context.session)) {
+        state.bindCurrentOrderedIndex(context)
         if (let typed: TypedSyntaxPayload <- node.payload) {
             if (typed.materializeShallow() is HeadingNode) {
                 state.revokeContribution(node.identity.nodeId, { anchor: SourceAnchor => context.resolve(anchor) })

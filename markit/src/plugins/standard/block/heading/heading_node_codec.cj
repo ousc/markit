@@ -10,7 +10,8 @@ public class HeadingNodeCodec <: TypedNodeCodec {
         let heading = (node as HeadingNode).getOrThrow()
         if (let editing: EditingHeadingNode <- node) {
             return EditingHeadingNode(heading.id, heading.sourceSpan, heading.content, heading.level,
-                editing.blockRecovery.getOrThrow(), slug: heading.slug, visible: editing.visible)
+                editing.blockRecovery.getOrThrow(), slug: heading.slug, visible: editing.visible,
+                includeSlugMetadata: editing.includeSlugMetadata)
         }
         return HeadingNode(heading.id, heading.sourceSpan, heading.content, heading.level, slug: heading.slug)
     }

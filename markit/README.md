@@ -1,17 +1,17 @@
-# Markit v2
+# Markit Core
 
-Markit v2 is a session-based Markdown engine for Cangjie. It is designed for AI-era Markdown: append-only chunk input, byte-safe streaming, stable block emission, AST patches, plugin-owned session state, and writer-based multi-format output.
+Markit is a session-based Markdown engine for Cangjie. It supports batch conversion, byte-safe streaming, versioned document edits, and writer-based HTML, Markdown, Typst, and JSON output.
 
-Full developer documentation lives in [`docs/markit.md`](docs/markit.md). `markit.md` is the summary/homepage, while topic pages live under `docs/getting-started`, `docs/core-concepts`, `docs/api-reference`, `docs/advanced`, `docs/plugins`, `docs/bundles`, and `docs/examples`.
+The [developer documentation](../docs/markit.md) covers the public API, bundles, and plugin development.
 
 ## Quick Start
 
 ```cangjie
-import markit.*
+import markit.Markit
 import markit.bundles.GFMBundle
 
 let parser = Markit(GFMBundle())
-let out = parser.parse("# 标题\n\nHello **Markit**.\n")
+let out = parser.parse("# Title\n\nHello **Markit**.\n")
 
 println(out.toHtml())
 println(out.toMarkdown())
@@ -22,7 +22,9 @@ println(out.toJson())
 `ParseOutput` supports direct strings, `OutputStream` writing, file dump helpers, and SeaJson writer output:
 
 ```cangjie
-out.writeHtml(stdout)
+import std.env.getStdOut
+
+out.writeHtml(getStdOut())
 out.dumpJson("./target", filename: "ast.json")
 ```
 
@@ -39,7 +41,7 @@ let u3 = session.feed("继续。\n\n")
 let done = session.finalize()
 
 for (fragment in u3.emittedHtmlFragments) {
-    println(fragment)
+    println(fragment.html)
 }
 for (patch in done.astPatches) {
     println(patch.toString())
@@ -54,6 +56,12 @@ session.feedBytes([0xE4, 0xB8])
 session.feedBytes([0xAD, 0xE6, 0x96, 0x87])
 session.finalize()
 ```
+
+## Editing an Existing Document
+
+Use `createEditingSession` to start with a complete document. Pass the current source version and a batch of ranges to `applyEdits`, then call `flush` to commit the parse. Call `snapshot` to retain a published result and release it when finished. The session accepts further edits after each flush.
+
+See the [working UTF-16 edit example](../docs/advanced/streaming-incremental.md#editing-an-existing-document) and the [plugin execution contract](../docs/plugins/plugin-system.md#parsers-in-editable-documents).
 
 ## Core Ideas
 
@@ -74,7 +82,7 @@ GFM includes tables, task lists, alphabetic lists, math blocks, bare autolinks, 
 
 ## Plugins
 
-Plugins register capabilities through `PluginRegistrar`; plugin-specific mutable state should be registered as session state.
+Plugins register parsers, renderers, and processors through `PluginRegistrar`. Register plugin-specific mutable state as session state.
 
 ```cangjie
 let parser = Markit.empty()
@@ -86,16 +94,9 @@ This keeps the core small and lets CLI/site/PDF features compose parser behavior
 
 ## Verification
 
-Current v2 baseline:
-
-- `cjpm test --no-progress`: `524 passed`, `0 failed`, `0 skipped`.
-- Direct parse, incremental string feed, incremental byte feed, and `InputStream` are covered by shared test helpers.
-- Compatibility fixtures pass against the documented 0.0.4 baseline differences.
-
-Useful commands:
+The test suite covers batch parsing, append sessions, document editing, and custom plugins. Run it from the repository root.
 
 ```bash
 cd markit
 cjpm test --no-progress
-cjpm bench --filter=SharedFixtureBenchmarks
 ```

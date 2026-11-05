@@ -4,16 +4,12 @@ import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.session.{ParagraphTermination, ParseSession}
 import markit.core.source.{SourceLine, SourceSpan}
-import markit.core.editing.{IncrementalParserFacet, ParserIsolationProof}
+import markit.core.editing.{IncrementalParser}
 
-public interface ParagraphBlockParser {
+public interface ParagraphBlockParser <: IncrementalParser {
     prop name: String
     prop ownerPlugin: String
 
-    // Opt-in belongs to each parser; a plugin may register mixed capabilities.
-    prop supportsIncremental: Bool { get() { return false } }
-    prop incrementalFacet: ?IncrementalParserFacet { get() { return None } }
-    prop incrementalIsolation: ?ParserIsolationProof { get() { return None } }
 
     func canStart(session: ParseSession, line: String): Bool
     func normalizeLine(session: ParseSession, line: String): String

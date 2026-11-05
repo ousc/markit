@@ -77,7 +77,7 @@ main(): Int64 {
 
 `i18n.summary.<语言>` 根据 `i18n.target` 选择，与整个 `summary` 数组按下标对应，首页也占一个位置。翻译数组必须等长，元素可用 `null` 回退到对应条目的 `label`。示例目标语言为中文，因此使用条目中的中文文案；切换为英文后使用 `en` 数组。
 
-这是破坏性格式变更：旧的 `summary` 对象及 `i18n.home`、`i18n.documentation` 需要迁移到上述数组结构。完整字段、首页标记和迁移规则见 [配置参考](../docs/reference/markit-cli-config.md)。
+完整字段和首页标记见[配置参考](../docs/reference/markit-cli-config.md)。
 
 ## 主要接口
 
@@ -92,6 +92,16 @@ main(): Int64 {
 多配置构建仅支持 Website；Markdown、Typst、PDF 每次接收一个配置。多语言网站的目录组织与命令行示例见 [CLI 使用指南](../docs/cli/markit-cli.md)。
 
 库默认使用 `NoopKitHookSink`，不输出日志与进度。需要接收构建信息时，实现 `KitHookSink` 并在构建前安装；可参考 [接口定义](src/utils/kit_hooks.cj) 和 [CLI 接入实现](../markit-cli/src/kit_hooks.cj)。
+
+## Workspace editing
+
+Use `markit_kit.workspace.WorkspaceSession` for an embedded editor. Create it with the workspace roots and the built `assets/` path. `open(uri, text: ...)` selects the document's owning project from its Summary configuration. When several projects own the same document, inspect `WorkspaceOpenResult.candidates` and pass the selected `projectKey`. A supplied text buffer takes precedence over the file on disk.
+
+Call `change(documentId, expectedVersion, edits)` to accept a batch, then `flush(documentId)` to update the parse and project context. Check the flush result before publishing. `render(documentId)` returns a render transaction when the work is still current. The worker uses `WorkspaceDocument.publishTransactionsIfCurrent` to publish progressive first render and later updates.
+
+Project indexes keep the headings and links needed for cross-page references. Full edit state is owned by open document sessions. `setLanguage(projectKey, language)` updates one project's target and persists its selection in the workspace's `.config/.markit-current-lang.json`. Close documents when their editors close, then close the workspace to release its resources.
+
+Use `BuildCoordinator.build` for file outputs and `BuildCoordinator.incrementalBuild` for updates to an existing output directory. The [CLI worker protocol](../markit-cli/README.md#persistent-editor-worker) describes the editor transport.
 
 ## 相关资料
 

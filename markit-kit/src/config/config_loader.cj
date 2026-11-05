@@ -16,6 +16,12 @@ import std.collection.{ArrayList, HashSet}
  * 支持从指定路径或自动检测路径加载配置
  */
 public class ConfigLoader {
+    // Reuse the exact existing configuration parser for unsaved editor input.
+    public static func fromContent(content: String): MarkitConfig {
+        let input = if (content.startsWith("\u{FEFF}")) { content[3..] } else { content }
+        return parseConfig(parseJson(input))
+    }
+
 
     /**
      * 从指定路径加载配置文件

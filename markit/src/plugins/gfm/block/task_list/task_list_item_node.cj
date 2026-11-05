@@ -16,7 +16,8 @@ public class TaskListItemNode <: Node {
         content: String,
         indentLevel: Int64,
         checked: Bool,
-        marker: Byte
+        marker: Byte,
+        public let editingData!: ?TaskListEditingData = None
     ) {
         super("TaskListItem", id: id, sourceSpan: sourceSpan, literal: content)
         this.content = content
@@ -32,6 +33,11 @@ public class TaskListItemNode <: Node {
         get() {
             return "TaskListItemNode"
         }
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

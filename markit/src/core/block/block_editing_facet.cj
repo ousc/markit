@@ -1,9 +1,9 @@
 package markit.core.block
 
 import markit.core.editing.*
-import markit.core.document.PersistentDocumentVersion
-import markit.core.nodes.{Node, RawSyntaxNode, PersistentNodeBundle}
-import markit.core.session.{ParseSession, ParseSessionCheckpoint, OwnedEffectsTransaction, OwnedEffectsScope, ParseSessionTransactionParticipant, ParseSessionTransactionScope}
+import markit.core.document.{PersistentDocumentVersion, DocumentSnapshot}
+import markit.core.nodes.{Node, RawSyntaxNode, PersistentNodeBundle, NodeExportProjection}
+import markit.core.session.{ParseSession, ParseSessionCheckpoint, OwnedEffectsTransaction, OwnedEffectsScope, OwnedEffectSnapshot, ParseSessionTransactionParticipant, ParseSessionTransactionScope}
 import markit.core.source.{SourceLine, SourceSpan}
 import std.collection.{ArrayList, HashMap}
 
@@ -47,6 +47,8 @@ public class BlockUnitParseResult {
     public BlockUnitParseResult(replacement: Node, exit: IncrementalCheckpoint,
         payloadUpdates!: Array<BlockPayloadUpdate> = [],
         public let converged!: Bool = true, public let reason!: String = "",
+        public let fullDocument!: Bool = false,
+        public let fullSnapshot!: ?DocumentSnapshot = None,
         public let splice!: ?BlockChildrenEdit = None, public let rawReplacement!: ?PersistentNodeBundle = None,
         public let rawSplice!: ?BlockRawChildrenEdit = None) {
         this.replacement = replacement; this.exit = exit; this.changedPayloads = payloadUpdates.clone()
@@ -58,9 +60,11 @@ public class BlockUnitParseResult {
 public class BlockPayloadUpdate {
     private let captured: SyntaxNodePayload
     public let nodeId: Int64
-    public BlockPayloadUpdate(payload: SyntaxNodePayload, nodeId: Int64) {
+    public let anchors: ?(SourceAnchor, SourceAnchor)
+    public BlockPayloadUpdate(payload: SyntaxNodePayload, nodeId: Int64,
+        anchors!: ?(SourceAnchor, SourceAnchor) = None) {
         if (nodeId < 0) { throw IllegalArgumentException("Invalid payload update identity") }
-        this.nodeId = nodeId; this.captured = payload.clonePayload()
+        this.nodeId = nodeId; this.captured = payload.clonePayload(); this.anchors = anchors
     }
     public prop payload: SyntaxNodePayload { get() { return captured.clonePayload() } }
 }
@@ -109,20 +113,27 @@ public class BlockEditingContext <: IncrementalParserContext & ParseSessionTrans
     private var changedSemanticKeys: Array<String> = []
     public prop invalidatedKeys: Array<String> { get() { return changedSemanticKeys.clone() } }
     private let resolver: (SourceAnchor) -> ?Int64
+    private let exportBase: ?PersistentDocumentVersion
     public prop documentId: String { get() { return source.identity.documentId } }
     public prop sourceVersion: Int64 { get() { return source.identity.version } }
     public BlockEditingContext(session: ParseSession, source: EditableSourceVersion,
         previous: ?PersistentDocumentVersion, effects: OwnedEffectsTransaction,
         resolve!: ?(SourceAnchor) -> ?Int64 = None, recoveryCheckpoint!: ?ParseSessionCheckpoint = None,
-        baseSourceVersion!: Int64 = -1) {
+        baseSourceVersion!: Int64 = -1, baseSnapshot!: ?PersistentDocumentVersion = None) {
         this.session = session; this.source = source; this.previous = previous; this.effects = effects
         this.recoveryCheckpoint = recoveryCheckpoint
+        this.exportBase = if (baseSnapshot.isSome()) { baseSnapshot } else { previous }
         this.baseSourceVersion = if (baseSourceVersion < 0) { source.identity.version } else { baseSourceVersion }
         this.resolver = resolve ?? { anchor: SourceAnchor =>
             if (anchor.source.documentId == source.identity.documentId && anchor.source.version == source.identity.version) {
                 Some(anchor.byteOffset)
             } else { Option<Int64>.None }
         }
+    }
+    // Recovery may consult the immutable projection captured before this
+    // transaction. Staged syntax deliberately carries no old export bindings.
+    public func baseExportProjection(owner: String): ?NodeExportProjection {
+        return exportBase.flatMap({ tree => tree.exportProjection(owner) })
     }
     public func readState(key: String): ?IncrementalStatePayload {
         if (let Some(payload) <- states.get(key)) { return Some(payload.clonePayload()) }
@@ -143,7 +154,7 @@ public class BlockEditingContext <: IncrementalParserContext & ParseSessionTrans
             throw IllegalArgumentException("Invalid staged editing context")
         }
         let next = BlockEditingContext(session, source, Some(candidate), effects, resolve: Some(resolver),
-            recoveryCheckpoint: recoveryCheckpoint, baseSourceVersion: baseSourceVersion)
+            recoveryCheckpoint: recoveryCheckpoint, baseSourceVersion: baseSourceVersion, baseSnapshot: exportBase)
         next.states = states
         next.changedSemanticKeys = invalidatedKeys.clone()
         return next
@@ -235,6 +246,11 @@ private class BlockEditingScope <: ParseSessionTransactionScope {
 
 public interface BlockEditingFacet <: IncrementalParserFacet {
     prop grammarVersion: String
+    // The tree has no older export bindings. The returned immutable provider
+    // may reuse persistent roots from previous, but must not retain previous
+    // or mutable session state. Called only after syntax/effects convergence.
+    func captureExportProjection(tree: PersistentDocumentVersion, effects: OwnedEffectSnapshot,
+        changedKeys: Array<String>, previous: ?NodeExportProjection, changedNodeIds: Array<Int64>): ?NodeExportProjection { return None }
     // The provider owns a proven local child window and revokes only that
     // window before parsing; untouched descendants retain their contributions.
     prop preservesUntouchedChildEffects: Bool { get() { return false } }

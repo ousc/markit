@@ -1,8 +1,9 @@
 package markit.plugins.standard.block.paragraph
 
 import std.collection.ArrayList
-import markit.core.block.ParagraphBlockParser
-import markit.core.nodes.Node
+import markit.core.block.{ParagraphBlockParser, LeafBlockParser, ContinuationBlockParser}
+import markit.core.inline.{InlineParser, ParagraphEditingInventoryBinding}
+import markit.core.nodes.{Node, NodeCodec}
 import markit.core.session.{ParagraphTermination, ParseSession}
 import markit.core.source.{SourceLine, SourceSpan}
 import markit.core.block.BlockEditingContext
@@ -10,18 +11,19 @@ import markit.core.editing.*
 import markit.core.nodes.RawSyntaxNode
 import markit.plugins.standard.editing.*
 
-public class ParagraphBlockParserImpl <: ParagraphBlockParser {
+public class ParagraphBlockParserImpl <: ParagraphBlockParser & ParagraphEditingInventoryBinding {
     private let facet = ParagraphEditingFacet()
     public ParagraphBlockParserImpl(private let planFactory!: ?() -> StandardInlinePlan = None,
         private let boundaryFactory!: ?() -> ParagraphBlockBoundary = None) {}
-    public prop supportsIncremental: Bool { get() { return planFactory.isSome() } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return if (planFactory.isSome()) { Some(facet) } else { None } } }
-    public prop incrementalIsolation: ?ParserIsolationProof {
-        get() { return if (planFactory.isSome()) {
-            Some(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true, semanticBoundary: true,
-                evidence: "provider-mapped paragraph view; immutable child snapshots and owner-keyed reads"))
-        } else { None } }
+    // A session captures the actual runtime grammar and codec. Registration
+    // objects remain immutable when another editing session opens on the app.
+    public func bindEditingInventory(codec: NodeCodec, inlineParsers: Array<InlineParser>,
+        leafParsers: Array<LeafBlockParser>, continuationParsers: Array<ContinuationBlockParser>): ParagraphBlockParser {
+        let plan = StandardInlinePlan(inlineParsers, codec)
+        let boundary = ParagraphBlockBoundary(leafParsers, continuationParsers)
+        return ParagraphBlockParserImpl(planFactory: Some({ => plan }), boundaryFactory: Some({ => boundary }))
     }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "ParagraphBlockParser"
@@ -66,7 +68,7 @@ public class ParagraphBlockParserImpl <: ParagraphBlockParser {
             let owner = RawSyntaxNode(SyntaxNodeIdentity(context.documentId, id), context.sourceVersion,
                 SourceAnchor(context.source.identity, sourceSpan.startByte, affinity: AnchorAffinity.Before),
                 SourceAnchor(context.source.identity, sourceSpan.endByte, affinity: AnchorAffinity.After), ParagraphShellPayload())
-            node.initialSnapshot = Some(engine.parseInitial(context, view, owner))
+            node.initialSnapshot = Some(withStandardParagraphRawProof(context, view, { => engine.parseInitial(context, view, owner) }))
             return node
         }
         let text = ParagraphChildrenBuilder.paragraphContent(lines)

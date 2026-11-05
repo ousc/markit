@@ -13,9 +13,10 @@ public class TocItem <: Node {
         text: String,
         level: Int64,
         anchorId: String,
-        number!: String = ""
+        number!: String = "",
+        id!: Int64 = 0
     ) {
-        super("TocItem", sourceSpan: SourceSpan.empty(), literal: text, level: level)
+        super("TocItem", id: id, sourceSpan: SourceSpan.empty(), literal: text, level: level)
         this.text = text
         this.anchorId = anchorId
         this.number = number

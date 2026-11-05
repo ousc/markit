@@ -1,27 +1,25 @@
 'use strict';
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { documentParts, elementByClass } = require('../src/document');
-const { byteToLine, rebaseLine, renderedLine } = require('../media/preview');
-
-test('extracts document content without website chrome and keeps UTF-8 source positions', () => {
-  const source = '# 标题 😀\r\n\r\nParagraph\n';
-  const html = `<html><head><title>X</title></head><body class="no-ligatures"><nav class="top-nav"></nav><div class="content"><div class="article-extra"><div>Controls</div></div><h1>Title</h1><script type="application/x-markit-source-hex" id="markit-page-markdown-source" data-encoding="hex">${Buffer.from(source).toString('hex')}</script></div><footer>Next</footer></body></html>`;
-  const doc = documentParts(html);
-  assert.equal(doc.markdown, source);
-  assert.doesNotMatch(doc.body, /Controls|top-nav|<footer>/);
-  assert.equal(doc.bodyClass, 'no-ligatures');
-  assert.equal(byteToLine(doc.offsets, Buffer.byteLength('# 标题 😀\r\n\r\n')), 2);
-  assert.equal(byteToLine(doc.offsets, 0), 0);
-  assert.equal(elementByClass('<div class="not-content">Bad</div><div class="content"><div>Good</div></div>', 'content').inner, '<div>Good</div>');
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path');
+const {shell,resourceBases,resolveExecutable,assetDirectory}=require('../src/document');
+test('trusted shell contains only native view entrypoints and no full source/website payload',()=>{
+  const uri={file:fsPath=>({fsPath,toString:()=>fsPath}),joinPath:(root,...parts)=>({toString:()=>path.join(root.fsPath,...parts)})};
+  const webview={cspSource:'webview-resource:',asWebviewUri:value=>({toString:()=> 'safe://'+value.toString()})};
+  const assets=path.resolve('binary/assets'),html=shell(webview,uri,{fsPath:path.resolve('vscode-extension')},assets);
+  assert.match(html,/default-src 'none'/);assert.match(html,/nonce-/);
+  assert(html.indexOf('native-view.js')<html.indexOf('selection.js'));assert(html.indexOf('selection.js')<html.indexOf('preview.js'));
+  assert.match(html,/markit-preview-article/);assert.match(html,/styles\.css/);
+  assert.doesNotMatch(html,/markit-page-markdown-source|source-hex|<nav|<footer|preview-stream/);
+  assert.deepEqual(resourceBases(webview,uri,{file:path.resolve('docs/page.md'),projectRoot:path.resolve('docs'),assets}),
+    {document:'safe://'+path.resolve('docs')+'/',project:'safe://'+path.resolve('docs')+'/',assets:'safe://'+assets+'/'});
 });
-
-test('rebases a reading position through insertions and deletions before the viewport', () => {
-  assert.equal(rebaseLine(40.5, [{ startLine: 0, endLine: 0, text: 'A\nB\n' }]), 42.5);
-  assert.equal(rebaseLine(40.5, [{ startLine: 5, endLine: 15, text: '' }]), 30.5);
-  assert.equal(rebaseLine(10, [{ startLine: 5, endLine: 15, text: 'replacement\n' }]), 6);
-  assert.equal(rebaseLine(30, [{ startLine: 0, endLine: 0, text: 'A\n' }, { startLine: 10, endLine: 12, text: '' }]), 29);
-  const batches = [[{ startLine: 0, endLine: 0, text: 'A\nB\n' }], [{ startLine: 5, endLine: 15, text: '' }]];
-  const latest = batches.reduce((line, changes) => rebaseLine(line, changes), 40.5);
-  assert.equal(renderedLine(latest, batches), 40.5, 'editor scroll maps back to the displayed source while rendering');
+test('executable and complete assets resolution preserves configured environment and workspace-relative paths',async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),'markit-assets-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const name=process.platform==='win32'?'markit.exe':'markit',exe=path.join(root,'bin',name);
+  await fs.mkdir(path.dirname(exe));await fs.writeFile(exe,'fixture');
+  assert.equal(await resolveExecutable('./bin/'+name,root),exe);
+  assert.equal(await resolveExecutable('$'+'{workspaceFolder}/bin/'+name,root),exe);
+  assert.equal(await resolveExecutable(name,root,{PATH:path.dirname(exe)}),exe);
+  await assert.rejects(assetDirectory(exe),/complete assets/);
+  await fs.mkdir(path.join(root,'bin/assets/js'),{recursive:true});await fs.writeFile(path.join(root,'bin/assets/js/markit.bundle.js'),'');
+  assert.equal(await assetDirectory(exe),path.join(root,'bin/assets'));
 });

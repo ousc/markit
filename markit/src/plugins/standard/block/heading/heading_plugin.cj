@@ -32,9 +32,10 @@ public class HeadingPlugin <: Plugin {
                 slugConfig: slugConfig
             )
         })
-        registrar.registerLeafBlockParser(HeadingBlockParser(closableConfig: closableConfig))
-        registrar.registerNodeBatchProcessor(HeadingNodeBatchProcessor())
-        registrar.registerNodeEmissionFilter(HeadingNodeEmissionFilter())
+        let parser = HeadingBlockParser(closableConfig: closableConfig)
+        registrar.registerLeafBlockParser(parser)
+        registrar.registerNodeBatchProcessor(HeadingNodeBatchProcessor(execution: Some(parser)))
+        registrar.registerNodeEmissionFilter(HeadingNodeEmissionFilter(execution: Some(parser)))
         registrar.registerHtmlRenderer("Heading", HeadingHtmlRenderer())
         registrar.registerMarkdownRenderer("Heading", HeadingMarkdownRenderer())
         registrar.registerTypstRenderer("Heading", HeadingTypstRenderer())

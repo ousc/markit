@@ -21,7 +21,10 @@ public class SmartHeadingLinkResolver {
         currentFilePath = normalizePath(path)
     }
 
-    public func resolve(url: String, linkText: String): (String, ?String) {
+    public func resolve(url: String, linkText: String, nodeId!: Int64 = -1): (String, ?String) {
+        if (let Some(fileTree) <- config.fileTree) {
+            fileTree.observeLink(nodeId)
+        }
         if (isExternalUrl(url)) {
             return (url, None)
         }

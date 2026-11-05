@@ -116,6 +116,6 @@ public class LineScanner {
     }
 }
 
-private class DecodedLine {
+private struct DecodedLine {
     public DecodedLine(public let text: String, public let terminatorByteSize: Int64, public let runeCount: Int64) {}
 }

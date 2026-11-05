@@ -5,13 +5,18 @@ import markit.core.editing.*
 import markit.core.inline.*
 import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec}
 import markit.core.source.SourceSpan
+import markit.plugins.standard.editing.{StandardInlineCodecContributor, standardInlineSpan, standardInlineRaw,
+    standardInlineWindowStart, standardInlineWindowEnd}
 
 private class SoftBreakSyntax <: IncrementalStatePayload {
     public func clonePayload(): IncrementalStatePayload { return SoftBreakSyntax() }
     public func fingerprint(): String { return "standard.soft-break.v1" }
 }
 
-public class SoftBreakEditingFacet <: InlineEditingFacet {
+public class SoftBreakEditingFacet <: InlineEditingFacet & StandardInlineCodecContributor {
+    public func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(SoftBreakNode(0, SourceSpan.empty()))) { registerSoftBreakEditingCodecs(codec) }
+    }
     public prop owner: String { get() { return "ParagraphPlugin" } }
     public prop grammarVersion: String { get() { return "standard.soft-break.v1" } }
     public prop hasStateCodec: Bool { get() { return true } }
@@ -46,12 +51,9 @@ public class SoftBreakEditingFacet <: InlineEditingFacet {
             slashes += 1
         }
         if (slashes % 2 == 1) { return None }
-        let a = context.block.resolve(context.view.mapByte(startByte, AnchorAffinity.Before).getOrThrow()).getOrThrow()
-        let b = context.block.resolve(context.view.mapByte(startByte + 1, AnchorAffinity.After).getOrThrow()).getOrThrow()
-        let source = context.block.source
-        let span = SourceSpan(a, b, source.coordinateAtByte(a).getOrThrow().runeOffset,
-            source.coordinateAtByte(b).getOrThrow().runeOffset)
+        let span = standardInlineSpan(context, startByte, startByte + 1)
         let node = context.block.session.attachNode(SoftBreakNode(context.block.session.allocateNodeId(), span))
+        standardInlineRaw(context, node, startByte, startByte + 1)
         return Some(InlineParseResult(node, 1, 1))
     }
     public func recoverWindow(context: InlineRecoveryContext): ?InlineRecoveryWindow {
@@ -61,6 +63,8 @@ public class SoftBreakEditingFacet <: InlineEditingFacet {
             if (attempt.startByte < start) { start = attempt.startByte }
             if (attempt.endByte > oldEnd) { oldEnd = attempt.endByte }
         }
+        start = standardInlineWindowStart(context.previous, start)
+        oldEnd = standardInlineWindowEnd(context.previous, oldEnd)
         newEnd = oldEnd + context.change.newEndByte - context.change.oldEndByte
         return Some(InlineRecoveryWindow(start, oldEnd, newEnd, "single newline token", grammarVersion))
     }

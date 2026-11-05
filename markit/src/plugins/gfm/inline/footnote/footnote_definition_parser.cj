@@ -1,7 +1,9 @@
 package markit.plugins.gfm.inline.footnote
 
 import std.collection.ArrayList
-import markit.core.block.{BlockFrame, BlockState, ContinuationBlockParser, ContinueResult}
+import markit.core.block.{BlockFrame, BlockState, ContinuationBlockParser, ContinueResult, BlockEditingContext}
+import markit.core.editing.{IncrementalParseRequest, SourceAnchor}
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 import markit.core.inline.InlineUtils
 import markit.core.nodes.Node
 import markit.core.session.ParseSession
@@ -9,6 +11,8 @@ import markit.core.source.{SourceLine, SourceSpan}
 import markit.plugins.standard.block.fenced_code_block.FencedCodeBlockParsingUtils
 
 public class FootnoteDefinitionParser <: ContinuationBlockParser {
+    private let facet = FootnoteDefinitionFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "FootnoteDefinitionParser"
@@ -42,6 +46,11 @@ public class FootnoteDefinitionParser <: ContinuationBlockParser {
                 info.contentStartRune,
                 SourceLine(line, session.currentLineSpan(), terminated: session.currentSourceLine().terminated)
             )
+            if (let Some(context) <- session.editingContext) {
+                let saved = standardLeafSessionCheckpoint(session); let entry = facet.checkpoint(context).getOrThrow()
+                let closed = standardClosedKernelCheckpoint(session)
+                state.editingRecovery = Some(StandardBlockRecovery(saved, entry, closed, entry, closed))
+            }
             return Some(BlockFrame(state))
         }
         return None
@@ -68,23 +77,19 @@ public class FootnoteDefinitionParser <: ContinuationBlockParser {
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
         let state = (frame.state as FootnoteDefinitionState).getOrThrow()
         let content = state.content()
-        let registry = session.symbolTables.get(FootnotePlugin.stateKey)
-        let added = registry.addDefinition(state.footnoteId, content)
-        let number = match (registry.getDefinition(state.footnoteId)) {
-            case Some(definition) => definition.number
-            case None => 0
+        let editing = session.editingContext
+        let added = if (editing.isSome()) { true } else { session.symbolTables.get(FootnotePlugin.stateKey).addDefinition(state.footnoteId, content) }
+        let number = if (editing.isSome()) { 0 } else {
+            session.symbolTables.get(FootnotePlugin.stateKey).getDefinition(state.footnoteId).map({ value => value.number }) ?? 0
         }
-        let node = session.attachNode(FootnoteDefinitionNode(
-            session.allocateNodeId(),
-            state.sourceSpan,
-            state.footnoteId,
-            content,
-            number,
-            state.rawContent()
-        ))
+        let id = session.allocateNodeId()
+        let node = session.attachNode(if (let Some(recovery) <- state.editingRecovery) {
+            EditingFootnoteDefinitionNode(id, state.sourceSpan, state.footnoteId, content, number, state.rawContent(), recovery)
+        } else { FootnoteDefinitionNode(id, state.sourceSpan, state.footnoteId, content, number, state.rawContent()) })
+        if (let Some(context) <- editing) { facet.contribute((context as BlockEditingContext).getOrThrow(), (node as FootnoteDefinitionNode).getOrThrow()) }
         node.setBool("duplicateDefinition", !added)
         if (added && !content.isEmpty()) {
-            session.appendInlineChildren(
+            let append = { => session.appendInlineChildren(
                 node,
                 content,
                 SourceSpan(
@@ -93,7 +98,17 @@ public class FootnoteDefinitionParser <: ContinuationBlockParser {
                     state.contentStartSpan.startRune,
                     state.contentStartSpan.startRune + countRunes(content)
                 )
-            )
+            ) }
+            if (let Some(context) <- editing) {
+                let previous = context.readState("gfm.footnote.parent-definition") ??
+                    FootnoteDefinitionScope("", SourceAnchor((context as BlockEditingContext).getOrThrow().source.identity, 0))
+                context.writeState("gfm.footnote.parent-definition", FootnoteDefinitionScope(state.footnoteId,
+                    SourceAnchor((context as BlockEditingContext).getOrThrow().source.identity, state.sourceSpan.startByte)))
+                try { append() } finally { context.writeState("gfm.footnote.parent-definition", previous) }
+            } else { append() }
+        }
+        if (editing.isNone() && added) {
+            session.symbolTables.get(FootnotePlugin.stateKey).retainRenderDefinition((node as FootnoteDefinitionNode).getOrThrow())
         }
         return node
     }
@@ -154,6 +169,7 @@ private class FootnoteDefinitionStart {
 }
 
 private class FootnoteDefinitionState <: BlockState {
+    public var editingRecovery: ?StandardBlockRecovery = None
     public let footnoteId: String
     public let contentStartSpan: SourceSpan
     public var sourceSpan: SourceSpan

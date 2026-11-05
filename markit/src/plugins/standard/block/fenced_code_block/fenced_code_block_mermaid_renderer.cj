@@ -4,23 +4,29 @@ import mermaid4cj.{MermaidHtmlOptions, MermaidHtmlThemeMode, MermaidRenderer}
 
 class FencedCodeBlockMermaidRenderer {
     static func renderInto(node: FencedCodeBlockNode, config: FencedCodeBlockConfig): Unit {
-        if (!config.enableMermaid || !node.fileGroups.isEmpty() || normalizeLanguage(node.language) != "mermaid") {
+        if (!accepts(node, config)) {
             return
         }
 
+        node.setString("mermaid4cj.html", renderContent(node.literal, node.id))
+    }
+    static func accepts(node: FencedCodeBlockNode, config: FencedCodeBlockConfig): Bool {
+        return config.enableMermaid && node.fileGroups.isEmpty() && normalizeLanguage(node.language) == "mermaid"
+    }
+    static func renderContent(content: String, nodeId: Int64): String {
         let result = try {
             MermaidRenderer().renderMarkitHtml(
-                node.literal,
+                content,
                 options: MermaidHtmlOptions(
                     themeMode: MermaidHtmlThemeMode.Dual,
                     classPrefix: "mk-mermaid",
-                    idPrefix: "mk-mermaid-${node.id}"
+                    idPrefix: "mk-mermaid-${nodeId}"
                 )
             )
         } catch (e: Exception) {
-            throw IllegalArgumentException("mermaid render failed for fenced code node=${node.id}: ${e.toString()}")
+            throw IllegalArgumentException("mermaid render failed for fenced code node=${nodeId}: ${e.toString()}")
         }
-        node.setString("mermaid4cj.html", result.html)
+        return result.html
     }
 
     private static func normalizeLanguage(language: String): String {

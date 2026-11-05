@@ -74,7 +74,8 @@ public class SummaryParser {
         chapter: Chapter,
         basePath: String,
         files: ArrayList<String>,
-        options: SummaryOptions
+        options: SummaryOptions,
+        includeFile!: (String) -> Bool = { _: String => true }
     ): Unit {
         if (chapter.isDraft) {
             // 草稿章节不收集文件
@@ -83,6 +84,14 @@ public class SummaryParser {
         
         let filePath = Path(basePath).join(chapter.filePath).normalize().toString()
         
+        // Persistent workspace callers constrain membership to their original
+        // workspace root while retaining input-relative navigation resolution.
+        // An out-of-scope parent link does not hide an independently valid child.
+        if (!includeFile(filePath)) {
+            for (child in chapter.children) { collectChapterFiles(child, basePath, files, options, includeFile: includeFile) }
+            return
+        }
+
         // 只排除根目录的 summary 文件（不应该被渲染）
         // 检查是否是根目录的文件（不包含路径分隔符）
         if (chapter.filePath == options.file) {
@@ -99,7 +108,7 @@ public class SummaryParser {
         
         // 递归收集子章节
         for (child in chapter.children) {
-            collectChapterFiles(child, basePath, files, options)
+            collectChapterFiles(child, basePath, files, options, includeFile: includeFile)
         }
     }
     
@@ -145,34 +154,8 @@ public class SummaryParser {
             let parseResult = markit.parse(content)
             let document = CliMarkitFactory.documentOf(parseResult)
             
-            // 3. 处理 i18n 节点（如果存在）
-            // markit 解析器已经通过 i18n post processor 设置了 render meta
-            // 我们只需要选择应该渲染的节点
-            let targetNode = extractTargetLanguageNode(document)
-            
+            return projectDocument(document)
 
-            
-            // 4. 查找 <!-- homepage --> 标记
-            let (navNode, homepageNode) = splitByHomepageMarker(targetNode)
-            
-
-            
-            // 5. 从导航部分提取结构
-            let (sections, prefixChapters) = extractNavigationStructure(navNode)
-            
-
-            
-            // 6. 提取首页内容
-            let homepageContent = extractHomepageHtmlContent(homepageNode)
-            let homepageTypstContent = extractHomepageTypstContent(homepageNode)
-            
-            return SummaryConfig(
-                sections,
-                prefixChapters,
-                homepageContent,
-                homepageTypstContent,
-                true
-            )
         } catch (e: Exception) {
             // 解析失败，打印警告并回退到默认逻辑
             KitHooks.warn("Failed to parse ${options.file}: ${e}")
@@ -187,6 +170,27 @@ public class SummaryParser {
         }
     }
     
+    // Explicit typed input lets persistent callers reuse the already parsed
+    // Summary. The existing navigation/homepage algorithms remain the source
+    // of truth; no regex scanner or second Markdown parser is introduced.
+    public static func projectDocument(document: DocumentNode, includeHomepage!: Bool = true): SummaryConfig {
+        let targetNode = extractTargetLanguageNode(document)
+        let (navNode, homepageNode) = splitByHomepageMarker(targetNode)
+        let (sections, prefixChapters) = extractNavigationStructure(navNode)
+        return SummaryConfig(sections, prefixChapters,
+            if (includeHomepage) { extractHomepageHtmlContent(homepageNode) } else { "" },
+            if (includeHomepage) { extractHomepageTypstContent(homepageNode) } else { "" }, true)
+    }
+    public static func collectConfiguredFiles(rootPath: String, options: SummaryOptions, parsed: SummaryConfig,
+        includeFile!: (String) -> Bool = { _: String => true }): Array<String> {
+        let files = ArrayList<String>()
+        for (chapter in parsed.prefixChapters) { collectChapterFiles(chapter, rootPath, files, options, includeFile: includeFile) }
+        for (section in parsed.sections) {
+            for (chapter in section.chapters) { collectChapterFiles(chapter, rootPath, files, options, includeFile: includeFile) }
+        }
+        return files.toArray()
+    }
+
     /**
      * 从文档中提取目标语言的内容
      * 

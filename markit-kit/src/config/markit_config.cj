@@ -126,9 +126,11 @@ public class MarkitConfig {
      * 
      * @return Summary 选项
      */
-    public func getSummaryOptions(): SummaryOptions {
+    public func getSummaryOptions(): SummaryOptions { return getSummaryOptionsFor(i18n.target) }
+
+    public func getSummaryOptionsFor(language: String): SummaryOptions {
         let entries = ArrayList<SummaryEntry>()
-        let translations = i18n.summary.get(i18n.target)
+        let translations = i18n.summary.get(language)
         var primaryFile = "markit.md"
         var primaryDrafts = true
         var foundPrimary = false

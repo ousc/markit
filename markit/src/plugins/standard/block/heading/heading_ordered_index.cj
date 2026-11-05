@@ -32,13 +32,16 @@ public class HeadingSemanticValue {
     public func applyTo(node: HeadingNode, includeNumberInHtml!: Bool = true): Unit {
         if (node.id != contribution.ownerId) { throw IllegalArgumentException("Heading projection owner mismatch") }
         node.slug = slugAllocation.uniqueSlug
-        node.setString("baseSlug", slugAllocation.baseSlug)
-        node.setInt("slugOccurrence", slugAllocation.occurrence)
-        if (slugAllocation.typstLabel.isEmpty()) { node.removeString("typstLabel") }
-        else { node.setString("typstLabel", slugAllocation.typstLabel) }
+        let editing = node as EditingHeadingNode
+        if (editing.map({ heading => heading.includeSlugMetadata }) ?? true) {
+            node.setString("baseSlug", slugAllocation.baseSlug)
+            node.setInt("slugOccurrence", slugAllocation.occurrence)
+            if (slugAllocation.typstLabel.isEmpty()) { node.removeString("typstLabel") }
+            else { node.setString("typstLabel", slugAllocation.typstLabel) }
+        }
         if (number.isEmpty()) { node.removeString("number") }
         else { node.setString("number", number); node.setBool("numberInHtml", includeNumberInHtml) }
-        if (let editing: EditingHeadingNode <- node) { editing.visible = visible }
+        if (let Some(heading) <- editing) { heading.visible = visible }
     }
 }
 
@@ -221,6 +224,30 @@ public class HeadingOrderedIndex {
         this.numbering = numbering; this.closable = closable; this.slugConfig = slugConfig
     }
     public prop size: Int64 { get() { return headingSize(root) } }
+    public prop outputCounters: Array<Int64> {
+        get() { return if (size == 0) { initialCounters() } else { at(size - 1).getOrThrow().countersAfter } }
+    }
+    public func withInitialCounters(counters: Array<Int64>,
+        resolve!: (SourceAnchor) -> ?Int64 = { anchor: SourceAnchor => Some(anchor.byteOffset) }): HeadingIndexChange {
+        if (counters.size != 6) { throw IllegalArgumentException("Heading initial counters require six values") }
+        let starts = numbering.startFrom
+        let config = HeadingNumberingConfig(enabled: numbering.enabled,
+            startFrom: (starts[0], starts[1], starts[2], starts[3], starts[4], starts[5]),
+            maxDepth: numbering.maxDepth, includeInHtml: numbering.includeInHtml,
+            separator: numbering.separator, resetBeforeParse: numbering.resetBeforeParse,
+            initialCounters: Some(counters))
+        let rebased = HeadingOrderedIndex(root, buckets, owners, config, closable, slugConfig)
+        return rebased.finishChange(root, buckets, owners, ArrayList<String>(), 0, resolve)
+    }
+    public prop numberingConfiguration: HeadingNumberingConfig { get() { return numbering } }
+    public func withNumberingConfiguration(config: HeadingNumberingConfig,
+        resolve!: (SourceAnchor) -> ?Int64 = { anchor: SourceAnchor => Some(anchor.byteOffset) }): HeadingIndexChange {
+        let configured = HeadingOrderedIndex(root, buckets, owners, config, closable, slugConfig)
+        // A new maxDepth/separator can leave the first heading's continuation
+        // unchanged while changing later levels. Reconfigure every heading.
+        return configured.finishChange(root, buckets, owners, ArrayList<String>(), 0, resolve, force: true)
+    }
+    public prop visibilityEnabled: Bool { get() { return closable.enabled } }
     public prop fingerprint: String { get() { return if (let Some(node) <- root) { node.fingerprint.toString() } else { "empty" } } }
     public func at(rank: Int64): ?HeadingSemanticValue { return headingAt(root, rank) }
     public func contributionForOwner(id: Int64): ?HeadingContribution { return headingOwnerGet(owners, id) }
@@ -267,6 +294,32 @@ public class HeadingOrderedIndex {
             nextBuckets = headingBucketSet(nextBuckets, key, headingSet(headingBucket(nextBuckets, key), blank, resolve))
             nextOwners = headingOwnerSet(nextOwners, value.ownerId, Some(value))
         }
+        return finishChange(nextRoot, nextBuckets, nextOwners, keys, start, resolve)
+    }
+    // Delete using the previous source ordering before any surviving anchors
+    // are compared in the new source. A removed run can collapse to one point,
+    // where owner-ID ties no longer reflect this immutable AVL's old ordering.
+    public func removing(ids: Array<Int64>, previousResolve: (SourceAnchor) -> ?Int64,
+        resolve: (SourceAnchor) -> ?Int64): HeadingIndexChange {
+        var nextRoot = root; var nextBuckets = buckets; var nextOwners = owners
+        let keys = ArrayList<String>(); let seen = HashMap<String, Bool>(); var start = size
+        for (id in ids) {
+            if (let Some(old) <- headingOwnerGet(nextOwners, id)) {
+                let key = slug(old.text)
+                if (!seen.contains(key)) { seen[key] = true; keys.add(key) }
+                let rank = headingRank(nextRoot, old, previousResolve); if (rank < start) { start = rank }
+                nextRoot = headingRemove(nextRoot, old, previousResolve)
+                nextBuckets = headingBucketSet(nextBuckets, key,
+                    headingRemove(headingBucket(nextBuckets, key), old, previousResolve))
+                nextOwners = headingOwnerSet(nextOwners, old.ownerId, None)
+            }
+        }
+        if (start > headingSize(nextRoot)) { start = headingSize(nextRoot) }
+        return finishChange(nextRoot, nextBuckets, nextOwners, keys, start, resolve)
+    }
+    private func finishChange(root: ?HeadingIndexBranch, buckets: ?HeadingSlugBuckets, owners: ?HeadingOwnerIndex,
+        keys: ArrayList<String>, start: Int64, resolve: (SourceAnchor) -> ?Int64, force!: Bool = false): HeadingIndexChange {
+        var nextRoot = root; let nextBuckets = buckets; let nextOwners = owners
         let changed = ArrayList<HeadingSemanticValue>()
         // Slug uniqueness only visits the exact changed key buckets.
         for (key in keys) {
@@ -274,7 +327,11 @@ public class HeadingOrderedIndex {
             for (i in 0..headingSize(bucket)) {
                 let value = headingAt(bucket, i).getOrThrow().contribution
                 let rank = headingRank(nextRoot, value, resolve)
-                let old = headingAt(nextRoot, rank).getOrThrow()
+                let found = headingAt(nextRoot, rank)
+                if (found.isNone() || found.getOrThrow().contribution.ownerId != value.ownerId) {
+                    throw IllegalArgumentException("Heading ordered index lookup mismatch for owner ${value.ownerId} at rank ${rank}")
+                }
+                let old = found.getOrThrow()
                 let allocation = allocate(key, if (key.isEmpty()) { 0 } else { i + 1 })
                 if (old.slugAllocation.uniqueSlug != allocation.uniqueSlug || old.slugAllocation.occurrence != allocation.occurrence) {
                     let updated = HeadingSemanticValue(value, allocation, old.number, old.visible, old.hiddenAfter, old.countersAfter)
@@ -301,7 +358,7 @@ public class HeadingOrderedIndex {
             let updated = HeadingSemanticValue(value, old.slugAllocation, number, visible, hidden, counters)
             nextRoot = headingSet(nextRoot, updated, resolve); changed.add(updated)
             rank += 1
-            if (updated.sameContinuation(old)) { break }
+            if (!force && updated.sameContinuation(old)) { break }
         }
         // Keep only the final version of each changed owner in the public delta.
         let final = ArrayList<HeadingSemanticValue>()

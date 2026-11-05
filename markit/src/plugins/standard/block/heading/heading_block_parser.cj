@@ -5,7 +5,7 @@ import markit.core.nodes.Node
 import markit.core.session.{ParseSession, ParseSessionCheckpoint}
 import markit.core.source.SourceSpan
 import markit.core.block.BlockEditingContext
-import markit.core.editing.{IncrementalParserFacet, IncrementalCheckpoint, ParserIsolationProof}
+import markit.core.editing.{IncrementalParseRequest, IncrementalCheckpoint}
 import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint}
 
 public class HeadingBlockParser <: LeafBlockParser {
@@ -42,12 +42,7 @@ public class HeadingBlockParser <: LeafBlockParser {
         }
     }
 
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
-    public prop incrementalIsolation: ?ParserIsolationProof {
-        get() { return Some(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true,
-            semanticBoundary: true, evidence: "ATX single-line matcher; detached state codec; owner-keyed contributions")) }
-    }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
 
     public func tryParse(session: ParseSession, line: String): ?Node {
         let matched = matchAtxHeading(line, closableEnabled: closableConfig.enabled)

@@ -133,6 +133,11 @@ public class PreparedOwnedEffects {
         this.refreshedReads = refreshedReads
     }
     public func invalidatedOwners(): Array<Int64> { return invalidated.clone() }
+    public func changedKeys(): Array<String> {
+        let keys = ArrayList<String>()
+        for ((key, _) in changed) { keys.add(key) }
+        return keys.toArray()
+    }
     public func invalidatedKeysForOwner(owner: Int64): Array<String> { return (invalidatedKeys.get(owner) ?? []).clone() }
 }
 
@@ -147,6 +152,12 @@ public class OwnedEffectStore {
     private var generation: Int64 = 0
     private var nextToken: Int64 = 0
     private var snapshotRoot: ?EffectSnapshotIndex = None
+    internal func ownersForFullParse(): Array<Int64> {
+        let ids = ArrayList<Int64>()
+        for ((id, _) in ownerKeys) { ids.add(id) }
+        for ((id, _) in readerKeys) { if (!ownerKeys.contains(id)) { ids.add(id) } }
+        return ids.toArray()
+    }
 
     public prop version: Int64 { get() { return generation } }
 
@@ -477,6 +488,12 @@ public class OwnedEffectsTransaction <: OwnedEffectTransaction {
         else { refreshedReads.remove(ownerId) }
     }
     public func revokeOwner(ownerId: Int64): Unit { revokeOwnerReads(ownerId, Option<Array<String>>.None) }
+    public func revokeAllForFullParse(): Unit {
+        let ids = HashMap<Int64, Bool>()
+        for (id in store.ownersForFullParse()) { ids[id] = true }
+        for ((_, values) in changed) { for (candidate in values) { ids[candidate.effect.ownerId] = true } }
+        for ((id, _) in ids) { revokeOwner(id) }
+    }
     // Explicit partial semantic replay: replace only the named dependencies,
     // preserving all unrelated reads, including this transaction's new reads.
     // Contributions still belong to the refreshed owner and are fully revoked.
@@ -593,6 +610,14 @@ public class OwnedEffectsTransaction <: OwnedEffectTransaction {
         }
         revokeOwner(ownerId)
         for (effect in effects) { add(effect) }
+    }
+
+    // Inspect the transaction's current fact without inventing a dependency.
+    public func peek(key: String): ?OwnedSemanticEffect {
+        requireActive()
+        let values = changed.get(key) ?? store.values(key)
+        if (let Some(candidate) <- winningCandidate(values)) { return Some(copyOwnedEffect(candidate.effect)) }
+        return None
     }
 
     public func read(key: String, readerOwner: Int64): ?OwnedSemanticEffect {

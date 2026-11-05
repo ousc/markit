@@ -94,8 +94,7 @@ private class RecursiveGrammar <: InlineParser & InlineEditingFacet {
     public prop owner: String { get() { return ownerPlugin } }
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [94] } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(this) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
     public prop grammarVersion: String { get() { return "recursive-wrapper-v1" } }
     public prop hasStateCodec: Bool { get() { return true } }
     public prop hasEffectRollback: Bool { get() { return true } }

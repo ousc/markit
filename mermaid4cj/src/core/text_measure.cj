@@ -1,12 +1,16 @@
 package mermaid4cj.core
 
 public interface MermaidTextMeasurer {
+    // Return a new identity whenever measurements change. Unknown/mutable
+    // implementations default to no layout/output reuse; parsing is independent.
+    func cacheIdentity(): ?String { return None }
     func measureText(text: String): Float64
     func countLines(text: String): Int64
 }
 
 public class DefaultMermaidTextMeasurer <: MermaidTextMeasurer {
     public DefaultMermaidTextMeasurer() {}
+    public func cacheIdentity(): ?String { return Some("mermaid4cj.default-measure.v1") }
 
     public func measureText(text: String): Float64 {
         var width = 0.0

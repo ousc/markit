@@ -5,6 +5,9 @@ import markit.core.nodes.Node
 import markit.core.source.SourceSpan
 
 public class UniversalBlockNode <: Node {
+    public var editingData: ?I18nBlockEditingData = None
+    public var editingFallbackNodes: Array<Node> = []
+    public var editingPrimaryNodes: Array<Node> = []
     public let content: String
 
     public UniversalBlockNode(
@@ -24,6 +27,11 @@ public class UniversalBlockNode <: Node {
 
     public func getContent(): String {
         return content
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

@@ -78,11 +78,12 @@ class EditingLegacyBaselineTests {
     }
 
     @TestCase
-    func duplicateIdsInProtectedInlineHtmlAreObservedRatherThanIgnored() {
+    func protectedInlineHtmlRetainsContentAndHasUniqueIdsAcrossModes() {
         let source = "before <code>protected</code> after\n"
         for (result in ParseModeTestKit.collect({ => Markit(CommonMarkBundle()) }, source)) {
-            recordLegacyResult("known-protected-html-duplicate-id", "CommonMark.default", source, result)
-            @Expect(EditingLegacyInvariants.duplicateIds(result.root).size > 0, true)
+            recordLegacyResult("protected-html-unique-ids", "CommonMark.default", source, result)
+            @Expect(result.html, "<p>before <code>protected</code> after</p>")
+            @Expect(EditingLegacyInvariants.duplicateIds(result.root).size, 0)
         }
     }
 

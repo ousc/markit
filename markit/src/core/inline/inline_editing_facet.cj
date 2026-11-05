@@ -4,6 +4,9 @@ import std.collection.ArrayList
 import markit.core.block.BlockEditingContext
 import markit.core.editing.*
 import markit.core.nodes.PersistentTextPayload
+import markit.core.nodes.NodeExportProjection
+import markit.core.document.PersistentDocumentVersion
+import markit.core.session.OwnedEffectSnapshot
 
 // View offsets are logical UTF-8 offsets. Providers own delimiter, escape and
 // boundary semantics; the scheduler never recognizes a grammar marker.
@@ -66,6 +69,9 @@ private class InlineObservedView <: InlineTextView {
     }
     public func sliceBytes(start: Int64, end: Int64): String { observe(start, end); return underlying.sliceBytes(start, end) }
     public func runeOffsetAtByte(offset: Int64): Int64 { observe(offset, offset); return underlying.runeOffsetAtByte(offset) }
+    public func utf16OffsetAtByte(offset: Int64): ?Int64 {
+        observe(offset, offset); return underlying.utf16OffsetAtByte(offset)
+    }
     public func mapByte(offset: Int64, affinity: AnchorAffinity): ?SourceAnchor {
         observe(offset, offset); return underlying.mapByte(offset, affinity)
     }
@@ -107,9 +113,12 @@ public class InlineRecoveryContext {
     private let touched: Array<InlineAttemptRecord>
     public prop attempts: Array<InlineAttemptRecord> { get() { return touched.clone() } }
     public InlineRecoveryContext(attempts: Array<InlineAttemptRecord>, public let previous: InlineTextView,
-        public let current: InlineTextView, public let change: InlineEditChange) {
+        public let current: InlineTextView, public let change: InlineEditChange,
+        public let literalStartByte!: Int64 = 0, public let literalEndByte!: Int64 = -1,
+        public let block!: ?BlockEditingContext = None) {
         if (previous.source.documentId != current.source.documentId || current.source.version < previous.source.version ||
-            change.oldEndByte > previous.byteLength || change.newEndByte > current.byteLength) {
+            change.oldEndByte > previous.byteLength || change.newEndByte > current.byteLength || literalStartByte < 0 ||
+            (literalEndByte >= 0 && (literalEndByte < literalStartByte || literalEndByte > previous.byteLength))) {
             throw IllegalArgumentException("Invalid inline source transition")
         }
         this.touched = attempts.clone()
@@ -117,6 +126,10 @@ public class InlineRecoveryContext {
 }
 
 public interface InlineEditingFacet <: IncrementalParserFacet {
+    // Immutable typed export projection; no legacy full-tree export occurs
+    // during ordinary local parsing or capture.
+    func captureExportProjection(tree: PersistentDocumentVersion, effects: OwnedEffectSnapshot,
+        changedKeys: Array<String>, previous: ?NodeExportProjection, changedNodeIds: Array<Int64>): ?NodeExportProjection { return None }
     prop grammarVersion: String
     // Query context.endByte explicitly when grammar depends on owner length;
     // byte-oriented grammars can stop with readByteOrEnd without a global read.
@@ -128,7 +141,16 @@ public interface InlineEditingFacet <: IncrementalParserFacet {
 }
 
 public class InlineLiteralSplice {
-    public InlineLiteralSplice(public let startByte: Int64, public let endByte: Int64, public let inserted: String) {
+    public let startByte: Int64
+    public let endByte: Int64
+    public let inserted: String
+    public let replacement: ?PersistentTextPayload
+    private let mappedRuns: ?Array<(Int64, Int64, Int64, Int64)>
+    public prop sourceRuns: ?Array<(Int64, Int64, Int64, Int64)> { get() { return mappedRuns.map({ values => values.clone() }) } }
+    public InlineLiteralSplice(startByte: Int64, endByte: Int64, inserted: String,
+        replacement!: ?PersistentTextPayload = None, sourceRuns!: ?Array<(Int64, Int64, Int64, Int64)> = None) {
+        this.startByte = startByte; this.endByte = endByte; this.inserted = inserted; this.replacement = replacement
+        this.mappedRuns = sourceRuns.map({ values => values.clone() })
         if (startByte < 0 || endByte < startByte) { throw IllegalArgumentException("Invalid logical text splice") }
     }
 }
@@ -143,6 +165,11 @@ public interface InlineLiteralFacet {
         block: BlockEditingContext): ?PersistentTextPayload { return None }
     // An explicit provider proof, never inferred from one equal-length sample.
     func offsetsFollowLiteral(view: InlineTextView): Bool { return false }
+    // Providers with an immutable decoded/raw coordinate index may preserve
+    // unaffected slices without exporting the complete logical Text.
+    func canSlicePayload(view: InlineTextView): Bool { return false }
+    func slicePayload(payload: PersistentTextPayload, view: InlineTextView,
+        nodeStartByte: Int64, startByte: Int64, endByte: Int64): ?PersistentTextPayload { return None }
     // Raw-source coordinates are not logical view coordinates. The provider
     // owns this inverse projection, including gaps and mapped segments.
     func projectRaw(view: InlineTextView, anchor: SourceAnchor, context: BlockEditingContext): ?Int64

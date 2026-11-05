@@ -1,270 +1,178 @@
 'use strict';
 
-function sourceCoordinates(source) {
-  const bytes = [0], characters = [0];
-  let byte = 0, character = 0;
-  for (const value of source) {
-    const point = value.codePointAt(0);
-    byte += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-    character += value.length;
-    bytes.push(byte); characters.push(character);
-  }
-  return offset => {
-    let low = 0, high = bytes.length;
-    while (low + 1 < high) { const middle = (low + high) >>> 1; if (bytes[middle] <= offset) low = middle; else high = middle; }
-    return characters[low];
-  };
-}
-
-// This aligns rendered text inside an existing native source span; it does not parse Markdown.
-function projectSource(source, start, end, { code = false, language = '', decode = value => value } = {}) {
-  let text = '';
-  const spans = [], preferred = [];
-  const raw = source.slice(start, end);
-  if (!code) for (const match of raw.matchAll(/:([a-z][a-z\d-]*)\{([\s\S]*?)\}:/gi)) {
-    if (match[1] === language) preferred.push([start + match.index + match[1].length + 2, start + match.index + match[0].length - 2]);
-  }
-  for (let index = start; index < end;) {
-    let width = source.codePointAt(index) > 0xffff ? 2 : 1;
-    let value = source.slice(index, index + width);
-    if (!code && value === '\\' && /[!"#$%&'()*+,\-./:;<=>?@[\]\\^_`{|}~]/.test(source[index + 1] || '')) {
-      width = 2; value = source[index + 1];
-    } else if (!code && value === '&') {
-      const entity = /^&(?:#x[\da-f]+|#\d+|[a-z][a-z\d]+);/i.exec(source.slice(index, Math.min(end, index + 34)));
-      if (entity) { const decoded = decode(entity[0]); if (decoded !== entity[0]) { width = entity[0].length; value = decoded; } }
-    }
-    text += value;
-    for (let unit = 0; unit < value.length; unit++) spans.push({ start: index, end: index + width });
-    index += width;
-  }
-  return { text, spans, preferred };
-}
-
-function alignText(projection, text, cursor = 0) {
-  const { spans, preferred } = projection;
-  let at = projection.text.indexOf(text, cursor);
-  if (text.trim()) {
-    for (const [start, end] of preferred) {
-      let candidate = projection.text.indexOf(text, cursor);
-      while (candidate >= 0 && spans[candidate]?.start < start) candidate = projection.text.indexOf(text, candidate + 1);
-      if (candidate >= 0 && spans[candidate]?.start < end && spans[candidate + text.length - 1]?.end <= end) { at = candidate; break; }
-    }
-  }
-  if (at >= 0) return { mapping: spans.slice(at, at + text.length), cursor: at + text.length };
-  const mapping = Array(text.length).fill(undefined);
-  for (const part of text.matchAll(/\S+|\s+/g)) {
-    const found = projection.text.indexOf(part[0], cursor);
-    if (found < 0) continue;
-    for (let index = 0; index < part[0].length; index++) mapping[part.index + index] = spans[found + index];
-    cursor = found + part[0].length;
-  }
-  return { mapping, cursor };
-}
-
-if (typeof module !== 'undefined') module.exports = { sourceCoordinates, projectSource, alignText };
-
-if (typeof window !== 'undefined') window.MarkitSelection = {
-  create({ article, getData, postMessage }) {
-    let records, byNode, blocks, lastSelection, ignoredUntil = 0, frame = 0, pointerSelecting = false, mirroredText = '';
-    const decoder = document.createElement('textarea');
-    const caret = document.createElement('div');
-    caret.id = 'markit-preview-caret'; caret.hidden = true; caret.setAttribute('aria-hidden', 'true');
+const MarkitSelection = {
+  create({ article, nativeView, postMessage, environment = window }) {
+    const document = article.ownerDocument;
+    let lastSelection, lastToken, emittedToken, serial = 0, frame, pointerSelecting = false, pointerStart, pendingClick, suspended = false, mirroredText = '';
+    const caret = document.createElement('div'); caret.id = 'markit-preview-caret'; caret.hidden = true; caret.setAttribute('aria-hidden', 'true');
+    caret.style.cssText = 'position:fixed;width:2px;background:var(--vscode-editorCursor-foreground,#2376bc);pointer-events:none;z-index:100';
     document.body.append(caret);
     const style = document.createElement('style');
-    style.textContent = `::highlight(markit-selection){background:var(--vscode-editor-selectionBackground,#b4d5fe);color:var(--vscode-editor-selectionForeground,inherit)}[data-markit-cursor]{outline:1px solid var(--vscode-editor-rangeHighlightBorder,#75a6d6);outline-offset:3px}#markit-preview-caret{position:fixed;width:2px;background:var(--vscode-editorCursor-foreground,#2376bc);pointer-events:none;z-index:100}`;
+    style.textContent = '::highlight(markit-selection){background:var(--vscode-editor-selectionBackground,#b4d5fe);color:var(--vscode-editor-selectionForeground,inherit)}[data-markit-cursor]{outline:1px solid var(--vscode-editor-rangeHighlightBorder,#75a6d6);outline-offset:3px}';
     document.head.append(style);
-    function build() {
-      if (records) return;
-      records = []; byNode = new Map(); blocks = [];
-      const hex = article.querySelector('#markit-page-markdown-source')?.textContent || '';
-      const source = new TextDecoder().decode(Uint8Array.from(hex.match(/../g) || [], value => parseInt(value, 16)));
-      const coordinate = sourceCoordinates(source), states = new Map();
-      for (const anchor of article.querySelectorAll('[data-source-start-byte]')) {
-        let node = anchor.closest('table') || anchor;
-        if (!node.getBoundingClientRect().height && node.nextElementSibling) node = node.nextElementSibling;
-        if (node.getBoundingClientRect().height) blocks.push({ node, start: coordinate(Number(anchor.dataset.sourceStartByte)), end: coordinate(Number(anchor.dataset.sourceEndByte)) });
+    const disposables = [];
+    function listen(target, name, action, options) { target.addEventListener(name, action, options); disposables.push(() => target.removeEventListener(name, action, options)); }
+    const current = () => ({ view: nativeView.view, sourceVersion: nativeView.cursor.sourceVersion, renderRevision: nativeView.cursor.renderRevision });
+    const same = message => environment.MarkitNativeView.identity(message.view) === environment.MarkitNativeView.identity(nativeView.view) &&
+      message.sourceVersion === nativeView.cursor.sourceVersion && message.renderRevision === nativeView.cursor.renderRevision;
+    const visible = node => {
+      const parent = node.parentElement;
+      return parent && !parent.closest('script,style,button,svg,math,textarea,.katex,.mermaid,.heading-number,.heading-anchor,.code-tabs,.code-language-label,.link-error') &&
+        environment.getComputedStyle(parent).visibility !== 'hidden';
+    };
+    const entries = () => nativeView.textEntries().filter(entry => visible(entry.node));
+    function clear() { environment.CSS?.highlights?.delete('markit-selection'); caret.hidden = true; mirroredText = ''; article.querySelectorAll('[data-markit-cursor]').forEach(node => node.removeAttribute('data-markit-cursor')); }
+    function sourcePoint(node, offset, end = false) {
+      const all = entries(); let record = all.find(entry => entry.node === node);
+      if (!record && node?.nodeType === 1) {
+        const candidate = end ? node.childNodes[Math.max(0, offset - 1)] : node.childNodes[offset];
+        const found = all.filter(entry => candidate && (candidate === entry.node || candidate.contains?.(entry.node)));
+        record = end ? found.at(-1) : found[0]; offset = end ? record?.node.length : 0;
       }
-      const walker = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) {
-        const node = walker.currentNode, parent = node.parentElement;
-        if (!node.textContent || !parent || parent.closest('script,style,button,svg,math,textarea,.katex,.mermaid,.heading-number,.heading-anchor,.code-tabs,.code-language-label,.link-error')) continue;
-        const range = document.createRange(); range.selectNodeContents(node);
-        if (![...range.getClientRects()].some(rect => rect.width && rect.height) || getComputedStyle(parent).visibility === 'hidden') continue;
-        let block = parent.closest('[data-source-start-byte]');
-        const table = parent.closest('table'); if (table?.querySelector('[data-source-start-byte]')) block = table;
-        if (!block) continue;
-        const anchor = block.matches('[data-source-start-byte]') ? block : block.querySelector('[data-source-start-byte]');
-        if (!states.has(block)) {
-          const start = coordinate(Number(anchor.dataset.sourceStartByte)), end = coordinate(Number(anchor.dataset.sourceEndByte));
-          const projection = projectSource(source, start, end, { code: Boolean(parent.closest('pre')), language: getData().language,
-            decode: entity => { decoder.innerHTML = entity; return decoder.value; } });
-          states.set(block, { projection, cursor: 0 }); blocks.push({ node: block, start, end });
-        }
-        const state = states.get(block), aligned = alignText(state.projection, node.textContent, state.cursor);
-        state.cursor = aligned.cursor;
-        const record = { node, block, mapping: aligned.mapping };
-        if (record.mapping.some(Boolean)) { records.push(record); byNode.set(node, record); }
+      if (record) {
+        const point = nativeView.mapPoint(record.runs, offset, end);
+        if (point !== undefined) return point;
+        if (record.range) return record.range[end ? 1 : 0];
       }
+      // Opaque content has native whole-span precision only. Do not infer an
+      // interior offset from its rendered characters or decode its grammar.
+      const element = node?.nodeType === 1 ? node : node?.parentElement;
+      const blocks = nativeView.blockEntries().filter(item => element && (item.node === element || item.node.contains(element)));
+      blocks.sort((a, b) => a.end - a.start - (b.end - b.start));
+      return blocks.length ? (end ? blocks[0].end : blocks[0].start) : undefined;
     }
-    function clear() {
-      mirroredText = '';
-      CSS.highlights?.delete('markit-selection'); caret.hidden = true;
-      article.querySelectorAll('[data-markit-cursor]').forEach(node => node.removeAttribute('data-markit-cursor'));
-    }
-    function point(offset) {
-      let best, distance = Infinity;
-      for (const record of records) for (let index = 0; index < record.mapping.length; index++) {
-        const span = record.mapping[index]; if (!span) continue;
-        const difference = offset < span.start ? span.start - offset : offset > span.end ? offset - span.end : 0;
-        if (difference < distance) { best = { record, index: offset >= span.end ? index + 1 : index, distance: difference }; distance = difference; }
-        if (!difference) return best;
-      }
-      return best;
-    }
-    function show(message) {
-      if (message.version !== getData().version || message.file !== getData().file) return;
-      // clearNative is a one-shot action, never replay it on resize/scroll or
-      // final reconciliation. A stale editor message must not clear a new page.
-      lastSelection = { ...message, clearNative: false };
-      if (pointerSelecting) return;
+    function show(message, { layout = false } = {}) {
+      if (!same(message)) return false;
+      lastSelection = message;
+      if (pointerSelecting || suspended) return false;
+      const echo = message.echoToken && message.echoToken === emittedToken;
+      if (!layout && !echo && message.echoToken !== lastToken && article.contains(environment.getSelection()?.anchorNode)) environment.getSelection().removeAllRanges();
+      if (!layout) lastToken = message.echoToken;
       clear();
-      if (message.clearNative && article.contains(getSelection()?.anchorNode)) {
-        ignoredUntil = performance.now() + 100; getSelection().removeAllRanges();
-      }
-      build();
-      const ranges = [], selectedText = [];
-      for (const selection of message.ranges || []) {
-        const start = Math.min(selection.anchor, selection.active), end = Math.max(selection.anchor, selection.active);
-        let text = '', previousBlock;
-        for (const record of records) {
-          let first = -1, last = -1;
-          record.mapping.forEach((span, index) => { if (span && span.start < end && span.end > start) { if (first < 0) first = index; last = index + 1; } });
-          if (first >= 0) {
-            const range = document.createRange(); range.setStart(record.node, first); range.setEnd(record.node, last); ranges.push(range);
-            if (text && previousBlock !== record.block) text += '\n';
-            text += record.node.textContent.slice(first, last); previousBlock = record.block;
-          }
+      const start = Math.min(message.anchorUtf16, message.activeUtf16), end = Math.max(message.anchorUtf16, message.activeUtf16), ranges = [], selected = [];
+      let previousBlock;
+      for (const record of entries()) {
+        for (const [a, b, c, d] of record.runs || []) {
+          if (start === end || c >= end || d <= start) continue;
+          const first = b - a === d - c ? a + Math.max(0, start - c) : a;
+          const last = b - a === d - c ? b - Math.max(0, d - end) : b;
+          const range = document.createRange(); range.setStart(record.node, first); range.setEnd(record.node, last); ranges.push(range);
+          const block = record.node.parentElement.closest('p,li,tr,pre,blockquote,h1,h2,h3,h4,h5,h6');
+          if (selected.length && block !== previousBlock) selected.push('\n');
+          selected.push(record.node.data.slice(first, last)); previousBlock = block;
         }
-        if (text) selectedText.push(text);
       }
-      mirroredText = selectedText.join('\n');
-      if (CSS.highlights && typeof Highlight !== 'undefined') CSS.highlights.set('markit-selection', new Highlight(...ranges));
-      const active = message.ranges?.[0]?.active;
-      if (!Number.isFinite(active)) return;
-      const block = blocks.filter(item => item.start <= active && active <= item.end).sort((a, b) => a.end - a.start - (b.end - b.start))[0];
-      block?.node.setAttribute('data-markit-cursor', '');
-      if (message.ranges[0].anchor !== active) return;
-      const position = point(active);
-      if (!block || !position || position.distance > 2 || position.record.block !== block.node) return;
-      const range = document.createRange(); range.setStart(position.record.node, position.index); range.collapse(true);
-      const rect = range.getClientRects()[0];
-      if (rect?.height) { caret.style.left = rect.left + 'px'; caret.style.top = rect.top + 'px'; caret.style.height = rect.height + 'px'; caret.hidden = false; }
-    }
-    function sourcePoint(node, offset, end) {
-      if (node.nodeType !== Node.TEXT_NODE) {
-        const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), children = [];
-        while (walker.nextNode()) if (byNode.has(walker.currentNode)) children.push(walker.currentNode);
-        node = end ? children.at(-1) : children[0]; offset = end ? node?.textContent.length : 0;
+      mirroredText = selected.join('');
+      if (environment.CSS?.highlights && typeof environment.Highlight === 'function') environment.CSS.highlights.set('markit-selection', new environment.Highlight(...ranges));
+      const blocks = nativeView.blockEntries().filter(item => item.start <= message.activeUtf16 && message.activeUtf16 <= item.end).sort((a, b) => a.end - a.start - (b.end - b.start));
+      blocks[0]?.node.setAttribute('data-markit-cursor', '');
+      if (start === end) for (const record of entries()) {
+        const at = nativeView.toLogical(record.runs, start);
+        if (at === undefined) continue;
+        const range = document.createRange(); range.setStart(record.node, at); range.collapse(true);
+        const rect = range.getClientRects()[0];
+        if (rect?.height) { caret.style.left = rect.left + 'px'; caret.style.top = rect.top + 'px'; caret.style.height = rect.height + 'px'; caret.hidden = false; }
+        break;
       }
-      const record = byNode.get(node); if (!record) return undefined;
-      if (end && offset > 0 && record.mapping[offset - 1]) return record.mapping[offset - 1].end;
-      return record.mapping[offset]?.start ?? record.mapping[offset - 1]?.end;
-    }
-    function previewSelection() {
-      if (pointerSelecting || performance.now() < ignoredUntil || !document.hasFocus()) return;
-      const selection = getSelection();
-      if (!selection?.anchorNode || !article.contains(selection.anchorNode) || !article.contains(selection.focusNode)) return;
-      if (selection.anchorNode.parentElement?.closest('button,svg,.katex,.mermaid')) return;
-      if (selection.isCollapsed && selection.anchorNode.parentElement?.closest('a')) return;
-      build();
-      const range = selection.getRangeAt(0), forward = selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset;
-      const anchor = sourcePoint(selection.anchorNode, selection.anchorOffset, !forward && !selection.isCollapsed);
-      const active = sourcePoint(selection.focusNode, selection.focusOffset, forward && !selection.isCollapsed);
-      if (!Number.isFinite(anchor) || !Number.isFinite(active)) return;
-      postMessage({ type: 'preview-selection', file: getData().file, version: getData().version, anchor, active });
-    }
-    function copyText(target) {
-      if (!document.hasFocus()) return '';
-      const element = target?.nodeType === Node.TEXT_NODE ? target.parentElement : target;
-      const control = node => node?.closest?.('input,textarea,select,button,[contenteditable]');
-      if (control(element) || control(document.activeElement)) return '';
-      const native = getSelection();
-      if (native?.anchorNode && !native.isCollapsed) {
-        if (!article.contains(native.anchorNode) || !article.contains(native.focusNode)) return '';
-        return native.toString();
-      }
-      // CSS Highlight ranges are visible but are not a browser Selection. Copy
-      // their rendered text, not Markdown delimiters or hidden language branches.
-      if (element && element !== document && element !== document.body && element !== document.documentElement && !article.contains(element)) return '';
-      return lastSelection?.file === getData().file && lastSelection?.version === getData().version ? mirroredText : '';
-    }
-    document.addEventListener('copy', event => {
-      if (event.isTrusted === false || event.defaultPrevented || !event.clipboardData) return;
-      const text = copyText(event.target); if (!text) return;
-      event.clipboardData.setData('text/plain', text); event.preventDefault();
-    });
-    document.addEventListener('keydown', event => {
-      if (event.isTrusted === false || event.defaultPrevented || event.repeat || event.altKey || event.shiftKey ||
-          !(event.ctrlKey || event.metaKey) || event.key?.toLowerCase() !== 'c') return;
-      const text = copyText(event.target); if (!text || text.length > 16 * 1024 * 1024) return;
-      // Desktop VS Code routes Copy through its workbench. Handle this explicit
-      // gesture before the window-level forwarding, without changing focus or
-      // requiring navigator.clipboard permissions in the sandboxed webview.
-      event.preventDefault(); event.stopPropagation();
-      postMessage({ type: 'copy-selection', file: getData().file, version: getData().version, generation: getData().generation, renderId: getData().renderId, text });
-    });
-    function scheduleSelection() {
-      if (frame || pointerSelecting) return;
-      frame = requestAnimationFrame(() => { frame = 0; previewSelection(); });
-    }
-    document.addEventListener('selectionchange', scheduleSelection);
-    document.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || !article.contains(event.target)) return;
-      pointerSelecting = true;
-      if (ignoredUntil !== Infinity) ignoredUntil = 0;
-      clear();
-    });
-    document.addEventListener('pointerup', () => {
-      if (!pointerSelecting) return;
-      pointerSelecting = false;
-      if (ignoredUntil !== Infinity) ignoredUntil = 0;
-      // Do not reveal/scroll the editor while the browser is extending a drag.
-      // The final browser range remains native and available for Copy.
-      scheduleSelection();
-    });
-    document.addEventListener('pointercancel', () => { pointerSelecting = false; });
-    addEventListener('blur', () => { pointerSelecting = false; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) pointerSelecting = false; });
-    addEventListener('scroll', () => { if (lastSelection && !caret.hidden) show(lastSelection); }, { passive: true });
-    addEventListener('resize', () => { records = undefined; if (lastSelection) show(lastSelection); });
-    function captureNative() {
-      const native = getSelection();
-      if (!native?.anchorNode || !article.contains(native.anchorNode) || !article.contains(native.focusNode)) return undefined;
-      const capture = (node, offset) => ({ node, offset, text: node.nodeType === Node.TEXT_NODE ? node.textContent : undefined,
-        before: node.childNodes[offset - 1], after: node.childNodes[offset] });
-      return { file: getData().file, anchor: capture(native.anchorNode, native.anchorOffset), focus: capture(native.focusNode, native.focusOffset) };
-    }
-    function restoreNative(snapshot) {
-      if (!snapshot || snapshot.file !== getData().file) return false;
-      const survives = point => article.contains(point.node) && (point.node.nodeType === Node.TEXT_NODE
-        ? point.node.textContent === point.text && point.offset <= point.node.textContent.length
-        : point.node.childNodes[point.offset - 1] === point.before && point.node.childNodes[point.offset] === point.after);
-      if (!survives(snapshot.anchor) || !survives(snapshot.focus)) return false;
-      const native = getSelection();
-      if (!native?.setBaseAndExtent) return false;
-      if (native.anchorNode === snapshot.anchor.node && native.anchorOffset === snapshot.anchor.offset &&
-          native.focusNode === snapshot.focus.node && native.focusOffset === snapshot.focus.offset) return true;
-      // Reused DOM nodes can lose their native range when moved by a patch.
-      // Restore only unchanged surviving boundaries, never guess offsets for
-      // replaced text or another document. This preserves direction and Copy.
-      ignoredUntil = Math.max(ignoredUntil, performance.now() + 100);
-      native.setBaseAndExtent(snapshot.anchor.node, snapshot.anchor.offset, snapshot.focus.node, snapshot.focus.offset);
       return true;
     }
-    return {
-      show, captureNative, restoreNative,
-      refresh({ defer = false } = {}) { ignoredUntil = performance.now() + 100; records = undefined; clear(); if (lastSelection && !defer) show(lastSelection); },
-      suspend({ preservePointer = false } = {}) { ignoredUntil = Infinity; if (!preservePointer) pointerSelecting = false; clear(); }
+    function nativeRange() {
+      const selection = environment.getSelection();
+      if (!selection?.anchorNode || !article.contains(selection.anchorNode) || !article.contains(selection.focusNode)) return undefined;
+      const range = selection.rangeCount ? selection.getRangeAt(0) : undefined;
+      const forward = !range || selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset;
+      const anchorUtf16 = sourcePoint(selection.anchorNode, selection.anchorOffset, !forward && !selection.isCollapsed);
+      const activeUtf16 = sourcePoint(selection.focusNode, selection.focusOffset, forward && !selection.isCollapsed);
+      if (!Number.isFinite(anchorUtf16) || !Number.isFinite(activeUtf16)) return undefined;
+      return { selection, anchorUtf16, activeUtf16 };
+    }
+    function publishSelection() {
+      frame = undefined;
+      if (suspended || pointerSelecting || !document.hasFocus()) return;
+      const value = nativeRange(), click = pendingClick; pendingClick = undefined;
+      if (!value) {
+        // Read-only Chromium may discard its collapsed native Selection only
+        // after pointerup's default action. Hit-test after that action, in the
+        // same deferred selection publication used for real native ranges.
+        if (click && same(click)) {
+          const point = document.caretPositionFromPoint?.(click.x, click.y);
+          const range = point ? undefined : document.caretRangeFromPoint?.(click.x, click.y);
+          const node = point?.offsetNode ?? range?.startContainer, offset = point?.offset ?? range?.startOffset;
+          if (node && article.contains(node)) {
+            const physical = sourcePoint(node, offset);
+            if (Number.isFinite(physical)) publishPoint(physical, physical);
+          }
+        }
+        return;
+      }
+      const parent = value.selection.anchorNode.parentElement;
+      if (parent?.closest('button,svg,.katex,.mermaid') || value.selection.isCollapsed && parent?.closest('a')) return;
+      publishPoint(value.anchorUtf16, value.activeUtf16);
+    }
+    function publishPoint(anchorUtf16, activeUtf16) {
+      emittedToken = 'preview-selection-' + (++serial);
+      postMessage({ type: 'selection', ...current(), anchorUtf16, activeUtf16, echoToken: emittedToken });
+    }
+    function schedule() { if (frame === undefined) frame = environment.requestAnimationFrame(publishSelection); }
+    function copy(mode = 'visible') {
+      const element = document.activeElement;
+      if (element?.closest('input,textarea,select,button,[contenteditable]')) return false;
+      const native = environment.getSelection();
+      if (native?.anchorNode?.parentElement?.closest('svg,math,.katex,.mermaid') && mode === 'visible') return false;
+      if (mode === 'source') {
+        const value = nativeRange();
+        const anchor = value?.anchorUtf16 ?? lastSelection?.anchorUtf16, active = value?.activeUtf16 ?? lastSelection?.activeUtf16;
+        if (!Number.isFinite(anchor) || !Number.isFinite(active) || anchor === active) return false;
+        postMessage({ type: 'copy', ...current(), mode, startUtf16: Math.min(anchor, active), endUtf16: Math.max(anchor, active) }); return true;
+      }
+      const text = native?.anchorNode && !native.isCollapsed && article.contains(native.anchorNode) && article.contains(native.focusNode) ? native.toString() : mirroredText;
+      if (!text) return false;
+      postMessage({ type: 'copy', ...current(), mode: 'visible', text }); return true;
+    }
+    listen(document, 'selectionchange', schedule);
+    listen(document, 'pointerdown', event => { if (article.contains(event.target)) { pointerSelecting = true; pointerStart = { x: event.clientX, y: event.clientY }; } }, true);
+    listen(document, 'pointerup', event => {
+      pointerSelecting = false;
+      if (!suspended && pointerStart && Math.abs(pointerStart.x - event.clientX) + Math.abs(pointerStart.y - event.clientY) < 4 &&
+          article.contains(event.target) && !event.target.closest?.('a,button,input,textarea,select,svg,math,.katex,.mermaid'))
+        pendingClick = { x: event.clientX, y: event.clientY, ...current() };
+      pointerStart = undefined; schedule();
+    }, true);
+    listen(document, 'pointercancel', () => { pointerSelecting = false; }, true);
+    listen(environment, 'blur', () => { pointerSelecting = false; });
+    listen(document, 'copy', event => {
+      if (!document.hasFocus()) return;
+      const native = environment.getSelection();
+      if (native?.anchorNode && !native.isCollapsed && article.contains(native.anchorNode) && article.contains(native.focusNode)) return; // Preserve the browser's exact native copy.
+      if (mirroredText && event.clipboardData) { event.clipboardData.setData('text/plain', mirroredText); event.preventDefault(); }
+    });
+    listen(document, 'keydown', event => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'c') return;
+      if (copy(event.shiftKey ? 'source' : 'visible')) event.preventDefault();
+    }, true);
+    const refreshLayout = () => { if (lastSelection && !caret.hidden) show(lastSelection, { layout: true }); };
+    listen(environment, 'scroll', refreshLayout, { passive: true }); listen(environment, 'resize', refreshLayout);
+    function captureNative() {
+      const selection = environment.getSelection();
+      if (!selection?.anchorNode || !article.contains(selection.anchorNode) || !article.contains(selection.focusNode)) return undefined;
+      const capture = (node, offset) => ({ node, offset, text: node.nodeType === 3 ? node.data : undefined, before: node.childNodes[offset - 1], after: node.childNodes[offset] });
+      return { view: environment.MarkitNativeView.identity(nativeView.view), anchor: capture(selection.anchorNode, selection.anchorOffset), active: capture(selection.focusNode, selection.focusOffset) };
+    }
+    function restoreNative(value) {
+      if (!value || value.view !== environment.MarkitNativeView.identity(nativeView.view)) return false;
+      const survives = point => article.contains(point.node) && (point.node.nodeType === 3 ? point.node.data === point.text && point.offset <= point.node.length : point.node.childNodes[point.offset - 1] === point.before && point.node.childNodes[point.offset] === point.after);
+      if (!survives(value.anchor) || !survives(value.active)) return false;
+      const selection = environment.getSelection();
+      if (selection.anchorNode !== value.anchor.node || selection.anchorOffset !== value.anchor.offset || selection.focusNode !== value.active.node || selection.focusOffset !== value.active.offset)
+        selection.setBaseAndExtent(value.anchor.node, value.anchor.offset, value.active.node, value.active.offset);
+      return true;
+    }
+    return { show, copy, sourcePoint, captureNative, restoreNative,
+      suspend() { suspended = true; clear(); }, refresh() { suspended = false; if (lastSelection) show(lastSelection, { layout: true }); },
+      reset() { lastSelection = undefined; lastToken = undefined; emittedToken = undefined; pointerSelecting = false; pointerStart = undefined; pendingClick = undefined; clear(); },
+      dispose() { for (const dispose of disposables) dispose(); if (frame !== undefined) environment.cancelAnimationFrame(frame); clear(); caret.remove(); style.remove(); }
     };
   }
 };
+if (typeof window !== 'undefined') window.MarkitSelection = MarkitSelection;
+if (typeof module !== 'undefined') module.exports = MarkitSelection;

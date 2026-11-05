@@ -8,8 +8,8 @@ import markit.core.editing.*
 import markit.core.nodes.*
 import markit.core.plugin.{Plugin, PluginRegistrar}
 import markit.core.render.RenderRegistry
-import markit.core.session.ParseSession
-import markit.core.source.{SourceBuffer, SourceLine, SourceSpan, EditableRopeVersion}
+import markit.core.session.{ParseSession, ParseOptions}
+import markit.core.source.{SourceBuffer, SourceLine, SourceSpan, EditableRopeVersion, SourceRetentionMode}
 import markit.plugins.standard.block.blockquote.*
 import markit.plugins.standard.block.paragraph.*
 import markit.plugins.standard.block.heading.*
@@ -25,9 +25,7 @@ private class QuoteCountingHeadingParser <: LeafBlockParser {
     public prop priority: Int64 { get() { return actual.priority } }
     public prop startBytes: Array<Byte> { get() { return actual.startBytes } }
     public prop acceptsAnyNonBlank: Bool { get() { return actual.acceptsAnyNonBlank } }
-    public prop supportsIncremental: Bool { get() { return actual.supportsIncremental } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return actual.incrementalFacet } }
-    public prop incrementalIsolation: ?ParserIsolationProof { get() { return actual.incrementalIsolation } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return actual.parseIncremental(request) }
     public func tryParse(session: ParseSession, line: String): ?Node {
         calls.count += 1
         return actual.tryParse(session, line)
@@ -39,9 +37,10 @@ private class QuoteCountingHeadingPlugin <: Plugin {
     public prop version: String { get() { return "quote-test" } }
     public func register(registrar: PluginRegistrar): Unit {
         registrar.registerState(HeadingPlugin.stateKey, { => HeadingSessionState() })
-        registrar.registerLeafBlockParser(QuoteCountingHeadingParser(calls))
-        registrar.registerNodeBatchProcessor(HeadingNodeBatchProcessor())
-        registrar.registerNodeEmissionFilter(HeadingNodeEmissionFilter())
+        let parser = QuoteCountingHeadingParser(calls)
+        registrar.registerLeafBlockParser(parser)
+        registrar.registerNodeBatchProcessor(HeadingNodeBatchProcessor(execution: Some(parser)))
+        registrar.registerNodeEmissionFilter(HeadingNodeEmissionFilter(execution: Some(parser)))
         registrar.registerHtmlRenderer("Heading", HeadingHtmlRenderer())
         registrar.registerMarkdownRenderer("Heading", HeadingMarkdownRenderer())
         registrar.registerTypstRenderer("Heading", HeadingTypstRenderer())
@@ -63,10 +62,49 @@ private func quoteTestHtml(node: Node): String {
     registry.registerHtmlRenderer("SoftBreak", SoftBreakHtmlRenderer())
     return registry.renderHtml(node)
 }
+private func quoteFreshTree(text: String): Node {
+    let session = quoteTestMarkit(QuoteHeadingCalls()).createSession(options:
+        ParseOptions(sourceRetentionMode: SourceRetentionMode.Full, emitHtmlFragments: false, emitPreview: false))
+    session.feed(text); session.finalize()
+    return session.snapshot().root
+}
 
 @Test
 @Tag[BlockquoteEditing, StandardEditing]
 class Task07BlockquoteEditingTests {
+    @TestCase
+    func trailingSeparatorDeletionAbsorbsTheActualFollowingParagraph() {
+        let text = "> a\n\noutside"
+        let editing = quoteTestMarkit(QuoteHeadingCalls()).createEditingSession("quote-tail-merge", text, quoteTestCodec())
+        let before = editing.snapshot()
+        editing.applyEdits(0, [EditingTextEdit(EditingRange(3, 5), "")])
+        @Expect(editing.flush().committed, true)
+        let after = editing.snapshot()
+        @Expect(quoteTestHtml(after.tree.materializeLegacy()), quoteTestMarkit(QuoteHeadingCalls()).parse("> aoutside").html())
+        @Expect(after.tree.materializeLegacy().toString(), quoteFreshTree("> aoutside").toString())
+        @Expect(before.tree.materializeLegacy().toString(), quoteFreshTree(text).toString())
+        before.release(); after.release(); editing.close()
+    }
+    @TestCase
+    func twoAcknowledgedEditsInOneMappedParagraphKeepTheHeadingAndOldSnapshot() {
+        let text = "> alpha bravo\n>\n> # kept\n\noutside"
+        let calls = QuoteHeadingCalls(); let editing = quoteTestMarkit(calls).createEditingSession("quote-batch", text, quoteTestCodec())
+        let before = editing.snapshot(); let outer = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(0)
+        let paragraph = outer.childAt(0); let heading = outer.childAt(1)
+        calls.count = 0
+        editing.applyEdits(0, [EditingTextEdit(EditingRange(2, 3), "A")])
+        editing.applyEdits(1, [EditingTextEdit(EditingRange(8, 9), "B")])
+        @Expect(editing.flush().committed, true)
+        @Expect(calls.count, 0)
+        let after = editing.snapshot()
+        @Expect(refEq(after.tree.raw(heading.identity.nodeId).getOrThrow(), heading), true)
+        @Expect((after.tree.root as RawSyntaxNode).getOrThrow().childAt(0).childAt(0).identity.nodeId, paragraph.identity.nodeId)
+        let expected = "> Alpha Bravo\n>\n> # kept\n\noutside"
+        @Expect(quoteTestHtml(after.tree.materializeLegacy()), quoteTestMarkit(QuoteHeadingCalls()).parse(expected).html())
+        @Expect(after.tree.materializeLegacy().toString(), quoteFreshTree(expected).toString())
+        @Expect(before.tree.materializeLegacy().toString(), quoteFreshTree(text).toString())
+        before.release(); after.release(); editing.close()
+    }
     @TestCase
     func sharedMatcherRetainsMarkerIndentAndLazyRules() {
         @Expect(blockquoteContentStart("   > 中文"), Some(5))
@@ -109,9 +147,9 @@ class Task07BlockquoteEditingTests {
     func nestedTextEditSplicesOneChildAndCallsNoUntouchedHeadingParser() {
         let original = "> # outer\r\n>\r\n> > # inner\r\n> >\r\n> > alpha 中文😀\r\n> >\r\n> > # tail\r\n>\r\n> # after\r\n\r\noutside"
         let calls = QuoteHeadingCalls(); let markit = quoteTestMarkit(calls)
-        let editing = markit.createEditingSession("quote-nested", original, quoteTestCodec(), policy: EditingPolicy.Strict)
+        let editing = markit.createEditingSession("quote-nested", original, quoteTestCodec())
         let before = editing.snapshot()
-        let outer = before.tree.root.childAt(0)
+        let outer = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(0)
         let inner = outer.childAt(1)
         let oldHeading = inner.childAt(0); let oldTail = inner.childAt(2); let oldAfter = outer.childAt(2)
         let oldTreeText = before.tree.materializeLegacy().toString()
@@ -128,7 +166,7 @@ class Task07BlockquoteEditingTests {
         let changed = original.replace("alpha", "bravo")
         let fresh = quoteTestMarkit(QuoteHeadingCalls()).parse(changed)
         @Expect(quoteTestHtml(after.tree.materializeLegacy()), fresh.html())
-        @Expect(after.tree.materializeLegacy().toString(), fresh.toString())
+        @Expect(after.tree.materializeLegacy().toString(), quoteFreshTree(changed).toString())
         @Expect(before.tree.materializeLegacy().toString(), oldTreeText)
         before.release(); after.release(); editing.close()
     }
@@ -136,7 +174,7 @@ class Task07BlockquoteEditingTests {
     func separatorEditUsesRealQuoteGrammarAndRetainsOldSnapshot() {
         let text = "> alpha\n>\n> bravo\n\noutside"
         let editing = quoteTestMarkit(QuoteHeadingCalls()).createEditingSession("quote-separator", text,
-            quoteTestCodec(), policy: EditingPolicy.Strict)
+            quoteTestCodec())
         let before = editing.snapshot(); let old = before.tree.materializeLegacy().toString()
         editing.applyEdits(0, [EditingTextEdit(EditingRange(8, 9), "middle")])
         @Expect(editing.flush().committed, true)
@@ -150,13 +188,13 @@ class Task07BlockquoteEditingTests {
     func openingMarkerRemovalIncludesPreviousParagraphAndActualSuffix() {
         let text = "before\n> alpha\n\n# tail\n\noutside"
         let editing = quoteTestMarkit(QuoteHeadingCalls()).createEditingSession("quote-opening", text,
-            quoteTestCodec(), policy: EditingPolicy.Strict)
+            quoteTestCodec())
         editing.applyEdits(0, [EditingTextEdit(EditingRange(7, 8), "")])
         @Expect(editing.flush().committed, true)
         let after = editing.snapshot()
         let fresh = quoteTestMarkit(QuoteHeadingCalls()).parse("before\n alpha\n\n# tail\n\noutside")
         @Expect(quoteTestHtml(after.tree.materializeLegacy()), fresh.html())
-        @Expect(after.tree.materializeLegacy().toString(), fresh.toString())
+        @Expect(after.tree.materializeLegacy().toString(), quoteFreshTree("before\n alpha\n\n# tail\n\noutside").toString())
         after.release(); editing.close()
     }
     @TestCase
@@ -166,8 +204,8 @@ class Task07BlockquoteEditingTests {
         let body = content.toString()
         let text = "> # kept\n>\n> " + body + "\n>\n> # tail"
         let calls = QuoteHeadingCalls()
-        let editing = quoteTestMarkit(calls).createEditingSession("quote-giant", text, quoteTestCodec(), policy: EditingPolicy.Strict)
-        let before = editing.snapshot(); let quotedNode = before.tree.root.childAt(0)
+        let editing = quoteTestMarkit(calls).createEditingSession("quote-giant", text, quoteTestCodec())
+        let before = editing.snapshot(); let quotedNode = (before.tree.root as RawSyntaxNode).getOrThrow().childAt(0)
         let paragraphId = quotedNode.childAt(1).identity.nodeId
         let heading = quotedNode.childAt(0); let tail = quotedNode.childAt(2)
         calls.count = 0
@@ -175,12 +213,19 @@ class Task07BlockquoteEditingTests {
         editing.applyEdits(0, [EditingTextEdit(EditingRange(at, at + 1), "中😀")])
         @Expect(editing.flush().committed, true)
         let after = editing.snapshot()
-        @Expect(after.tree.root.childAt(0).childAt(1).identity.nodeId, paragraphId)
+        @Expect((after.tree.root as RawSyntaxNode).getOrThrow().childAt(0).childAt(1).identity.nodeId, paragraphId)
         @Expect(refEq(after.tree.raw(heading.identity.nodeId).getOrThrow(), heading), true)
         @Expect(refEq(after.tree.raw(tail.identity.nodeId).getOrThrow(), tail), true)
         @Expect(calls.count, 0)
         let fresh = quoteTestMarkit(QuoteHeadingCalls()).parse(text[0..at] + "中😀" + text[at + 1..])
-        @Expect(quoteTestHtml(after.tree.materializeLegacy()), fresh.html())
+        let actualHtml = quoteTestHtml(after.tree.materializeLegacy())
+        let expectedHtml = fresh.html()
+        if (actualHtml != expectedHtml) {
+            var first: Int64 = 0
+            while (first < actualHtml.size && first < expectedHtml.size && actualHtml[first] == expectedHtml[first]) { first += 1 }
+            println("quoted giant fresh mismatch at UTF-8 byte ${first}; actual bytes=${actualHtml.size}, expected bytes=${expectedHtml.size}")
+        }
+        @Expect(actualHtml == expectedHtml, true)
         before.release(); after.release(); editing.close()
     }
 }

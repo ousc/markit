@@ -17,12 +17,12 @@ public class SyntheticSourceParseInput {
             return span
         }
         return SourceSpan(
-            mapOffset(span.startByte, false), mapOffset(span.endByte, false),
-            mapOffset(span.startRune, true), mapOffset(span.endRune, true)
+            mapOffset(span.startByte, false, true), mapOffset(span.endByte, false, span.startByte == span.endByte),
+            mapOffset(span.startRune, true, true), mapOffset(span.endRune, true, span.startRune == span.endRune)
         )
     }
 
-    private func mapOffset(offset: Int64, runeOffset: Bool): Int64 {
+    private func mapOffset(offset: Int64, runeOffset: Bool, after: Bool): Int64 {
         var low: Int64 = 0
         var high = lines.size - 1
         while (low < high) {
@@ -33,6 +33,14 @@ public class SyntheticSourceParseInput {
             } else {
                 high = mid
             }
+        }
+        // End-exclusive at the next synthetic line start stops before that
+        // line's removed prefix. Its original line start is the real preceding
+        // terminator end (including CRLF); a start or empty span still maps to
+        // the current content origin below.
+        if (!after && low > 0 && lines[low - 1].terminated &&
+            offset == (if (runeOffset) { lines[low].span.startRune } else { lines[low].span.startByte })) {
+            return if (runeOffset) { originalSpans[low].startRune } else { originalSpans[low].startByte }
         }
         let local = lines[low].span
         let original = originalSpans[low]

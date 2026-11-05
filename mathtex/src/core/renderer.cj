@@ -2,12 +2,16 @@ package mathtex.core
 
 import mathtex.html.HtmlMathWriter
 import mathtex.mathml.MathMlWriter
-import mathtex.ast.{MathErrorNode, MathNode}
-import mathtex.parser.{MathTex, TexCommandRegistry}
+import mathtex.ast.{MathErrorNode, MathNode, MathExpression}
+import mathtex.parser.TexCommandRegistry
 import mathtex.typst.MathTypstWriter
 
 public class MathRenderer {
-    public MathRenderer() {}
+    private static let sharedCache = MathRenderCache()
+    private let cache: MathRenderCache
+    public MathRenderer(cache!: ?MathRenderCache = None) { this.cache = cache ?? sharedCache }
+
+    public static func sharedCacheStats(): MathRenderCacheStats { return sharedCache.stats }
 
     public func renderHtmlAndMathMl(tex: String, options!: MathRenderOptions = MathRenderOptions()): MathRenderResult {
         return render(tex, MathOutputMode.HtmlAndMathMl, options)
@@ -30,8 +34,19 @@ public class MathRenderer {
     }
 
     public func render(tex: String, mode: MathOutputMode, options: MathRenderOptions): MathRenderResult {
-        let expression = MathTex().parse(tex, displayMode: options.displayMode).expression
-        let supported = !hasError(expression.root)
+        return cache.render(tex, mode, options)
+    }
+    // A content cache may finish an obsolete computation, but a caller's
+    // document/unit/configuration revision must still match before publishing.
+    public func renderIfCurrent(tex: String, mode: MathOutputMode, options: MathRenderOptions,
+        isCurrent: () -> Bool): ?MathRenderResult {
+        if (!isCurrent()) { return None }
+        let result = render(tex, mode, options)
+        return if (isCurrent()) { Some(result) } else { None }
+    }
+    static func expressionSupported(expression: MathExpression): Bool { return !hasError(expression.root) }
+    static func renderParsed(expression: MathExpression, tex: String, mode: MathOutputMode, options: MathRenderOptions): MathRenderResult {
+        let supported = expressionSupported(expression)
         let diagnostics: Array<String> = if (supported) { [] } else { ["Unsupported TeX expression"] }
         if (!supported && options.throwOnError) {
             throw IllegalArgumentException("Unsupported TeX expression: ${tex}")
@@ -64,7 +79,7 @@ public class MathRenderer {
         }
     }
 
-    private func hasError(node: MathNode): Bool {
+    private static func hasError(node: MathNode): Bool {
         if (let _: MathErrorNode <- node) {
             return true
         }

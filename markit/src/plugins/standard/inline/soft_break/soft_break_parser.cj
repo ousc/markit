@@ -11,8 +11,7 @@ public func matchesSoftBreak(read: (Int64) -> ?Byte, at: Int64): Bool {
 
 public class SoftBreakParser <: InlineParser {
     private let facet = SoftBreakEditingFacet()
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "SoftBreakParser"

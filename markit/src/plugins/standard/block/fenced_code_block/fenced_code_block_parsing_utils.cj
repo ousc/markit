@@ -3,6 +3,12 @@ package markit.plugins.standard.block.fenced_code_block
 import std.collection.ArrayList
 
 public class FencedCodeBlockParsingUtils {
+    // The line service shares the existing file-group grammar without joining
+    // or reparsing the whole fenced content.
+    public static func fileGroupHeader(line: String, defaultLanguage: String): ?(String, String) {
+        if (!allowsFileGroups(defaultLanguage) || !isGroupSeparator(line)) { return None }
+        return Some(parseFileHeader(line, defaultLanguage))
+    }
     public static func detectOpeningFence(line: String): ?FencedCodeBlockStartInfo {
         let indentWidth = indentationWidth(line)
         if (indentWidth > 4) {

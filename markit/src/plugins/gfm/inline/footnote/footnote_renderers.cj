@@ -95,7 +95,7 @@ public class FootnoteReferenceTypstRenderer <: TypstRenderer {
 
     public func writeTypst(node: Node, out: TextWriter, registry: RenderRegistry): Unit {
         if (let reference: FootnoteReferenceNode <- node) {
-            if (let Some(definition) <- findDefinition(reference)) {
+            if (let Some(definition) <- reference.definition()) {
                 let body = renderDefinitionBody(definition, registry).trimAscii()
                 if (!body.isEmpty()) {
                     out.write("#footnote[")
@@ -106,31 +106,6 @@ public class FootnoteReferenceTypstRenderer <: TypstRenderer {
             }
             out.write(reference.rawContent())
         }
-    }
-
-    private func findDefinition(reference: FootnoteReferenceNode): ?FootnoteDefinitionNode {
-        var current: ?Node = Some(reference)
-        while (let Some(node) <- current) {
-            if (node.parent.isNone()) {
-                return findDefinitionInTree(node, reference.footnoteId)
-            }
-            current = node.parent
-        }
-        return None
-    }
-
-    private func findDefinitionInTree(node: Node, footnoteId: String): ?FootnoteDefinitionNode {
-        if (let definition: FootnoteDefinitionNode <- node) {
-            if (definition.footnoteId == footnoteId) {
-                return Some(definition)
-            }
-        }
-        for (child in node.children) {
-            if (let Some(found) <- findDefinitionInTree(child, footnoteId)) {
-                return Some(found)
-            }
-        }
-        return None
     }
 
     private func renderDefinitionBody(definition: FootnoteDefinitionNode, registry: RenderRegistry): String {

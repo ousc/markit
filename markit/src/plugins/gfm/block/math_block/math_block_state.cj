@@ -3,6 +3,7 @@ package markit.plugins.gfm.block.math_block
 import std.collection.ArrayList
 import markit.core.block.BlockState
 import markit.core.source.{SourceLine, SourceSpan}
+import markit.plugins.standard.editing.StandardBlockRecovery
 
 public class MathBlockState <: BlockState {
     public let indentLevel: Int64
@@ -11,6 +12,7 @@ public class MathBlockState <: BlockState {
     public var closingLine: ?SourceLine = None
     public var sourceSpan: SourceSpan
     public var closed: Bool = false
+    public var editingRecovery: ?StandardBlockRecovery = None
 
     public MathBlockState(indentLevel: Int64, openingLine: SourceLine) {
         this.indentLevel = indentLevel

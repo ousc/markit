@@ -5,9 +5,14 @@ import markit.core.block.LeafBlockParser
 import markit.core.nodes.Node
 import markit.core.session.ParseSession
 import markit.core.source.{SourceLine, SourceSpan}
-import markit.plugins.standard.block.heading.{HeadingNode, HeadingPlugin}
+import markit.plugins.standard.block.heading.{HeadingNode, HeadingPlugin, EditingHeadingNode, HeadingEditingFacet}
+import markit.core.block.BlockEditingContext
+import markit.core.editing.*
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class SetextHeadingParser <: LeafBlockParser {
+    private let facet = SetextHeadingEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "SetextHeadingParser"
@@ -55,27 +60,31 @@ public class SetextHeadingParser <: LeafBlockParser {
 
         let sourceSpan = session.pendingParagraphSourceSpan().merge(session.currentLineSpan())
         let state = session.symbolTables.get(HeadingPlugin.stateKey)
-        let heading = session.attachNode(HeadingNode(
-            session.allocateNodeId(),
-            sourceSpan,
-            content.trimAscii(),
-            level,
-            slug: state.uniqueSlug(content.trimAscii())
-        ))
+        let id = session.allocateNodeId()
+        let heading = session.attachNode(if (let Some(editing) <- session.editingContext) {
+            let syntax = facet.checkpoint(editing).getOrThrow(); let closed = standardClosedKernelCheckpoint(session)
+            EditingHeadingNode(id, sourceSpan, content.trimAscii(), level,
+                StandardBlockRecovery(standardLeafSessionCheckpoint(session), syntax, closed, syntax, closed),
+                includeSlugMetadata: false)
+        } else { HeadingNode(id, sourceSpan, content.trimAscii(), level, slug: state.uniqueSlug(content.trimAscii())) })
         appendInlineChildren(session, heading, lines)
 
-        let number = state.assignNumber(level)
+        let number = if (session.editingContext.isSome()) { "" } else { state.assignNumber(level) }
         if (!number.isEmpty()) {
             heading.setString("number", number)
             heading.setBool("numberInHtml", state.includeNumberInHtml())
         }
 
         heading.setRawContent(rawContent(lines, session.currentSourceLine()))
+        if (let Some(editing) <- session.editingContext) {
+            HeadingEditingFacet().contribute((editing as BlockEditingContext).getOrThrow(),
+                (heading as HeadingNode).getOrThrow(), sourceSpan.startByte)
+        }
         session.clearPendingParagraph()
         return Some(heading)
     }
 
-    private func markerLevel(line: String): Int64 {
+    public func markerLevel(line: String): Int64 {
         let trimmed = line.trimAscii()
         if (trimmed.size < 3) {
             return 0

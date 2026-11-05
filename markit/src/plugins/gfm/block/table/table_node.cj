@@ -13,7 +13,8 @@ public class TableNode <: Node {
         id: Int64,
         sourceSpan: SourceSpan,
         alignments: ArrayList<TableAlignment>,
-        columnCount: Int64
+        columnCount: Int64,
+        public let editingData!: ?TableEditingData = None
     ) {
         super("Table", id: id, sourceSpan: sourceSpan)
         this.alignments = alignments

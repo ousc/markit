@@ -24,21 +24,21 @@ function clock() {
   };
 }
 
-test('quiet bursts debounce latest text and throttle consecutive starts', async () => {
+test('quiet bursts coalesce flush markers at the configured short default', async () => {
   const c = clock(), calls = [], s = new EditScheduler({ clock: c, run: (key, value) => calls.push([c.now(), key, value]) });
-  s.schedule('a', 'first'); await c.tick(80); s.schedule('a', 'latest');
-  await c.tick(119); assert.deepEqual(calls, []);
-  await c.tick(1); assert.deepEqual(calls, [[200, 'a', 'latest']]);
-  s.schedule('a', 'next'); await c.tick(249); assert.equal(calls.length, 1);
-  await c.tick(1); assert.deepEqual(calls[1], [450, 'a', 'next']);
+  s.schedule('a', 'first'); await c.tick(10); s.schedule('a', 'latest');
+  await c.tick(23); assert.deepEqual(calls, []);
+  await c.tick(1); assert.deepEqual(calls, [[34, 'a', 'latest']]);
+  s.schedule('a', 'next'); await c.tick(23); assert.equal(calls.length, 1);
+  await c.tick(1); assert.deepEqual(calls[1], [58, 'a', 'next']);
   assert.equal(c.timers.size, 0);
 });
 
-test('continuous typing has bounded max wait and a trailing latest update', async () => {
+test('continuous flush requests have bounded max wait without storing source batches', async () => {
   const c = clock(), calls = [], s = new EditScheduler({ clock: c, run: (key, value) => calls.push([c.now(), value]) });
-  for (let n = 0; n < 24; n++) { s.schedule('a', n); await c.tick(50); }
-  await c.tick(500);
-  assert.deepEqual(calls, [[500, 9], [1000, 19], [1270, 23]]);
+  for (let n = 0; n < 24; n++) { s.schedule('a', n); await c.tick(10); }
+  await c.tick(120);
+  assert.deepEqual(calls, [[120, 11], [240, 23]]);
   assert.equal(c.timers.size, 0);
 });
 

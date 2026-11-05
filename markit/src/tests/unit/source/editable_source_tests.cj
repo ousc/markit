@@ -7,8 +7,39 @@ import markit.core.source.*
 
 @Test
 class EditableSourceTests {
+    @TestCase
+    func rawCrLfScalarsAndLegacyLineRunesRemainDistinctAcrossRopeLeafBoundary() {
+        let text = String.fromUtf8(Array<Byte>(1023, repeat: b'a')) + "\r\n中😀"
+        let store = EditableRopeStore("legacy-line-runes", text: text)
+        let before = (store.current as EditableRopeVersion).getOrThrow()
+        @Expect(before.coordinateAtByte(text.size).getOrThrow().runeOffset, 1027)
+        @Expect(before.coordinateAtByte(text.size).getOrThrow().utf16Offset, 1028)
+        @Expect(before.normalizedLineRuneOffsetAtByte(text.size), Some(1026))
+        store.applyEdits(0, [EditingTextEdit(EditingRange(1023, 1023), "x")])
+        let after = (store.current as EditableRopeVersion).getOrThrow()
+        @Expect(after.coordinateAtByte(text.size + 1).getOrThrow().runeOffset, 1028)
+        @Expect(after.normalizedLineRuneOffsetAtByte(text.size + 1), Some(1027))
+        @Expect(before.normalizedLineRuneOffsetAtByte(text.size), Some(1026))
+    }
     private func edit(start: Int64, end: Int64, text: String): EditingTextEdit {
         return EditingTextEdit(EditingRange(start, end), text)
+    }
+
+    @TestCase
+    func identicalReplacementAcknowledgesWithoutClampingInteriorAnchors() {
+        let store = EditableRopeStore("identity", text: "a中😀z")
+        let original = store.current
+        let before = SourceAnchor(original.identity, 4, affinity: AnchorAffinity.Before)
+        let after = SourceAnchor(original.identity, 4, affinity: AnchorAffinity.After)
+        let same = store.applyEdits(0, [edit(1, 8, "中😀")])
+        @Expect(same.identity.version, 1)
+        @Expect(store.resolve(before, 1).getOrThrow(), 4)
+        @Expect(store.resolve(after, 1).getOrThrow(), 4)
+        let changed = store.applyEdits(1, [edit(0, 1, "AA"), edit(1, 8, "中😀")])
+        @Expect(changed.sliceBytes(0, changed.byteLength), "AA中😀z")
+        @Expect(store.resolve(before, 2).getOrThrow(), 5)
+        @Expect(store.resolve(after, 2).getOrThrow(), 5)
+        @Expect(original.sliceBytes(0, original.byteLength), "a中😀z")
     }
 
     @TestCase
@@ -165,8 +196,10 @@ class EditableSourceTests {
             @Expect(store.anchorReplayCount - before, 1)
         }
         let capacity = EditableRopeStore("capacity", text: String.fromUtf8(Array<Byte>(4096, repeat: 97)))
+        let identity = capacity.current.identity
+        capacity.applyEdits(0, [edit(0, 0, "x")])
         for (offset in 0..2200) {
-            @Expect(capacity.resolve(SourceAnchor(capacity.current.identity, offset), 0).getOrThrow(), offset)
+            @Expect(capacity.resolve(SourceAnchor(identity, offset, affinity: AnchorAffinity.After), 1).getOrThrow(), offset + 1)
         }
         @Expect(capacity.cachedAnchorCount, 2048)
         @Expect(capacity.resolve(SourceAnchor(SourceVersionIdentity("wrong", 0), 0), 0).isNone(), true)

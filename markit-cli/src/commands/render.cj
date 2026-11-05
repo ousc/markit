@@ -5,7 +5,7 @@ import commandline.macros.{Cmd, Err, Opt}
 import commandline.terminal.progressLogger
 import markit_kit.builders.BuildCoordinator
 import markit_kit.models.GlobalContext
-import markit_kit.utils.{ConfigPathParser, Optional, printBanner, CliUtils, KitHooks}
+import markit_kit.utils.{ConfigPathParser, Optional, printBanner, CliUtils}
 import std.fs.{Path, exists}
 import std.collection.ArrayList
 
@@ -26,21 +26,7 @@ public class RenderCommand {
     @Opt[["--page"], help: "Render one Markdown page with the full project's link context (website only)"]
     public var page: ?String = None
 
-    @Opt[["--incremental"], help: "Reuse output assets for page-only rendering (true/false, default: false)"]
-    public var incremental: ?String = Some("false")
-
-    @Opt[["--preview-stream"], help: "Stream page preview JSON frames; requires --page and stdin acknowledgements"]
-    public var previewStream: ?String = Some("false")
-
     public func execute(): Int {
-        let streaming = (previewStream ?? "false") == "true"
-        if (streaming && page.isNone()) {
-            @Err("--preview-stream requires --page")
-            return 1
-        }
-        GlobalContext.previewStream = streaming
-        // Background terminal spinners must never interleave bytes with JSON.
-        if (streaming) { KitHooks.install(PreviewKitHookSink()) }
         // 打印横幅
         printBanner()
         
@@ -78,13 +64,6 @@ public class RenderCommand {
                 }
             } else { return 1 }
             GlobalContext.renderOnlyFile = Some(Path(file).normalize().toString())
-            if ((incremental ?? "false") == "true") {
-                return BuildCoordinator.incrementalBuild(configPaths, inputPath, outputPath, RuntimePaths.assetsRoot(), false, file,
-                    parallelJobs: parallelJobs)
-            }
-        } else if ((incremental ?? "false") == "true") {
-            @Err("--incremental requires --page")
-            return 1
         }
         
         // 使用 BuildCoordinator 执行构建

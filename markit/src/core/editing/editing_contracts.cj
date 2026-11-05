@@ -2,40 +2,6 @@ package markit.core.editing
 
 import std.collection.ArrayList
 
-public enum EditingPolicy <: Equatable<EditingPolicy> {
-    | Compat
-    | Strict
-
-    public operator func ==(right: EditingPolicy): Bool {
-        match ((this, right)) { case (Compat, Compat) | (Strict, Strict) => true; case _ => false }
-    }
-}
-
-public enum EditingFallbackScope <: Equatable<EditingFallbackScope> {
-    | NoFallback
-    | IsolatedUnit
-    | Session
-    | Rejected
-
-    public operator func ==(right: EditingFallbackScope): Bool {
-        match ((this, right)) {
-            case (NoFallback, NoFallback) | (IsolatedUnit, IsolatedUnit) | (Session, Session) | (Rejected, Rejected) => true
-            case _ => false
-        }
-    }
-}
-
-// A provider must justify all three boundaries before a legacy parser can be
-// rebuilt locally. Absence of evidence always means a session rebuild.
-public class ParserIsolationProof {
-    public ParserIsolationProof(public let syntaxBoundary!: Bool = false, public let stateBoundary!: Bool = false,
-        public let semanticBoundary!: Bool = false, public let evidence!: String = "") {}
-
-    public prop verified: Bool {
-        get() { return syntaxBoundary && stateBoundary && semanticBoundary && !evidence.isEmpty() }
-    }
-}
-
 public class IncrementalReadDependency {
     public IncrementalReadDependency(public let owner: String, public let key: String, public let found: Bool, public let version: Int64) {}
 }
@@ -74,14 +40,10 @@ public class IncrementalCheckpoint {
     }
 }
 
-// Opt-in is a real provider object, not a flag that silently assumes restore,
-// effect rollback or a node codec. The defaults on existing parsers return None.
+// Internal local parsing implementation. The executable parser hook selects
+// this code; there are no separate capability declarations to keep in sync.
 public interface IncrementalParserFacet {
     prop owner: String
-    prop hasStateCodec: Bool
-    prop hasEffectRollback: Bool
-    prop hasReadEvidence: Bool
-    prop hasNodeCodec: Bool
     func checkpoint(context: IncrementalParserContext): ?IncrementalCheckpoint
     func restore(context: IncrementalParserContext, checkpoint: IncrementalCheckpoint): Bool
     func rollbackEffects(context: IncrementalParserContext, checkpoint: IncrementalCheckpoint): Bool

@@ -2,7 +2,7 @@ package markit.tests.unit
 
 import std.unittest.*
 import std.unittest.testmacro.*
-import markit.core.editing.{EditingVersionState, ParserIsolationProof, EditingRange, EditingCoordinate,
+import markit.core.editing.{EditingVersionState, EditingRange, EditingCoordinate,
     SourceVersionIdentity, SourceAnchor, AnchorAffinity, IncrementalStatePayload, IncrementalCheckpoint,
     IncrementalReadDependency, LogicalTextSplice}
 
@@ -43,17 +43,6 @@ class EditingValueContractTests {
         @Expect(versions.sourceVersion, 3)
         @Expect(versions.parseVersion, 3)
         @Expect(versions.renderVersion, 3)
-    }
-
-    @TestCase
-    func localFallbackProofRequiresAllBoundariesAndEvidence() {
-        @Expect(ParserIsolationProof().verified, false)
-        @Expect(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true,
-            semanticBoundary: true).verified, false)
-        @Expect(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true,
-            evidence: "bounded source and state").verified, false)
-        @Expect(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true,
-            semanticBoundary: true, evidence: "owner-isolated transaction").verified, true)
     }
 
     @TestCase

@@ -2,7 +2,7 @@ package markit.plugins.gfm.block.math_block
 
 import markit.core.nodes.Node
 import markit.core.render.{HtmlEscaper, HtmlRenderer, HtmlWriter, MarkdownRenderer, RenderRegistry, TextWriter, TypstRenderer}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.utils.{TextRenderUtils, TypstRenderUtils}
 import mathtex.{MathRenderOptions, MathRenderer}
 

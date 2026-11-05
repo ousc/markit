@@ -23,12 +23,14 @@ public class ParseSession {
     private var detachedParseDepth: Int64 = 0
     private var topLevelIndentedBlockStartsAllowed: Bool = false
     private var detachedBlockParser: ?(ArrayList<SourceLine>) -> ArrayList<Node> = None
+    private var detachedPrefixParser: ?(() -> ?SourceLine, Int64) -> ArrayList<Node> = None
     private var sandboxDetachedStates: Bool = false
     private var registeredBlockStartDetector: ?(ParseSession, String) -> Bool = None
     private var sandboxRegisteredDetector: Bool = false
     private var paragraphNodeFactory: ?(ArrayList<SourceLine>, SourceSpan, ParagraphTermination) -> Node = None
     private var inlineParser: ?(ParseSession, String, SourceSpan) -> ArrayList<Node> = None
     private var inlineRangeParser: ?(ParseSession, String, Int64, Int64, SourceSpan) -> ArrayList<Node> = None
+    private var inlineUntilParser: ?(ParseSession, String, Int64, Int64, SourceSpan, (Node) -> Bool) -> ArrayList<Node> = None
 
     public ParseSession(
         source: SourceBuffer,
@@ -253,13 +255,31 @@ public class ParseSession {
     }
 
     public func setDetachedBlockParser(parser: (ArrayList<SourceLine>) -> ArrayList<Node>,
-        sandboxedStates!: Bool = false): Unit {
+        sandboxedStates!: Bool = false,
+        prefixParser!: ?(() -> ?SourceLine, Int64) -> ArrayList<Node> = None): Unit {
         detachedBlockParser = Some(parser)
+        detachedPrefixParser = prefixParser
         sandboxDetachedStates = sandboxedStates
     }
 
-    public func parseDetachedLines(lines: ArrayList<SourceLine>): ArrayList<Node> {
+    public func parseDetachedLines(lines: ArrayList<SourceLine>, preserveBlockContext!: Bool = false): ArrayList<Node> {
         if (let Some(parser) <- detachedBlockParser) {
+            return parseDetachedAction({ => parser(lines) }, preserveBlockContext)
+        }
+        return ArrayList<Node>()
+    }
+    // Pull actual physical lines only until the existing kernel proves a
+    // closed boundary at/after the requested minimum. The caller retains its
+    // cursor and can inspect the last consumed line, including a blank line.
+    public func parseDetachedPrefix(nextLine: () -> ?SourceLine, minimumEndByte: Int64,
+        preserveBlockContext!: Bool = false): ArrayList<Node> {
+        if (minimumEndByte < 0) { throw IllegalArgumentException("Negative detached prefix boundary") }
+        if (let Some(parser) <- detachedPrefixParser) {
+            return parseDetachedAction({ => parser(nextLine, minimumEndByte) }, preserveBlockContext)
+        }
+        throw IllegalArgumentException("Detached prefix parser unavailable")
+    }
+    private func parseDetachedAction(action: () -> ArrayList<Node>, preserveBlockContext: Bool): ArrayList<Node> {
             let saved = syntaxCheckpoint()
             let isolate = sandboxDetachedStates || editingContext.isSome()
             let sandbox: ?SessionSymbolTableSandbox = if (isolate) {
@@ -276,8 +296,11 @@ public class ParseSession {
                     clearPendingParagraph()
                     activeLine = None
                 }
-                detachedParseDepth += 1
-                let nodes = parser(lines)
+                // A local alternative may need the caller's actual block-start
+                // context. Isolation/transactions still apply; only the nested
+                // grammar-depth increment is optional.
+                if (!preserveBlockContext) { detachedParseDepth += 1 }
+                let nodes = action()
                 completed = true
                 return nodes
             } finally {
@@ -311,8 +334,6 @@ public class ParseSession {
                     }
                 }
             }
-        }
-        return ArrayList<Node>()
     }
 
     public func allowDeepIndentedBlockStart(): Bool {
@@ -433,6 +454,20 @@ public class ParseSession {
 
     public func setInlineRangeParser(parser: (ParseSession, String, Int64, Int64, SourceSpan) -> ArrayList<Node>): Unit {
         inlineRangeParser = Some(parser)
+    }
+    public func setInlineUntilParser(parser: (ParseSession, String, Int64, Int64, SourceSpan, (Node) -> Bool) -> ArrayList<Node>): Unit {
+        inlineUntilParser = Some(parser)
+    }
+    // Explicit bounded-input probe. The accepted stopping node is included.
+    // Callers that only inspect grammar use the existing session sandbox.
+    public func parseInlineUntil(text: String, startByte: Int64, endByte: Int64, sourceSpan: SourceSpan,
+        stop: (Node) -> Bool): ArrayList<Node> {
+        if (let Some(parser) <- inlineUntilParser) { return parser(this, text, startByte, endByte, sourceSpan, stop) }
+        let result = ArrayList<Node>()
+        for (node in parseInlineRange(text, startByte, endByte, sourceSpan)) {
+            result.add(node); if (stop(node)) { break }
+        }
+        return result
     }
 
     public func parseInline(text: String, sourceSpan: SourceSpan): ArrayList<Node> {

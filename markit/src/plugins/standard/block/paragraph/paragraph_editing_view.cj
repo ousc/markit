@@ -7,7 +7,7 @@ import markit.core.inline.*
 import markit.core.nodes.Node
 import markit.core.session.ParagraphTermination
 import markit.core.source.SourceLine
-import markit.plugins.standard.editing.StandardParagraphInlineView
+import markit.plugins.standard.editing.*
 
 private class ParagraphNewlineView <: InlineTextView {
     public ParagraphNewlineView(private let sourceIdentity: SourceVersionIdentity,
@@ -30,14 +30,12 @@ private class ParagraphNewlineView <: InlineTextView {
         return Some(SourceAnchor(source, if (index == 0) { begin } else { finish }, affinity: affinity))
     }
 }
-private class ParagraphMappedRawState <: IncrementalStatePayload {
-    public ParagraphMappedRawState(public let normalized: Bool) {}
-    public func clonePayload(): IncrementalStatePayload { return this }
-    public func fingerprint(): String { return normalized.toString() }
-}
-public func withMappedParagraphRaw(context: BlockEditingContext, action: () -> ArrayList<Node>): ArrayList<Node> {
-    let previous = context.readState("standard.paragraph.mapping") ?? ParagraphMappedRawState(false)
-    context.writeState("standard.paragraph.mapping", ParagraphMappedRawState(true))
+// Only a mapper supplying its actual immutable mapping identity authorizes
+// normalized raw. The legacy two-argument call remains safely unproved.
+public func withMappedParagraphRaw(context: BlockEditingContext, action: () -> ArrayList<Node>,
+    mappingIdentity!: String = ""): ArrayList<Node> {
+    let previous = context.readState("standard.paragraph.mapping") ?? StandardParagraphRawProof(false, context.source.identity, "")
+    context.writeState("standard.paragraph.mapping", StandardParagraphRawProof(!mappingIdentity.isEmpty(), context.source.identity, mappingIdentity))
     try { return action() } finally { context.writeState("standard.paragraph.mapping", previous) }
 }
 
@@ -46,7 +44,10 @@ public func paragraphEditingView(context: BlockEditingContext, lines: ArrayList<
     let parts = ArrayList<InlineTextView>(); var escapes: Int64 = 0
     for (i in 0..lines.size) {
         let line = lines[i]
-        parts.add(RopeInlineTextView(context.source, line.span.startByte, line.span.endByte))
+        // Nested containers may retain the original block line span while
+        // stripping an ASCII prefix from the grammar's text.
+        let contentStart = line.span.endByte - line.text.size
+        parts.add(RopeInlineTextView(context.source, contentStart, line.span.endByte))
         for (at in 0..line.text.size) { if (line.text[at] == b'\\') { escapes += 1 } }
         if (i + 1 < lines.size || ParagraphChildrenBuilder.shouldAppendTerminalSoftBreak(line, termination)) {
             let coordinate = context.source.coordinateAtByte(line.span.endByte).getOrThrow()
@@ -54,10 +55,11 @@ public func paragraphEditingView(context: BlockEditingContext, lines: ArrayList<
             parts.add(ParagraphNewlineView(context.source.identity, line.span.endByte, finish))
         }
     }
-    let state = context.readState("standard.paragraph.mapping")
-    let normalized = if (let Some(value) <- state) { (value as ParagraphMappedRawState).getOrThrow().normalized } else { false }
-    return StandardParagraphInlineView(MappedInlineTextView(parts.toArray(), context.source.identity, "paragraph:${id}"), escapes,
-        normalizedRaw: normalized)
+    let normalized = standardNormalizedRaw(context)
+    let identity = "paragraph:${id}"
+    let proof: ?StandardRawSpellingProof = if (normalized) { Some(StandardParagraphRawProof(true, context.source.identity, identity)) } else { None }
+    return StandardParagraphInlineView(MappedInlineTextView(parts.toArray(), context.source.identity, identity), escapes,
+        normalizedRaw: normalized, rawProof: proof)
 }
 
 public func paragraphEscapeCount(view: InlineTextView, start: Int64, end: Int64): Int64 {

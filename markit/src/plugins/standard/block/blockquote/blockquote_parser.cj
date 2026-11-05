@@ -4,19 +4,14 @@ import markit.core.block.{BlockFrame, ContinuationBlockParser, ContinueResult, B
 import markit.core.nodes.Node
 import markit.core.session.ParseSession
 import markit.core.source.{SyntheticSourceBuilder, SyntheticSourceParseInput}
-import markit.core.editing.{IncrementalParserFacet, ParserIsolationProof}
+import markit.core.editing.IncrementalParseRequest
 import markit.plugins.standard.editing.{StandardBlockRecovery, standardClosedKernelCheckpoint}
 import markit.plugins.standard.block.heading.{parseMappedHeadingContributions, rebaseHeadingContributions}
 import markit.plugins.standard.block.paragraph.withMappedParagraphRaw
 
 public class BlockquoteParser <: ContinuationBlockParser {
     private let facet = BlockquoteEditingFacet()
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
-    public prop incrementalIsolation: ?ParserIsolationProof {
-        get() { return Some(ParserIsolationProof(syntaxBoundary: true, stateBoundary: true,
-            semanticBoundary: true, evidence: "Shared quote matcher; mapped child recovery; owner-scoped effects")) }
-    }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "BlockquoteParser"
@@ -86,8 +81,10 @@ public class BlockquoteParser <: ContinuationBlockParser {
         if (let Some(context) <- session.editingContext) {
             let lines = blockquoteChildLines(state.lines)
             let mappedContext = (context as BlockEditingContext).getOrThrow()
+            let quotedNode = (node as EditingBlockquoteNode).getOrThrow()
             let children = parseMappedHeadingContributions(session, {
-                => withMappedParagraphRaw(mappedContext, { => session.parseDetachedLines(lines) })
+                => withMappedParagraphRaw(mappedContext, { => session.parseDetachedLines(lines) },
+                    mappingIdentity: quotedNode.rawView.mappingIdentity)
             })
             for (child in children) {
                 freezeMappedBlockquoteRaw(child, lines, context.sourceVersion, context.documentId)

@@ -3,7 +3,7 @@ package markit.plugins.standard.block.fenced_code_block
 import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.render.{RenderRegistry, TextWriter, TypstRenderer}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.utils.TypstRenderUtils
 
 public class FencedCodeBlockTypstRenderer <: TypstRenderer {
@@ -15,8 +15,13 @@ public class FencedCodeBlockTypstRenderer <: TypstRenderer {
         }
     }
 
-    public func writeTypst(node: Node, out: TextWriter, _: RenderRegistry): Unit {
+    public func writeTypst(node: Node, out: TextWriter, registry: RenderRegistry): Unit {
         if (let fenced: FencedCodeBlockNode <- node) {
+            if (let Some(current) <- fenced.renderingConfig) {
+                if (current.targetLanguage != targetLanguage) {
+                    FencedCodeBlockTypstRenderer(targetLanguage: current.targetLanguage).writeTypst(node, out, registry); return
+                }
+            }
             if (fenced.fileGroups.isEmpty()) {
                 let content = FencedCodeBlockLineRuleUtils.filterContentForLanguage(
                     fenced.content(),

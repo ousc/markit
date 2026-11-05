@@ -160,7 +160,11 @@ class Task06InlineAttemptIndexTests {
             records: [attemptEvidence(1, 10, 11, 9, 12,
                 dependencies: [IncrementalReadDependency("test", "key", false, 0)])])
         var refused: Int64 = 0
-        try { original.splice(1, 1, 2, [], SourceVersionIdentity("attempts", 0)) }
+        let advanced = original.splice(0, 0, 0, [], SourceVersionIdentity("attempts", 1))
+        let staged = advanced.splice(1, 1, 2, [], SourceVersionIdentity("attempts", 1))
+        @Expect(staged.byOwner(1).getOrThrow().startByte, 11)
+        @Expect(advanced.byOwner(1).getOrThrow().startByte, 10)
+        try { advanced.splice(1, 1, 2, [], SourceVersionIdentity("attempts", 0)) }
         catch (_: IllegalArgumentException) { refused += 1 }
         try { original.splice(1, 1, 2, [], SourceVersionIdentity("other", 1)) }
         catch (_: IllegalArgumentException) { refused += 1 }

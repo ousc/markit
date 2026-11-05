@@ -14,8 +14,25 @@ public class PersistentTextSegment {
     }
 }
 
+// String is already valid UTF-8. Scan at most one bounded leaf, rejecting a
+// byte position inside a scalar rather than rounding it to a UTF-16 position.
+private func textLeafUtf16Offset(text: String, at: Int64): ?Int64 {
+    if (at < 0 || at > text.size) { return None }
+    var cursor: Int64 = 0; var units: Int64 = 0
+    while (cursor < at) {
+        let byte = text[cursor]
+        let width: Int64 = if (byte < 0x80) { 1 } else if (byte < 0xE0) { 2 }
+            else if (byte < 0xF0) { 3 } else { 4 }
+        if (width > at - cursor) { return None }
+        units += if (width == 4) { 2 } else { 1 }
+        cursor += width
+    }
+    return Some(units)
+}
+
 private class TextBranch {
     public let bytes: Int64
+    public let utf16: Int64
     public let height: Int64
     public let segment: ?PersistentTextSegment
     public let left: ?TextBranch
@@ -23,12 +40,25 @@ private class TextBranch {
     public TextBranch(segment: PersistentTextSegment) {
         this.segment = Some(segment); this.left = None; this.right = None
         this.bytes = segment.text.size; this.height = 1
+        this.utf16 = textLeafUtf16Offset(segment.text, segment.text.size).getOrThrow()
     }
     public init(left: TextBranch, right: TextBranch) {
         this.segment = None; this.left = Some(left); this.right = Some(right)
         this.bytes = left.bytes + right.bytes
+        this.utf16 = left.utf16 + right.utf16
         this.height = 1 + if (left.height > right.height) { left.height } else { right.height }
     }
+}
+
+private func textUtf16Offset(branch: ?TextBranch, at: Int64): ?Int64 {
+    if (branch.isNone()) { return if (at == 0) { Some(0) } else { None } }
+    let node = branch.getOrThrow()
+    if (at < 0 || at > node.bytes) { return None }
+    if (at == 0) { return Some(0) }; if (at == node.bytes) { return Some(node.utf16) }
+    if (let Some(segment) <- node.segment) { return textLeafUtf16Offset(segment.text, at) }
+    let left = node.left.getOrThrow()
+    if (at <= left.bytes) { return textUtf16Offset(node.left, at) }
+    return textUtf16Offset(node.right, at - left.bytes).map({ offset => left.utf16 + offset })
 }
 
 private func textHeight(branch: ?TextBranch): Int64 {
@@ -125,6 +155,11 @@ public class PersistentTextPayload <: SyntaxNodePayload {
     public prop codecId: String { get() { return "logical-text" } }
     public prop rawSpellingFollowsText: Bool { get() { return rawFollowsText } }
     public prop byteLength: Int64 { get() { if (let Some(node) <- tree) { return node.bytes }; return 0 } }
+    public prop utf16Length: Int64 { get() { if (let Some(node) <- tree) { return node.utf16 }; return 0 } }
+    public func utf16OffsetAtByte(byteOffset: Int64): ?Int64 { return textUtf16Offset(tree, byteOffset) }
+    public prop rawByteLength: Int64 {
+        get() { if (rawFollowsText) { return byteLength }; if (let Some(node) <- rawTree) { return node.bytes }; return 0 }
+    }
     public PersistentTextPayload(text: String) {
         this.tree = textBuild(text); this.baseState = None; this.rawTree = None; this.rawFollowsText = true
     }
@@ -148,6 +183,20 @@ public class PersistentTextPayload <: SyntaxNodePayload {
         if (let Some(base) <- baseState) { return Some(base.sourceSpan) }; return None
     }
     public func clonePayload(): SyntaxNodePayload { return PersistentTextPayload(tree, baseState, rawTree, rawFollowsText) }
+    // Exact O(1) render-value identity, including wrapper clones/full slices.
+    // This makes no claim about independent physical raw spelling coordinates.
+    public func sharesTextRoot(other: PersistentTextPayload): Bool {
+        if (tree.isNone() || other.tree.isNone()) { return tree.isNone() && other.tree.isNone() }
+        return refEq(tree.getOrThrow(), other.tree.getOrThrow())
+    }
+    protected func sharesTextPayload(other: PersistentTextPayload): Bool {
+        if (!sharesTextRoot(other) || rawFollowsText != other.rawFollowsText) { return false }
+        if (let Some(raw) <- rawTree) {
+            if (!(other.rawTree.map({ value => refEq(raw, value) }) ?? false)) { return false }
+        } else if (other.rawTree.isSome()) { return false }
+        if (let Some(base) <- baseState) { return other.baseState.map({ value => refEq(base, value) }) ?? false }
+        return other.baseState.isNone()
+    }
     public func sliced(start: Int64, end: Int64): PersistentTextPayload {
         if (start < 0 || end < start || end > byteLength) { throw IllegalArgumentException("Invalid text slice") }
         if (start == 0 && end == byteLength) { return PersistentTextPayload(tree, baseState, rawTree, rawFollowsText) }
@@ -155,6 +204,20 @@ public class PersistentTextPayload <: SyntaxNodePayload {
         let (_, rest) = textSplit(tree, start)
         let (middle, _) = textSplit(rest, end - start)
         return PersistentTextPayload(middle, baseState, None, true)
+    }
+    // The grammar provider supplies both scalar-aligned coordinate ranges.
+    // Each persistent split copies at most one bounded leaf on either side.
+    public func slicedSpelling(textStart: Int64, textEnd: Int64, rawStart: Int64, rawEnd: Int64): PersistentTextPayload {
+        if (textStart < 0 || textEnd < textStart || textEnd > byteLength ||
+            rawStart < 0 || rawEnd < rawStart || rawEnd > rawByteLength) {
+            throw IllegalArgumentException("Invalid decoded/raw text slice")
+        }
+        let (_, textRest) = textSplit(tree, textStart)
+        let (textMiddle, _) = textSplit(textRest, textEnd - textStart)
+        let (_, rawRest) = textSplit(if (rawFollowsText) { tree } else { rawTree }, rawStart)
+        let (rawMiddle, _) = textSplit(rawRest, rawEnd - rawStart)
+        let follows = rawFollowsText && textStart == rawStart && textEnd == rawEnd
+        return PersistentTextPayload(textMiddle, baseState, if (follows) { None } else { rawMiddle }, follows)
     }
     public func concatenated(other: PersistentTextPayload): PersistentTextPayload {
         if (!rawFollowsText || !other.rawFollowsText) { throw IllegalArgumentException("Raw spelling requires provider-proven concatenation") }
@@ -192,6 +255,14 @@ public class PersistentTextPayload <: SyntaxNodePayload {
         let output = StringBuilder()
         for (segment in segments(0, byteLength)) { output.append(segment.text) }
         return output.toString()
+    }
+    // Typed header only. Semantic views can inspect metadata before deciding
+    // whether this persistent literal remains a displayed Text value.
+    public func materializeRenderShell(id: Int64, span: SourceSpan): TextNode {
+        let result = TextNode(id, span, "")
+        if (let Some(base) <- baseState) { base.copyBaseTo(result) }
+        result.literal = ""; result.sourceSpan = span; result.setRawContent("")
+        return result
     }
     public func materializeNode(id: Int64, span: SourceSpan): TextNode {
         let content = materialize()

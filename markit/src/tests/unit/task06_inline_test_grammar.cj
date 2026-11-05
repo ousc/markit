@@ -125,8 +125,7 @@ class Task06InlineGrammar <: InlineParser & InlineEditingFacet {
     public prop startBytes: Array<Byte> { get() { return [64, 36] } }
     public prop owner: String { get() { return "task06-test" } }
     public prop grammarVersion: String { get() { return "task06-grammar-v1" } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(this) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
     public prop hasStateCodec: Bool { get() { return true } }
     public prop hasEffectRollback: Bool { get() { return true } }
     public prop hasReadEvidence: Bool { get() { return true } }

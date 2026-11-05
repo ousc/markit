@@ -16,6 +16,14 @@ public class SessionStateRegistration {
 }
 
 public class PluginRegistrar {
+    private let precedingEmissionOwners: Array<String>
+    public PluginRegistrar(precedingNodeEmissionFilterOwners!: Array<String> = []) {
+        precedingEmissionOwners = precedingNodeEmissionFilterOwners.clone()
+    }
+    // The registry supplies only filters already registered before this plugin.
+    public prop precedingNodeEmissionFilterOwners: Array<String> {
+        get() { return precedingEmissionOwners.clone() }
+    }
     public let stateRegistrations = ArrayList<SessionStateRegistration>()
     public let leafBlockParsers = ArrayList<LeafBlockParser>()
     public let continuationBlockParsers = ArrayList<ContinuationBlockParser>()
@@ -26,23 +34,8 @@ public class PluginRegistrar {
     public let htmlRenderers = ArrayList<HtmlRendererRegistration>()
     public let markdownRenderers = ArrayList<MarkdownRendererRegistration>()
     public let typstRenderers = ArrayList<TypstRendererRegistration>()
-    public let sessionFinalizeProcessors = ArrayList<(ParseSession) -> Unit>()
-    public let postFinalizeProcessors = ArrayList<(Node, SessionSymbolTableStore) -> Unit>()
-    private var editingPhases: ?ArrayList<EditingPhaseRegistration> = None
-
-    // Explicit editing metadata only; legacy registration pays no phase-list
-    // allocation and no provider code is called by ordinary parse/append.
-    public func registerEditingPhase(id: String, owner: String,
-        dependencies!: Array<String> = [], version!: String = "1"): Unit {
-        if (editingPhases.isNone()) { editingPhases = Some(ArrayList<EditingPhaseRegistration>()) }
-        editingPhases.getOrThrow().add(EditingPhaseRegistration(id, owner,
-            dependencies: dependencies, version: version))
-    }
-
-    public func getEditingPhases(): ?ArrayList<EditingPhaseRegistration> {
-        return editingPhases
-    }
-
+    public let sessionFinalizeProcessors = ArrayList<SessionFinalizeProcessor>()
+    public let postFinalizeProcessors = ArrayList<PostFinalizeProcessor>()
     public func registerState<T>(
         key: SessionStateKey<T>,
         factory: () -> T
@@ -87,10 +80,12 @@ public class PluginRegistrar {
     }
 
     public func registerSessionFinalizeProcessor(processor: (ParseSession) -> Unit): Unit {
-        sessionFinalizeProcessors.add(processor)
+        sessionFinalizeProcessors.add(FunctionSessionFinalizeProcessor(processor))
     }
+    public func registerSessionFinalizeProcessor(processor: SessionFinalizeProcessor): Unit { sessionFinalizeProcessors.add(processor) }
 
     public func registerPostFinalizeProcessor(processor: (Node, SessionSymbolTableStore) -> Unit): Unit {
-        postFinalizeProcessors.add(processor)
+        postFinalizeProcessors.add(FunctionPostFinalizeProcessor(processor))
     }
+    public func registerPostFinalizeProcessor(processor: PostFinalizeProcessor): Unit { postFinalizeProcessors.add(processor) }
 }

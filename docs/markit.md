@@ -108,7 +108,7 @@
 <a class="card-link" href="features/math.html">
 <div class="card card-secondary">
 <div class="card-title">mathtex</div>
-<div class="card-body">纯仓颉构建期 TeX 数学公式渲染库，输出 KaTeX-compatible HTML、MathML 和 Typst。</div>
+<div class="card-body">纯仓颉构建期 TeX 数学公式渲染库，输出静态 HTML、MathML 和 Typst。</div>
 </div>
 </a>
 
@@ -248,7 +248,7 @@ println(diagram.svg)
 <a class="card-link" href="features/math.html">
 <div class="card card-primary">
 <div class="card-title">数学公式</div>
-<div class="card-body">行内公式和块级公式可输出 KaTeX-compatible HTML、MathML 与 Typst，适合网站和 PDF。</div>
+<div class="card-body">行内公式和块级公式可输出静态 HTML、MathML 与 Typst，适合网站和 PDF。</div>
 </div>
 </a>
 

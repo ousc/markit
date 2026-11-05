@@ -2,6 +2,7 @@ package markit.tests.unit
 
 import std.unittest.*
 import std.unittest.testmacro.*
+import std.collection.ArrayList
 import markit.Markit
 import markit.core.block.{BlockEditingContext, BlockRawChildrenEdit}
 import markit.core.document.PersistentDocumentVersion
@@ -14,6 +15,16 @@ import markit.core.source.{EditableRopeStore, SourceBuffer, SourceSpan}
 import markit.plugins.standard.inline.reference_link.*
 import markit.plugins.standard.inline.link.{LinkNode, LinkHtmlRenderer}
 import markit.plugins.standard.inline.image.{ImageNode, ImageHtmlRenderer}
+import markit.plugins.standard.pilot.StandardEditingPilot
+import markit.plugins.standard.editing.{StandardParagraphRawProof, StandardParagraphInlineView, StandardLiteralFacet,
+    standardProjectMappedRaw}
+
+private func referenceViews(node: Node): ArrayList<Node> {
+    let result = ArrayList<Node>()
+    if (node.string("refForm").isSome()) { result.add(node) }
+    for (child in node.children) { for (reference in referenceViews(child)) { result.add(reference) } }
+    return result
+}
 
 private class ReferenceTestBaseCodec <: TypedNodeCodec {
     public prop codecName: String { get() { return "reference-test-base" } }
@@ -38,7 +49,9 @@ private class ReferenceTestLiteral <: InlineLiteralFacet {
     public func payload(view: InlineTextView, a: Int64, b: Int64, _: BlockEditingContext): ?PersistentTextPayload {
         return Some(PersistentTextPayload.withRawSpelling(decode(view, a, b), view.sliceBytes(a, b)))
     }
-    public func projectRaw(_: InlineTextView, _: SourceAnchor, _: BlockEditingContext): ?Int64 { return None }
+    public func projectRaw(view: InlineTextView, anchor: SourceAnchor, block: BlockEditingContext): ?Int64 {
+        return standardProjectMappedRaw(view, anchor, block)
+    }
     public func splice(_: PersistentTextPayload, _: InlineRecoveryContext): ?InlineLiteralSplice { return None }
 }
 
@@ -169,6 +182,14 @@ class Task07ReferenceEditingTests {
             if (read.key == referenceSemanticKey("r")) { hasR = true }
         }
         @Expect(hasR, true)
+        let escaped = ReferenceReplayFixture("[中\\]文][A\\]B] [中文][] [A\\]B] ![图][A\\]B]")
+        escaped.changeDefinition(930, "A\\]B", Some("/escaped"), 0)
+        escaped.changeDefinition(931, "中文", Some("/unicode"), 0)
+        @Expect(escaped.html(), "<a href=\"/escaped\" title=\"title\">中]文</a> <a href=\"/unicode\" title=\"title\">中文</a> <a href=\"/escaped\" title=\"title\">A]B</a> <img src=\"/escaped\" alt=\"图\" title=\"title\" />")
+        @Expect(escaped.tree.materializeLegacy().children[0].string("refLabel"), Some("A\\]B"))
+        escaped.changeDefinition(930, "A\\]B", Option<String>.None, 0)
+        @Expect(escaped.tree.materializeLegacy().children[0] is TextNode, true)
+        @Expect(escaped.tree.materializeLegacy().children[0].string("refRaw"), Some("[中\\]文][A\\]B]"))
     }
 
     @TestCase
@@ -217,6 +238,103 @@ class Task07ReferenceEditingTests {
         @Expect(image.string("refRaw"), Some("![中文][]"))
         @Expect(result.html().contains("href=\"/u\""), true)
         @Expect(Markit().parse("[**a**]").html(), "<p>[<strong>a</strong>]</p>")
+    }
+
+    @TestCase
+    func actualMappedMultilineReferencesRetainRawAcrossDefinitionReplay() {
+        let text = "> [中\\]文\r\n> 字][r] [中文][] ![图][r] [![i][img]][r]\r\n\r\n[r]: /one\r\n[中文]: /u\r\n[img]: /inner\r\n\r\ntail"
+        let editing = StandardEditingPilot.createSession("mapped-reference-raw", text)
+        let before = editing.snapshot()
+        let initial = before.tree.materializeLegacy()
+        @Expect(initial.toHtml(), StandardEditingPilot.fresh(text))
+        let initialViews = referenceViews(initial)
+        @Expect(initialViews.size, 5)
+        @Expect(initialViews[0] is LinkNode, true)
+        @Expect(initialViews[0].rawContent(), "[中\\]文\n字][r]")
+        @Expect(initialViews[0].string("refRaw"), Some("[中\\]文\n字][r]"))
+        @Expect(initialViews[0].sourceSpan.startByte, 2)
+        @Expect(initialViews[0].sourceSpan.endByte, text.indexOf(" [中文]").getOrThrow())
+        let newline = text.indexOf("\r\n").getOrThrow()
+        var breaks: Int64 = 0
+        for (child in initialViews[0].children) {
+            if (child.kind == "SoftBreak") {
+                breaks += 1
+                @Expect(child.rawContent(), "\n")
+                @Expect(child.sourceSpan.startByte, newline)
+                @Expect(child.sourceSpan.endByte, newline + 2)
+            }
+        }
+        @Expect(breaks, 1)
+        @Expect(initialViews[1].string("refForm"), Some("collapsed"))
+        @Expect(initialViews[1].rawContent(), "[中文][]")
+        @Expect(initialViews[2] is ImageNode, true)
+        @Expect(initialViews[4] is ImageNode, true)
+        let untouchedUnicode = initialViews[1].id
+        let url = text.indexOf("/one").getOrThrow()
+        editing.applyEdits(0, [EditingTextEdit(EditingRange(url, url + 4), "/two")])
+        let changed = editing.flush()
+        @Expect(changed.committed, true)
+        @Expect(changed.syntaxUnitsParsed, 1)
+        let middle = editing.snapshot()
+        let middleText = text[..url] + "/two" + text[url + 4..]
+        let middleRoot = middle.tree.materializeLegacy()
+        @Expect(middleRoot.toHtml(), StandardEditingPilot.fresh(middleText))
+        let middleViews = referenceViews(middleRoot)
+        @Expect(middleViews[0].rawContent(), "[中\\]文\n字][r]")
+        @Expect((middleViews[0] as LinkNode).getOrThrow().url, "/two")
+        @Expect(middleViews[1].id, untouchedUnicode)
+        @Expect(middleViews[2].rawContent(), "![图][r]")
+        @Expect(middleViews[4].rawContent(), "![i][img]")
+        for (child in middleViews[0].children) { if (child.kind == "SoftBreak") { @Expect(child.rawContent(), "\n") } }
+        let definition = middleText.indexOf("[r]: /two\r\n").getOrThrow()
+        let definitionEnd = definition + "[r]: /two\r\n".size
+        editing.applyEdits(1, [EditingTextEdit(EditingRange(definition, definitionEnd), "")])
+        @Expect(editing.flush().committed, true)
+        let after = editing.snapshot()
+        let afterRoot = after.tree.materializeLegacy()
+        @Expect(afterRoot.toHtml(), StandardEditingPilot.fresh(middleText[..definition] + middleText[definitionEnd..]))
+        let afterViews = referenceViews(afterRoot)
+        @Expect(afterViews[0] is TextNode, true)
+        @Expect(afterViews[0].rawContent(), "[中\\]文\n字][r]")
+        @Expect(afterViews[0].string("refLabel"), Some("r"))
+        @Expect(afterViews[2] is TextNode, true)
+        @Expect(afterViews[2].rawContent(), "![图][r]")
+        @Expect(initialViews[0].rawContent(), "[中\\]文\n字][r]")
+        @Expect((initialViews[0] as LinkNode).getOrThrow().url, "/one")
+        @Expect(initialViews[0].children[0].parent.getOrThrow().id, initialViews[0].id)
+        @Expect((middleViews[0] as LinkNode).getOrThrow().url, "/two")
+        before.release(); middle.release(); after.release(); editing.close()
+    }
+
+    @TestCase
+    func labelNormalizationRequiresExactParentProofAndPhysicalScalarMaps() {
+        let source = EditableRopeStore("reference-label-proof", text: "[x]")
+        let parent = RopeInlineTextView(source.current, 0, 3)
+        let unproved = referenceLabelView(parent, 1, 2, "label-unproved")
+        @Expect(unproved.normalizedRaw, false)
+        let wrong = referenceLabelView(parent, 1, 2, "label-wrong",
+            rawProof: Some(StandardParagraphRawProof(true, parent.source, "different-mapping")))
+        @Expect(wrong.normalizedRaw, false)
+        let proof = StandardParagraphRawProof(true, parent.source, parent.mappingIdentity)
+        let bound = referenceLabelView(parent, 1, 2, "label-bound", rawProof: Some(proof))
+        @Expect(bound.normalizedRaw, true)
+        @Expect(bound.rawProof.getOrThrow().rawMappingIdentity, bound.mappingIdentity)
+        let boolOnly = StandardParagraphInlineView(MappedInlineTextView([parent], parent.source, "bool-only"), 0,
+            normalizedRaw: true)
+        @Expect(boolOnly.normalizedRaw, false)
+        let unmapped = UnmappedInlineTextView(parent.source, parent, "unmapped-parent")
+        let synthetic = referenceLabelView(unmapped, 1, 2, "label-synthetic",
+            rawProof: Some(StandardParagraphRawProof(true, unmapped.source, unmapped.mappingIdentity)))
+        let session = ParseSession(SourceBuffer(editableSource: Some(source.current)), ParseOptions(),
+            SessionSymbolTableStore(checkpointEnabled: true))
+        let tx = OwnedEffectStore().beginTransaction()
+        let block = BlockEditingContext(session, source.current, Option<PersistentDocumentVersion>.None, tx)
+        @Expect(StandardLiteralFacet().payload(synthetic, 0, 1, block).isNone(), true)
+        tx.cancel()
+        source.applyEdits(0, [EditingTextEdit(EditingRange(1, 2), "y")])
+        let current = RopeInlineTextView(source.current, 0, 3)
+        let stale = referenceLabelView(current, 1, 2, "label-stale", rawProof: Some(proof))
+        @Expect(stale.normalizedRaw, false)
     }
 
     @TestCase

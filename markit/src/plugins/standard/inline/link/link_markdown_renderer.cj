@@ -14,7 +14,7 @@ public class LinkMarkdownRenderer <: MarkdownRenderer {
 
     public func writeMarkdown(node: Node, out: TextWriter, registry: RenderRegistry): Unit {
         if (let link: LinkNode <- node) {
-            let (resolvedUrl, _) = resolver.resolve(link.url, LinkRenderUtils.extractText(node))
+            let (resolvedUrl, _) = LinkRenderUtils.resolve(node, resolver)
             out.write("[")
             for (child in node.children) {
                 registry.writeMarkdown(child, out)

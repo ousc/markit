@@ -3,11 +3,17 @@ package markit.plugins.gfm.block.table
 import std.collection.ArrayList
 import markit.core.block.{BlockFrame, ContinuationBlockParser, ContinueResult}
 import markit.core.nodes.Node
-import markit.core.session.ParseSession
+import markit.core.session.{ParseSession, ParseSessionCheckpoint}
 import markit.core.source.{SourceLine, SourceSpan}
 import markit.plugins.gfm.block.BlockLineUtils
+import markit.core.editing.IncrementalParseRequest
+import markit.core.block.BlockEditingContext
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class TableParser <: ContinuationBlockParser {
+    private let facet: TableEditingFacet
+    public init(threeLine!: Bool = false) { facet = TableEditingFacet(threeLine: threeLine) }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "TableParser"
@@ -52,12 +58,18 @@ public class TableParser <: ContinuationBlockParser {
             return None
         }
 
+        let saved: ?ParseSessionCheckpoint = if (session.editingContext.isSome()) { Some(standardLeafSessionCheckpoint(session)) } else { Option<ParseSessionCheckpoint>.None }
         session.clearPendingParagraph()
-        return Some(BlockFrame(TableState(
+        let state = TableState(
             headerLine,
             session.currentSourceLine(),
             alignments
-        )))
+        )
+        if (let Some(context) <- session.editingContext) {
+            let entry = facet.checkpoint(context).getOrThrow(); let closed = standardClosedKernelCheckpoint(session)
+            state.editingRecovery = Some(StandardBlockRecovery(saved.getOrThrow(), entry, closed, entry, closed))
+        }
+        return Some(BlockFrame(state))
     }
 
     public func continueBlock(session: ParseSession, frame: BlockFrame, line: String): ContinueResult {
@@ -71,11 +83,14 @@ public class TableParser <: ContinuationBlockParser {
 
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
         let state = (frame.state as TableState).getOrThrow()
+        let id = session.allocateNodeId()
+        let editing = session.editingContext.map({ value => tableEditingData(state, (value as BlockEditingContext).getOrThrow()) })
         let table = session.attachNode(TableNode(
-            session.allocateNodeId(),
+            id,
             state.sourceSpan,
             state.alignments,
-            state.alignments.size
+            state.alignments.size,
+            editingData: editing
         ))
 
         let header = buildRow(session, state.headerLine, state.alignments, true)
@@ -83,11 +98,11 @@ public class TableParser <: ContinuationBlockParser {
         for (line in state.bodyLines) {
             table.addChild(buildRow(session, line, state.alignments, false))
         }
-        table.setRawContent(buildRawContent(state))
+        if (editing.isNone()) { table.setRawContent(buildRawContent(state)) }
         return table
     }
 
-    private func buildRow(
+    public static func buildRow(
         session: ParseSession,
         line: SourceLine,
         alignments: ArrayList<TableAlignment>,
@@ -100,7 +115,8 @@ public class TableParser <: ContinuationBlockParser {
         ))
         row.setRawContent(line.text)
 
-        let cells = TableParsingUtils.parseRow(line.text)
+        let positions = ArrayList<(Int64, Int64)>()
+        let cells = TableParsingUtils.parseRow(line.text, spans: Some(positions))
         for (i in 0..alignments.size) {
             let content = if (i < cells.size) { cells[i].trimAscii() } else { "" }
             let cell = session.attachNode(TableCellNode(
@@ -112,7 +128,11 @@ public class TableParser <: ContinuationBlockParser {
             ))
             cell.setRawContent(content)
             if (!content.isEmpty()) {
-                session.appendInlineChildren(cell, content, cellSpan(line, content))
+                let (begin, end) = positions[i]
+                let raw = line.text[begin..end]
+                let leading = raw.size - raw.trimAsciiStart().size
+                session.appendInlineChildren(cell, content, BlockLineUtils.lineSubSpan(line.span, line.text,
+                    begin + leading, begin + leading + content.size))
             }
             row.addChild(cell)
         }

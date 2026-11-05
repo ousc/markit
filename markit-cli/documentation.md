@@ -9,6 +9,7 @@
   - [serve 命令](#serve-命令)
   - [help 命令](#help-命令)
   - [version 命令](#version-命令)
+  - [worker 命令](#worker-命令)
 - [配置文件设置项](#配置文件设置项)
   - [基础配置](#基础配置)
   - [i18n 配置](#i18n-配置)
@@ -44,6 +45,7 @@
 | `--output` | `-o` | String | ❌ | `./dist` | 输出目录路径 |
 | `--config` | `-c` | String | ❌ | 自动查找 | markit.json 配置文件路径 |
 | `--jobs` | `-j` | Number | ❌ | `1` | 并行渲染任务数（1=串行，>1=并行，0=自动检测CPU核心数） |
+| `--page` | — | String | ❌ | — | website 项目中要单独输出的 Markdown 文件的绝对路径 |
 
 **使用示例：**
 ```bash
@@ -131,6 +133,12 @@ markit version
 ```
 
 ---
+
+### worker 命令
+
+编辑器先在 `127.0.0.1` 打开随机 TCP 端口，再启动 `markit worker --client PORT`。worker 使用仓颉 `std.net.TcpSocket` 主动连接，通过带 `Content-Length` 的 UTF-8 JSON 帧接收编辑、确认源码版本并发布渲染事务。扩展通过每次启动生成的 token 验证连接，随后关闭监听端口；stdout 和 stderr 用于诊断信息。
+
+[VS Code 插件](../vscode-extension/README.md)使用此命令预览未保存的 Markdown，按文档项目切换语言，并同步滚动和选区。完整请求和事务说明见 [worker 协议](README.md#persistent-editor-worker)。
 
 ## 配置文件设置项
 
@@ -340,8 +348,6 @@ Markit 会扫描用户 `grammarDirs` 和内置 grammar 目录中的 JSON，并�
 
 任一 Summary 或配置文件发生变化时，`serve --watch` 重新构建全站导航。PDF、Markdown、Typst 按栏目顺序合并并去重页面，首页前置内容最多插入一次。未配置 `summary` 时默认使用首页项和 `markit.md` 栏目；默认 `markit.md` 不存在时仍可按文件系统收集文档。
 
-这是破坏性变更：不再接受旧 `summary` 对象、顶层 `nav`、`summary.label.home/documentation` 或 `i18n.home/documentation`。请迁移为 `summary[]` 和 `i18n.summary.<语言>`。
-
 ```json
 {
   "summary": [
@@ -533,7 +539,7 @@ Markit 在渲染 Markdown 时会尽量把可确定的富内容提前生成好，
 |------|------------|------------|
 | 代码块高亮 | `codehl` 读取 TextMate grammar/theme JSON，生成浅色/深色 HTML | 不加载 Shiki |
 | Mermaid 图表 | `mermaid4cj` 生成静态 SVG；网站输出可写入双主题 SVG | 不加载 Mermaid JS |
-| 数学公式 | `mathtex` 生成 KaTeX-compatible HTML + MathML | 不加载 KaTeX JS |
+| 数学公式 | `mathtex` 生成静态 HTML 和 MathML | 使用 KaTeX CSS 和字体 |
 | PDF/Typst | 先生成 `.typ`，再调用 Typst CLI 编译 PDF | 需要本机可执行 `typst` |
 
 KaTeX CSS 和字体仍作为静态资源复制到网站中，用于样式和字体显示；这不需要浏览器端 KaTeX JS。Mermaid 和代码高亮相关的 grammar/theme JSON 只在 `markit-cli render` 时读取，不会复制到生成的网站。

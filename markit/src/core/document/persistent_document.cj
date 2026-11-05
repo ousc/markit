@@ -2,7 +2,7 @@ package markit.core.document
 
 import markit.core.editing.*
 import markit.core.nodes.*
-import markit.core.source.SourceSpan
+import markit.core.source.{SourceSpan, SourceBuffer, EditableRopeVersion, EditableRopeStore}
 import std.collection.{ArrayList, HashMap}
 
 private class SyntaxIndexEntry {
@@ -97,7 +97,7 @@ private func indexRemove(index: ?SyntaxIndex, key: Int64): ?SyntaxIndex {
 private func insertSubtree(index: ?SyntaxIndex, node: RawSyntaxNode, documentId: String,
     parentId: ?Int64, childIndex: Int64, auxiliary!: Bool = false): ?SyntaxIndex {
     if (node.identity.documentId != documentId) { throw IllegalArgumentException("Cross-document raw syntax") }
-    if (indexGet(index, node.identity.nodeId).isSome()) { throw IllegalArgumentException("Duplicate stable node ID") }
+    if (indexGet(index, node.identity.nodeId).isSome()) { throw IllegalArgumentException("Duplicate stable node ID in structural capture: ${node.identity.nodeId}, ${node.payload.codecId}") }
     var result = indexSet(index, node.identity.nodeId, SyntaxIndexEntry(node, parentId, childIndex, auxiliary: auxiliary))
     for (i in 0..node.childCount) { result = insertSubtree(result, node.childAt(i), documentId, Some(node.identity.nodeId), i, auxiliary: auxiliary) }
     return result
@@ -316,11 +316,41 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
     private let source: ?EditableSourceStore
     private let sourceView: ?EditableSourceVersion
     private let removedInOperation: Array<Int64>
+    private let exportProjectors: Array<NodeExportProjection>
     public prop documentId: String { get() { return documentIdentity } }
     public prop version: Int64 { get() { return sourceVersion } }
     public prop root: PersistentSyntaxNode { get() { return rawRoot } }
     public prop nodeCount: Int64 { get() { return indexCount(index) } }
     public prop earliestAnchorVersion: Int64 { get() { return index.getOrThrow().earliestAnchorVersion } }
+    // Coordinates belong to this retained snapshot, including an older
+    // snapshot after its store has accepted newer source versions.
+    public func sourceCoordinateAtByte(byteOffset: Int64): ?SourceCoordinate {
+        return sourceView.flatMap({ view => view.coordinateAtByte(byteOffset) })
+    }
+    // Proof for an emitted logical Text without an existing literal mapper.
+    // Equal lengths alone do not establish identity; compare every bounded
+    // persistent leaf against this snapshot's captured physical source.
+    public func sourceTextEquals(start: Int64, end: Int64, text: PersistentTextPayload): Bool {
+        if (start < 0 || end < start || end - start != text.byteLength) { return false }
+        if (let Some(view) <- sourceView) {
+            if (end > view.byteLength || view.coordinateAtByte(start).isNone() || view.coordinateAtByte(end).isNone()) { return false }
+            var at = start
+            for (segment in text.segments(0, text.byteLength)) {
+                let next = at + segment.text.size
+                if (view.coordinateAtByte(next).isNone() || view.sliceBytes(at, next) != segment.text) { return false }
+                at = next
+            }
+            return at == end
+        }
+        return false
+    }
+    public func sourceDamageSince(fromVersion: Int64): Array<(Int64, Int64, Int64, Int64, Int64, Int64, Int64)> {
+        if (fromVersion == version) { return [] }
+        if (let Some(store) <- source.flatMap({ value => value as EditableRopeStore })) {
+            return store.sourceDamage(fromVersion, version)
+        }
+        return []
+    }
 
     public PersistentDocumentVersion(bundle: PersistentNodeBundle, source!: ?EditableSourceStore = None) {
         if (source.isSome() && source.getOrThrow().current.identity.documentId != bundle.root.identity.documentId) {
@@ -339,21 +369,25 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
         for (i in 0..records.size) { next = insertAuxiliary(next, records[i], None, 0, documentIdentity, owners[i]) }
         this.index = graphInitial(next, next)
         this.removedInOperation = []
+        this.exportProjectors = []
     }
     private init(documentId: String, version: Int64, root: RawSyntaxNode, index: ?SyntaxIndex,
-        source: ?EditableSourceStore, removedIds!: Array<Int64> = []) {
+        source: ?EditableSourceStore, removedIds!: Array<Int64> = [],
+        exportProjections!: Array<NodeExportProjection> = [], snapshotSource!: ?EditableSourceVersion = None) {
         this.documentIdentity = documentId; this.sourceVersion = version
         this.rawRoot = root; this.index = index; this.source = source
-        this.sourceView = if (source.isSome() && source.getOrThrow().current.identity.version == version) {
+        this.sourceView = if (snapshotSource.isSome()) { snapshotSource }
+        else if (source.isSome() && source.getOrThrow().current.identity.version == version) {
             Some(source.getOrThrow().current)
         } else { None }
         this.removedInOperation = removedIds.clone()
+        this.exportProjectors = exportProjections.clone()
     }
     private static func insertAuxiliary(index: ?SyntaxIndex, record: RawSyntaxNode, parentId: ?Int64, childIndex: Int64, documentId: String, ownerId: Int64): ?SyntaxIndex {
         if (record.identity.documentId != documentId) { throw IllegalArgumentException("Cross-document auxiliary syntax") }
         var next = index
         if (let Some(existing) <- indexGet(next, record.identity.nodeId)) {
-            if (parentId.isSome() || !refEq(existing.node, record)) { throw IllegalArgumentException("Duplicate stable node ID") }
+            if (parentId.isSome() || !refEq(existing.node, record)) { throw IllegalArgumentException("Duplicate stable node ID in auxiliary capture: ${record.identity.nodeId}, ${record.payload.codecId}") }
             return next
         }
         next = indexSet(next, record.identity.nodeId, SyntaxIndexEntry(record, parentId, childIndex, auxiliary: true, ownerId: ownerId))
@@ -362,8 +396,32 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
     }
     public func atVersion(version: Int64): PersistentDocumentVersion {
         if (version < this.version) { throw IllegalArgumentException("Regressing syntax version") }
-        return PersistentDocumentVersion(documentId, version, rawRoot, index, source, removedIds: removedInOperation)
+        return PersistentDocumentVersion(documentId, version, rawRoot, index, source, removedIds: removedInOperation,
+            exportProjections: if (version == this.version) { exportProjectors } else { [] },
+            snapshotSource: if (version == this.version) { sourceView } else { None })
     }
+    public func withExportProjections(projections: Array<NodeExportProjection>): PersistentDocumentVersion {
+        return PersistentDocumentVersion(documentId, version, rawRoot, index, source, removedIds: removedInOperation,
+            exportProjections: projections, snapshotSource: sourceView)
+    }
+    public func exportProjection(owner: String): ?NodeExportProjection {
+        for (projection in exportProjectors) { if (projection.owner == owner) { return Some(projection) } }; return None
+    }
+    // A view-only update retains syntax, source and all other plugin views.
+    public func replacingExportProjection(projection: NodeExportProjection): PersistentDocumentVersion {
+        let next = exportProjectors.clone()
+        for (i in 0..next.size) {
+            if (next[i].owner == projection.owner) {
+                next[i] = projection
+                return withExportProjections(next)
+            }
+        }
+        throw IllegalArgumentException("Unknown export projection owner")
+    }
+    public func applyExportProjections(root: Node): Unit {
+        for (projection in exportProjectors) { projection.project(root) }
+    }
+    public func exportProjections(): Array<NodeExportProjection> { return exportProjectors.clone() }
     public func removedNodeIds(): Array<Int64> { return removedInOperation.clone() }
     public func auxiliaryOwnerId(nodeId: Int64): ?Int64 {
         if (let Some(entry) <- indexGet(index, nodeId)) { if (entry.auxiliary) { return Some(entry.ownerId) } }; return None
@@ -445,10 +503,12 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
     }
     // Payload changes preserve the structural sequence and its stable IDs. Only
     // outgoing auxiliary references and the copied ancestor path are touched.
-    public func replacingPayload(nodeId: Int64, payload: SyntaxNodePayload, targetVersion: Int64): PersistentDocumentVersion {
+    public func replacingPayload(nodeId: Int64, payload: SyntaxNodePayload, targetVersion: Int64,
+        anchors!: ?(SourceAnchor, SourceAnchor) = None): PersistentDocumentVersion {
         if (targetVersion < version) { throw IllegalArgumentException("Regressing syntax version") }
         let previous = indexGet(index, nodeId).getOrThrow()
-        let replacement = previous.node.withPayload(payload, targetVersion)
+        let replacement = previous.node.withPayload(payload, targetVersion, anchors: anchors)
+        if (anchors.isSome() && atVersion(targetVersion).resolvedSpan(replacement).isNone()) { throw IllegalArgumentException("Invalid payload source boundaries") }
         let deltas = HashMap<Int64, Int64>()
         for (id in previous.node.referenceIds()) { deltas[id] = (deltas.get(id) ?? 0) - 1 }
         for (id in replacement.referenceIds()) { deltas[id] = (deltas.get(id) ?? 0) + 1 }
@@ -535,20 +595,42 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
     public func materializeLegacy(nodeId!: ?Int64 = None): Node {
         let memo = HashMap<Int64, Node>()
         let pending = ArrayList<Int64>()
-        let result = materializeNode(nodeId ?? rawRoot.identity.nodeId, memo, pending)
+        let textSource = sourceView.flatMap({ value => value as EditableRopeVersion }).map({ rope =>
+            SourceBuffer(editableSource: Some(rope))
+        })
+        let result = materializeNode(nodeId ?? rawRoot.identity.nodeId, memo, pending, textSource)
         var cursor: Int64 = 0
         while (cursor < pending.size) {
             let id = pending[cursor]; cursor += 1
             let record = raw(id).getOrThrow()
             if (let typed: MaterializableNodePayload <- record.payload) {
                 let ids = typed.references()
-                let refs = Array<Node>(ids.size, { i => materializeNode(ids[i], memo, pending) })
+                let refs = Array<Node>(ids.size, { i => materializeNode(ids[i], memo, pending, textSource) })
                 typed.restore(memo.get(id).getOrThrow(), refs)
             }
         }
-        return result
+        // A detached leaf can have inherited its renderer from the document
+        // only after its raw payload was captured. Restore that inherited
+        // root binding without replacing descendants' own renderer bindings.
+        if (nodeId.isSome() && result.renderingHooks.isNone()) {
+            if (let document: MaterializableNodePayload <- rawRoot.payload) {
+                if (let Some(hooks) <- document.materializeShallow().renderingHooks) {
+                    result.attachRenderHooks(hooks, includeChildren: false)
+                }
+            }
+        }
+        var projected = result
+        for (projection in exportProjectors) {
+            let next = projection.projectNode(projected)
+            if (next.id != result.id || next.parent.isSome()) {
+                throw IllegalArgumentException("Export projection changed the detached root identity")
+            }
+            projected = next
+        }
+        return projected
     }
-    private func materializeNode(id: Int64, memo: HashMap<Int64, Node>, pending: ArrayList<Int64>): Node {
+    private func materializeNode(id: Int64, memo: HashMap<Int64, Node>, pending: ArrayList<Int64>,
+        textSource: ?SourceBuffer): Node {
         if (let Some(existing) <- memo.get(id)) { return existing }
         let record = raw(id).getOrThrow()
         let payload = record.payload
@@ -559,12 +641,15 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
         }
         else if (let text: PersistentTextPayload <- payload) {
             copy = text.materializeNode(id, resolvedSpan(record) ?? SourceSpan.empty())
+            // Fresh literal payloads own raw spelling but have no legacy node
+            // to carry the retained-source flag used by the JSON exporter.
+            if (let Some(source) <- textSource) { copy.attachSource(source) }
         } else { throw IllegalArgumentException("No typed legacy decoder for payload " + payload.codecId) }
         if (copy.id != id || !copy.children.isEmpty() || copy.parent.isSome()) {
             throw IllegalArgumentException("Invalid materialized shallow node")
         }
         memo[id] = copy; pending.add(id)
-        if (let Some(span) <- resolvedSpan(record)) { copy.sourceSpan = span }
+        if (let Some(span) <- resolvedSpan(record)) { copy.sourceSpan = legacySourceSpan(span) }
         if (sourceDerivedRaw) {
             if (let Some(view) <- sourceView) {
                 copy.setRawContent(view.sliceBytes(copy.sourceSpan.startByte, copy.sourceSpan.endByte))
@@ -575,17 +660,25 @@ public class PersistentDocumentVersion <: SyntaxReferenceRegistry {
                 // Only explicit legacy export materializes whole document raw.
                 // It reads this snapshot's immutable source version, never the
                 // prototype's old mutable append buffer or the latest store.
-                copy.sourceSpan = SourceSpan(0, view.byteLength, 0, view.runeLength)
+                copy.sourceSpan = legacySourceSpan(SourceSpan(0, view.byteLength, 0, view.runeLength))
                 if (sourceDerivedRaw) { copy.setRawContent(view.sliceBytes(0, view.byteLength)) }
             }
         }
         for (i in 0..record.childCount) {
-            let child = materializeNode(record.childAt(i).identity.nodeId, memo, pending)
+            let child = materializeNode(record.childAt(i).identity.nodeId, memo, pending, textSource)
             child.parent = Some(copy)
             // addChild would recursively rebind source and erase exact bindings.
             copy.children.add(child)
         }
         return copy
+    }
+    private func legacySourceSpan(span: SourceSpan): SourceSpan {
+        if (let Some(rope) <- sourceView.flatMap({ value => value as EditableRopeVersion })) {
+            return SourceSpan(span.startByte, span.endByte,
+                rope.normalizedLineRuneOffsetAtByte(span.startByte).getOrThrow(),
+                rope.normalizedLineRuneOffsetAtByte(span.endByte).getOrThrow())
+        }
+        return span
     }
 }
 
@@ -653,15 +746,26 @@ public class PersistentDocumentTransaction <: SyntaxEditTransaction {
         for ((id, _) in removedOwners) { ids.add(id) }
         return ids.toArray()
     }
-    public func replacePayload(nodeId: Int64, payload: SyntaxNodePayload, targetVersion: Int64): Unit {
+    public func replacePayload(nodeId: Int64, payload: SyntaxNodePayload, targetVersion: Int64,
+        anchors!: ?(SourceAnchor, SourceAnchor) = None): Unit {
         if (!active || preparedCandidate.isSome()) { throw IllegalArgumentException("Closed/prepared syntax transaction") }
-        let next = staged.replacingPayload(nodeId, payload, targetVersion)
+        let next = staged.replacingPayload(nodeId, payload, targetVersion, anchors: anchors)
         for (id in next.removedNodeIds()) { removedOwners[id] = true }
         staged = next
     }
     public func preview(sourceVersion: Int64): PersistentDocumentVersion {
         if (!active || !store.validates(original)) { throw IllegalArgumentException("Closed/stale syntax preview") }
         return staged.atVersion(sourceVersion)
+    }
+    public func bindExportProjections(projections: Array<NodeExportProjection>): Unit {
+        bindExportProjections(projections, staged.version)
+    }
+    public func bindExportProjections(projections: Array<NodeExportProjection>, sourceVersion: Int64): Unit {
+        if (!active || preparedCandidate.isSome()) { throw IllegalArgumentException("Closed/prepared syntax transaction") }
+        // Capture may run for an accepted same-byte edit with no syntax
+        // replacements. Advance that shell before binding the newly captured
+        // views; advancing afterwards correctly discards prior-version views.
+        staged = staged.atVersion(sourceVersion).withExportProjections(projections)
     }
     public func commit(sourceVersion: Int64): PersistentSyntaxVersion {
         let next = prepare(sourceVersion)

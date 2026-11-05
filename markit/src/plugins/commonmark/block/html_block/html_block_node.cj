@@ -29,6 +29,11 @@ public enum HTMLBlockType <: ToString {
 }
 
 public class HTMLBlockNode <: Node {
+    public var editingData: ?HTMLBlockEditingData = None
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
+    }
     public let blockType: HTMLBlockType
     public let tagName: String
     public let isSelfClosing: Bool

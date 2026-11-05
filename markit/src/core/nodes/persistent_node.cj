@@ -13,6 +13,9 @@ public interface SyntaxReferencePayload <: SyntaxNodePayload {
 public interface MaterializableNodePayload <: SyntaxReferencePayload {
     func materializeShallow(): Node
     func restore(target: Node, references: Array<Node>): Unit
+    // An exact kind allows ownership probes to reject unrelated payloads
+    // without allocating a Node or expanding its text.
+    prop materializedKind: ?String { get() { return None } }
     func rawContentFollowsSource(): Bool { return false }
     func originalSpan(): ?SourceSpan { return None }
     // Initial child-session handoff includes every auxiliary binding. Normal
@@ -329,9 +332,15 @@ public class RawSyntaxNode <: PersistentSyntaxNode {
             if (start.isSome()) { SourceAnchor(target, start.getOrThrow(), affinity: startAnchor.affinity) } else { startAnchor },
             if (end.isSome()) { SourceAnchor(target, end.getOrThrow(), affinity: endAnchor.affinity) } else { endAnchor }, data, Some(mapped), keys, referencedIds)
     }
-    public func withPayload(payload: SyntaxNodePayload, version: Int64): RawSyntaxNode {
+    public func withPayload(payload: SyntaxNodePayload, version: Int64,
+        anchors!: ?(SourceAnchor, SourceAnchor) = None): RawSyntaxNode {
         let copy = payload.clonePayload()
-        return RawSyntaxNode(identity, version, startAnchor, endAnchor, copy, childRecords, childKeys, referencesOf(copy))
+        let (begin, end) = anchors ?? (startAnchor, endAnchor)
+        if (anchors.isSome() && (begin.source.documentId != identity.documentId || end.source.documentId != identity.documentId ||
+            begin.source.version != version || end.source.version != version || begin.byteOffset > end.byteOffset)) {
+            throw IllegalArgumentException("Invalid payload boundary update")
+        }
+        return RawSyntaxNode(identity, version, begin, end, copy, childRecords, childKeys, referencesOf(copy))
     }
     public func splicingChildren(start: Int64, deleteCount: Int64, inserted: Array<RawSyntaxNode>, version: Int64,
         resolve: (SourceAnchor) -> ?Int64): RawSyntaxNode {
@@ -370,6 +379,7 @@ public class TypedSyntaxPayload <: MaterializableNodePayload {
     private let referenceIds: Array<Int64>
     public let sourceDerivedRaw: Bool
     public prop codecId: String { get() { return "typed-node" } }
+    public prop materializedKind: ?String { get() { return Some(prototype.kind) } }
 
     public TypedSyntaxPayload(codec: NodeCodec, node: Node, references!: Array<Int64> = [], sourceDerivedRaw!: Bool = false) {
         this.codec = codec
@@ -419,7 +429,7 @@ public class PersistentNodeCapture {
             let (referenced, owner) = pending[cursor]
             cursor += 1
             if (let Some(original) <- originals.get(referenced.id)) {
-                if (!refEq(original, referenced)) { throw IllegalArgumentException("Duplicate stable node ID") }
+                if (!refEq(original, referenced)) { throw IllegalArgumentException("Duplicate stable node ID in typed references: ${referenced.id}, ${referenced.kind}") }
                 continue
             }
             if (existing.isSome() && existing.getOrThrow().find(referenced.id).isSome()) {

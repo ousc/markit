@@ -1,324 +1,362 @@
 'use strict';
-
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const os = require('node:os');
-const { randomUUID } = require('node:crypto');
-const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
-const { createInterface } = require('node:readline');
-const { inside, configFor, pagePath, slash, json, markdownLinks, walk } = require('./projects');
-const { documentParts } = require('./document');
+const { EditScheduler } = require('./edit-scheduler');
+const { fileKey, workspaceRoots } = require('./projects');
 
-class PreviewSession extends EventEmitter {
-  constructor(project, options) {
-    super();
-    this.project = project;
-    this.options = options;
-    this.token = randomUUID();
-    this.closed = false;
-    this.pending = Promise.resolve();
-    this.renderId = 0;
-  }
-
-  start(language, buffers = [], file) {
-    this.pending = this.pending.catch(() => {}).then(() => this.initialize(language, buffers, file));
-    return this.pending;
-  }
-
-  async initialize(language, buffers = [], file) {
-    if (!file) throw new Error('A current Markdown document is required.');
-    this.buffers = new Map(buffers.map(buffer => [buffer.file, buffer.text]));
-    this.file = file;
-    this.temp = await fs.mkdtemp(path.join(os.tmpdir(), 'markit-preview-'));
-    this.snapshot = path.join(this.temp, 'workspace');
-    this.output = path.join(this.temp, 'output');
-    this.assets = path.join(this.temp, 'assets');
-    this.runtimeConfig = path.join(this.mirror(path.dirname(this.project.file)), `.markit-preview-${this.token}.json`);
-    await fs.mkdir(path.dirname(this.runtimeConfig), { recursive: true });
-    await this.write(file, await this.source(file));
-    await this.switchLanguageNow(language);
-  }
-
-  source(file) { return this.buffers.has(file) ? this.buffers.get(file) : fs.readFile(file, 'utf8'); }
-  setBuffer(file, text) { if (text === undefined) this.buffers.delete(file); else this.buffers.set(file, text); }
-
-  mirror(file) {
-    if (!inside(this.project.root, file)) throw new Error('Preview source must be inside its workspace folder.');
-    return path.join(this.snapshot, path.relative(this.project.root, file));
-  }
-
-  async write(file, text) {
-    if (this.closed || !inside(this.project.root, file)) return;
-    const target = this.mirror(file);
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    if (text === undefined) {
-      try { text = await fs.readFile(file); }
-      catch (error) { if (error.code === 'ENOENT') { await fs.rm(target, { force: true }); return; } throw error; }
-    }
-    await this.atomicWrite(target, text);
-  }
-
-  async atomicWrite(target, content) {
-    const temporary = `${target}.${randomUUID()}.tmp`;
-    try {
-      await fs.writeFile(temporary, content, typeof content === 'string' ? 'utf8' : undefined);
-      await fs.rename(temporary, target);
-    } finally { await fs.rm(temporary, { force: true }); }
-  }
-
-  async configure() {
-    const selected = configFor(this.project, this.language);
-    const config = json(await this.source(selected.file));
-    this.input = path.resolve(path.dirname(selected.file), config.i18n?.routePrefix || '.');
-    const mirrorInput = this.mirror(this.input);
-    await fs.mkdir(mirrorInput, { recursive: true });
-    const files = new Set([this.file]);
-    const entries = [], navigation = [];
-    for (const [index, entry] of config.summary.entries()) {
-      if (!entry.file) { entries.push(entry); continue; }
-      const original = path.resolve(this.input, entry.file);
-      const source = await this.source(original);
-      const name = `.markit-project-${this.token}-${index}.md`;
-      navigation.push({ name, source }); entries.push({ ...entry, file: name });
-      for (const link of markdownLinks(source.split('<!-- homepage -->')[0])) {
-        const file = path.resolve(this.input, link);
-        if (inside(this.project.root, file)) files.add(file);
-      }
-      if (entry.showDrafts !== false) await walk(this.input, async file => {
-        if (/\.(md|markdown)$/i.test(file)) files.add(file);
-      });
-    }
-    // Preserve the project's chapter traversal order: the heading scanner carries
-    // numbering across that order. Prepending the selected page made every preview
-    // chapter first. A last, separate fallback menu admits unlisted/hidden pages
-    // without taking ownership away from any existing project summary.
-    const target = encodeURI(slash(path.relative(this.input, this.file))).replace(/\(/g, '%28').replace(/\)/g, '%29');
-    const fallback = `.markit-preview-page-${this.token}.md`;
-    navigation.push({ name: fallback, source: `- [Preview:${this.language}{Preview}:](${target})\n` });
-    entries.push({ file: fallback, label: 'Preview', showDrafts: false });
-    for (const entry of navigation) await this.atomicWrite(path.join(mirrorInput, entry.name), entry.source);
-    for (const file of files) await this.write(file, await this.source(file));
-    this.contextFiles = files;
-    this.config = { ...config, format: 'website', toc: false, summary: entries,
-      i18n: { ...config.i18n, target: this.language,
-        summary: Object.fromEntries(Object.entries(config.i18n?.summary || {}).map(([language, labels]) => [language, [...labels, 'Preview']])) },
-      website: { ...config.website,
-        chapter: { ...config.website?.chapter, navigation: false },
-        statistic: { ...config.website?.statistic, totalTexts: false, spentTime: false } }
-    };
-    this.fullBuild = true;
-    for (const name of ['block', 'list', 'codeBlock', 'table', 'math']) this.config[name] = { ...config[name], autoAnchor: true };
-    await this.atomicWrite(this.runtimeConfig, JSON.stringify(this.config));
-  }
-
-  pageMetadata() {
-    return { file: this.file, language: this.language, root: this.project.root, input: this.input,
-      outputFile: path.join(this.output, pagePath(this.project, this.file, this.language)),
-      output: this.output, temp: this.temp, assets: this.assets };
-  }
-
-  async readPage() {
-    const outputFile = path.join(this.output, pagePath(this.project, this.file, this.language));
-    const parts = documentParts(await fs.readFile(outputFile, 'utf8'));
-    return { ...parts, file: this.file, language: this.language, root: this.project.root,
-      input: this.input, outputFile, output: this.output, temp: this.temp, assets: this.assets };
-  }
-
-  async publish(page) {
-    const valid = () => !this.closed && (page.renderId === undefined || page.renderId === this.renderId)
-      && page.file === this.file && page.language === this.language;
-    if (!valid() || page.markdown !== await this.source(page.file) || !valid()) return;
-    const assetKey = JSON.stringify([this.config.theme, this.config.website?.assets]);
-    if (assetKey !== this.assetKey) {
-      await fs.cp(path.join(this.output, 'assets'), this.assets, { recursive: true });
-      if (!valid()) return;
-      this.assetKey = assetKey;
-    }
-    if (!valid() || page.markdown !== await this.source(page.file) || !valid()) return;
-    this.current = page;
-    this.emit('updated', page);
-  }
-
-  cancelRender() {
-    this.renderId++;
-    this.renderAbort?.abort();
-    this.child?.kill();
-  }
-
-  async render({ background = false } = {}) {
-    if (this.closed) return;
-    // Snapshot the presentation mode for this render, never infer it from later edits.
-    background = Boolean(background && !this.foregroundPending && this.current?.file === this.file && this.current.language === this.language);
-    const renderId = ++this.renderId;
-    this.renderAbort?.abort();
-    const abort = new AbortController();
-    this.renderAbort = abort;
-    const valid = () => !this.closed && this.renderId === renderId;
-    await this.stopChild();
-    if (!valid()) return;
-    if (!background) this.foregroundPending = true;
-    this.emit('rendering', { file: this.file, language: this.language, renderId, background });
-    const expected = await fs.readFile(this.mirror(this.file), 'utf8');
-    if (!valid()) return;
-    const args = ['render', '-i', this.snapshot, '-o', this.output, '-c', this.runtimeConfig,
-      '--page', this.mirror(this.file), '--preview-stream', 'true'];
-    if (!this.fullBuild) args.push('--incremental', 'true');
-    const child = spawn(this.options.executable, args, {
-      cwd: this.snapshot, env: { ...process.env, ...this.options.environment }, windowsHide: true, shell: false,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-    this.child = child;
-    let timedOut = false, batchId = 0, previewPage;
-    const timer = setTimeout(() => { timedOut = true; abort.abort(); child.kill(); }, this.options.startupTimeoutMs || 120000);
-    const output = chunk => this.emit('log', chunk.toString().replace(/\x1b\[[0-9;]*[A-Za-z]/g, ''));
-    child.stderr.on('data', output);
-    // Install close/error handlers before consuming stdout, including spawn failure.
-    const completion = new Promise((resolve, reject) => {
-      child.once('error', failure => { abort.abort(); reject(failure); });
-      child.once('close', (code, signal) => { abort.abort(); resolve({ code, signal }); });
-    });
-    completion.catch(() => {});
-    child.stdin.on('error', () => {}); // EPIPE on cancellation is expected.
-    try {
-      const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-      for await (const line of lines) {
-        if (!valid()) break;
-        if (!line.startsWith('MARKIT_PREVIEW\t')) { output(line + '\n'); continue; }
-        const frame = JSON.parse(line.slice('MARKIT_PREVIEW\t'.length));
-        if (frame.type !== 'preview' || !Array.isArray(frame.operations)) throw new Error('Invalid Markit preview stream frame.');
-        if (frame.shell !== undefined) {
-          previewPage = { ...documentParts(frame.shell), ...this.pageMetadata(), renderId };
-          if (previewPage.markdown !== expected) throw new Error('Markit returned a stale preview source map.');
-          // Assets may still be in the build output until final publish copies them.
-          previewPage.assets = path.join(this.output, 'assets');
-        }
-        if (!previewPage) throw new Error('Markit preview stream omitted its shell.');
-        if (expected !== await this.source(this.file)) { this.cancelRender(); break; }
-        if (background) {
-          // Keep the last coherent DOM/source map visible. Do not accumulate frames
-          // or make edit renders depend on a webview painting provisional content.
-          child.stdin.write('ack\n');
-          continue;
-        }
-        // Cancellation must not wait for a hidden/disposed webview's acknowledgement.
-        const presented = await new Promise((resolve, reject) => {
-          const canceled = () => resolve();
-          if (abort.signal.aborted) { resolve(); return; }
-          abort.signal.addEventListener('abort', canceled, { once: true });
-          Promise.resolve(this.options.onPreview?.(previewPage, { ...frame, shell: frame.shell === undefined ? undefined : true, renderId, batchId: ++batchId }))
-            .then(resolve, reject).finally(() => abort.signal.removeEventListener('abort', canceled));
-        });
-        if (presented === false) this.cancelRender();
-        if (!valid()) break;
-        child.stdin.write('ack\n');
-      }
-      const { code, signal } = await completion;
-      if (!valid()) return;
-      if (timedOut) throw new Error('Timed out rendering the current Markdown document. See Markit Preview output.');
-      if (code !== 0) throw new Error(`Markit exited (${signal || code}). Update Markit to a version supporting --preview-stream. See the Markit Preview output channel.`);
-      const page = await this.readPage();
-      if (!valid()) return;
-      if (page.markdown !== expected) throw new Error('Markit returned a stale Markdown source map.');
-      this.fullBuild = false;
-      await this.publish({ ...page, renderId, background });
-      if (this.current?.renderId === renderId) this.foregroundPending = false;
-    } catch (failure) {
-      child.kill();
-      await completion.catch(() => {});
-      if (valid()) throw failure;
-    } finally {
-      clearTimeout(timer);
-      if (this.child === child) this.child = undefined;
-    }
-  }
-
-  selectDocument(file) {
-    this.pending = this.pending.catch(() => {}).then(() => this.selectDocumentNow(file));
-    return this.pending;
-  }
-
-  async selectDocumentNow(file) {
-    if (this.closed) return;
-    if (this.file === file && this.current?.file === file && this.current.language === this.language && this.current.markdown === await this.source(file)) {
-      this.current = { ...this.current, renderId: this.renderId };
-      return;
-    }
-    const ticket = this.renderId;
-    this.file = file;
-    const source = await this.source(file);
-    await this.write(file, source);
-    await this.configure();
-    if (!this.closed && ticket === this.renderId) await this.render({ background: true });
-  }
-
-  switchLanguage(language) {
-    this.pending = this.pending.catch(() => {}).then(() => this.switchLanguageNow(language));
-    return this.pending;
-  }
-
-  async switchLanguageNow(language) {
-    if (!/^[a-z][a-z\d-]*$/i.test(language)) throw new Error('Invalid language code.');
-    this.cancelRender();
-    const ticket = this.renderId;
-    await this.stopChild();
-    if (this.closed || ticket !== this.renderId) return;
-    this.language = language;
-    await this.configure();
-    if (!this.closed && ticket === this.renderId) await this.render();
-  }
-
-  update(file, text) {
-    this.setBuffer(file, text);
-    this.pending = this.pending.catch(() => {}).then(async () => {
-      if (this.closed) return;
-      const configChanged = this.project.variants.some(item => item.file === file);
-      if (file === this.file) {
-        const source = await this.source(file);
-        if (!this.foregroundPending && this.current?.markdown === source && this.current.file === file && this.current.language === this.language) {
-          // A newer edit can cancel B and revert to already-rendered A. Settle
-          // the advanced render generation even though no native work is needed,
-          // so the webview clears Updating… and its pending source-edit rebases.
-          if (this.current.renderId !== this.renderId) await this.publish({ ...this.current, renderId: this.renderId, background: true });
-          return;
-        }
-        await this.write(file, source);
-        await this.render({ background: true });
-      } else if (configChanged || /^markit(?:\.[\w-]+)?\.md$/i.test(path.basename(file))) {
-        for (const variant of this.project.variants) variant.config = json(await this.source(variant.file));
-        await this.configure();
-        await this.render({ background: true });
-      } else if (this.contextFiles?.has(file)) {
-        await this.write(file, await this.source(file));
-        await this.render({ background: true });
-      }
-    });
-    return this.pending;
-  }
-
-  async stopChild() {
-    const child = this.child;
-    if (!child || !child.pid || child.exitCode !== null || child.signalCode !== null) return;
-    await new Promise(resolve => { child.once('close', resolve); child.kill(); });
-  }
-
-  dispose() {
-    if (!this.disposal) {
-      this.closed = true;
-      this.cancelRender();
-      this.disposal = this.cleanup();
-    }
-    return this.disposal;
-  }
-
-  async cleanup() {
-    this.closed = true;
-    await this.stopChild();
-    await this.pending.catch(() => {});
-    if (this.temp && inside(os.tmpdir(), this.temp) && path.basename(this.temp).startsWith('markit-preview-')) {
-      await fs.rm(this.temp, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 });
-    }
-  }
+const viewFields = ['workerEpoch', 'workspaceId', 'sessionId', 'documentId'];
+const sameView = (a, b) => Boolean(a && b && a.generation === b.generation && viewFields.every(k => a[k] === b[k]));
+const cancellation = code => ['E_CANCELLED', 'E_SUPERSEDED', 'E_NOT_PENDING'].includes(code);
+function workerError(response) {
+  const error = new Error(response.message || response.code || 'Worker request failed.');
+  error.code = response.code; error.response = response; return error;
+}
+function accepted(response, codes = ['OK']) {
+  if (!codes.includes(response.code)) throw workerError(response);
+  return response;
 }
 
-module.exports = { PreviewSession };
+class SessionHost extends EventEmitter {
+  constructor({ roots, client, clientFactory, executable, environment, cwd, startupTimeoutMs, debounceMs = 24, postMessage = async () => false }) {
+    super();
+    this.roots = workspaceRoots(roots);
+    this.client = client;
+    this.clientFactory = clientFactory || (options => new (require('./worker-client').WorkerClient)(options));
+    this.clientOptions = { executable, environment, cwd, startupTimeoutMs };
+    this.postMessage = postMessage;
+    this.documents = new Map(); this.projects = []; this.generation = 0; this.selection = 0;
+    this.ready = false; this.visible = true; this.disposed = false;
+    this.outgoing = Promise.resolve(); this.control = Promise.resolve();
+    this.scheduler = new EditScheduler({ debounceMs, run: key => this.flush(key), onError: e => this.emit('failure', e) });
+  }
+  async start() {
+    if (this.disposed) throw new Error('Preview session is closed.');
+    if (!this.starting) this.starting = (async () => {
+      const client = this.client || this.clientFactory(this.clientOptions);
+      this.client = client;
+      client.on('transaction', value => this.receive(value));
+      client.on('log', text => this.emit('log', text));
+      client.on('disconnect', details => { if (client === this.client) this.disconnect(details); });
+      const initialized = await client.start();
+      this.workerEpoch = initialized.workerEpoch;
+      const opened = accepted(await this.call('workspace/open', { roots: this.roots }));
+      this.workspaceId = opened.result.workspaceId; this.projects = opened.result.projects || [];
+      return this.projects;
+    })();
+    return this.starting;
+  }
+  async call(method, fields) {
+    const ticket = this.client.request(method, fields);
+    return ticket.completion;
+  }
+  fields(record) {
+    return { workspaceId: this.workspaceId, sessionId: record.sessionId, documentId: record.documentId, uri: record.uri };
+  }
+  view(record = this.active) {
+    return record && { generation: this.generation, workerEpoch: this.workerEpoch, workspaceId: this.workspaceId,
+      sessionId: record.sessionId, documentId: record.documentId };
+  }
+  async open(document, chooseProject) {
+    await this.start();
+    const uri = document.uri.fsPath, key = fileKey(uri);
+    const existing = this.documents.get(key);
+    if (existing) { await existing.pending; return existing; }
+    // Capture once, synchronously with its editor version. Subsequent events queue behind open.
+    const text = document.getText(), editorVersion = document.version;
+    const record = { uri, key, document, editorVersion, queuedEditorVersion: editorVersion, length: text.length,
+      versions: new Map(), sourceVersion: undefined, receivedRevision: -1, receivedEpoch: -1,
+      applied: undefined, submitted: new Map(), needsResync: false, work: 0 };
+    this.documents.set(key, record);
+    record.pending = (async () => {
+      let response = await this.call('document/open', { workspaceId: this.workspaceId, uri, version: 0, text });
+      if (response.code === 'CHOICE') {
+        if (!chooseProject) throw workerError(response);
+        const projectId = await chooseProject(response.result.candidates);
+        if (!projectId) { const e = new Error('Project selection cancelled.'); e.code = 'E_CANCELLED'; throw e; }
+        response = await this.call('document/open', { workspaceId: this.workspaceId, uri, version: 0, text, projectId });
+      }
+      accepted(response);
+      const result = response.result;
+      record.sessionId = result.sessionId; record.documentId = result.documentId; record.projectId = result.projectId;
+      record.language = result.language; record.hasSavedLanguage = result.hasSavedLanguage;
+      record.sourceVersion = response.sourceVersion; record.parseVersion = response.parseVersion; record.contextVersion = response.contextVersion;
+      record.versions.set(record.sourceVersion, editorVersion);
+      return record;
+    })().catch(error => { if (this.documents.get(key) === record) this.documents.delete(key); throw error; });
+    return record.pending;
+  }
+  async show(document, chooseProject) {
+    const selection = ++this.selection;
+    const old = this.active;
+    if (old) { this.active = undefined; this.generation++; void this.cancel(old).catch(e => this.emit('failure', e)); }
+    const record = await this.open(document, chooseProject);
+    if (this.disposed || (Number.isFinite(selection) && selection !== this.selection)) return undefined;
+    this.active = record; this.generation++; record.applied = undefined; record.submitted.clear();
+    record.work++; record.completed = undefined; this.status(true);
+    record.needsResync = record.receivedRevision >= 0;
+    this.emit('view', { view: this.view(), record });
+    await this.sendInit();
+    return record;
+  }
+  deactivateView() {
+    const old = this.active;
+    this.active = undefined; this.generation++; this.ready = false; this.scheduler.cancel();
+    if (old) void this.cancel(old).catch(e => this.emit('failure', e));
+  }
+  async sendInit() {
+    if (this.ready && this.active) await this.post({ type: 'init', view: this.view(), settings: this.settings || {} });
+  }
+  async setReady() {
+    this.ready = true;
+    await this.sendInit();
+    if (this.active && this.visible) this.schedule(this.active);
+  }
+  setSettings(settings) { this.settings = settings; }
+  post(message) {
+    this.outgoing = this.outgoing.catch(() => {}).then(() => {
+      if (message.view && !sameView(message.view, this.view())) return false;
+      return this.postMessage(message);
+    });
+    return this.outgoing;
+  }
+  status(busy, error) {
+    if (this.active && this.ready) void this.post({ type: 'status', view: this.view(), busy, ...(error ? { error: String(error.message || error) } : {}) });
+    this.emit('status', { busy, error, record: this.active });
+  }
+  change(document, contentChanges) {
+    const record = this.documents.get(fileKey(document.uri.fsPath));
+    if (!record) return undefined;
+    if (!contentChanges.length || document.version <= record.queuedEditorVersion) return record.pending;
+    const editorVersion = document.version;
+    const edits = contentChanges.map(c => ({ startUtf16: c.rangeOffset, endUtf16: c.rangeOffset + c.rangeLength, text: c.text }))
+      .sort((a, b) => a.startUtf16 - b.startUtf16);
+    for (let i = 0; i < edits.length; i++) {
+      const e = edits[i];
+      if (!Number.isSafeInteger(e.startUtf16) || !Number.isSafeInteger(e.endUtf16) || e.startUtf16 < 0 ||
+          e.endUtf16 < e.startUtf16 || (i && edits[i - 1].endUtf16 > e.startUtf16)) throw new Error('Invalid editor change ranges.');
+    }
+    record.queuedEditorVersion = editorVersion; record.document = document;
+    record.work++; if (record === this.active) this.status(true);
+    const publishing = record.flushTicket?.completion;
+    record.pending = record.pending.then(async () => {
+      // Sending a change during a flush supersedes the native publication.
+      // Let it establish the render base before sending queued editor deltas.
+      if (publishing) await publishing.catch(() => {});
+      if (record.desynchronized) throw record.desynchronized;
+      if (edits.length > 256) throw new Error('Editor change exceeds one native batch; resynchronization required.');
+      const base = record.sourceVersion;
+      let response;
+      for (let attempt = 0; ; attempt++) {
+        try { response = await this.call('document/change', { ...this.fields(record), baseVersion: base, newVersion: base + 1, edits }); }
+        catch (error) { if (error.code !== 'E_BACKPRESSURE' || attempt >= 15) throw error; }
+        if (response?.code !== 'E_BACKPRESSURE' && response) break;
+        if (attempt >= 15) throw workerError(response);
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+      accepted(response);
+      if (response.sourceVersion !== base + 1) throw new Error('Worker change ACK did not advance its source version.');
+      record.sourceVersion = response.sourceVersion; record.parseVersion = response.parseVersion; record.contextVersion = response.contextVersion;
+      record.editorVersion = editorVersion;
+      record.length += edits.reduce((n, e) => n + e.text.length - (e.endUtf16 - e.startUtf16), 0);
+      record.versions.set(record.sourceVersion, editorVersion);
+      while (record.versions.size > 128) record.versions.delete(record.versions.keys().next().value);
+      this.emit('accepted', { record, response });
+      this.schedule(record);
+      return record;
+    }).catch(error => {
+      record.desynchronized = error;
+      if (this.documents.get(record.key) === record) { this.status(false, error); this.emit('failure', error); }
+      return record;
+    });
+    return record.pending;
+  }
+  schedule(record = this.active) {
+    if (record && this.visible) this.scheduler.schedule(record.key);
+  }
+  async flush(key = this.active?.key, forceResync = false) {
+    let record = this.documents.get(key);
+    if (!record || this.disposed) return;
+    await record.pending;
+    if (record.desynchronized) record = await this.reopen(record);
+    if (!record || !this.visible || !this.ready || record !== this.active) return;
+    const resync = forceResync || record.needsResync;
+    if (forceResync) record.work++;
+    const work = record.work;
+    this.status(true);
+    const ticket = this.client.request(resync ? 'resync' : 'document/flush', { ...this.fields(record), version: record.sourceVersion,
+      ...(resync ? { lastRenderRevision: record.applied?.renderRevision ?? -1 } : {}) });
+    record.flushTicket = ticket;
+    if (resync) record.resyncRequest = ticket.id;
+    try {
+      const result = await ticket.completion;
+      if (!cancellation(result.code)) accepted(result, ['COMMITTED']);
+      if (result.code === 'COMMITTED') record.completed = { work, sourceVersion: result.sourceVersion,
+        renderRevision: result.result?.renderRevision ?? record.receivedRevision };
+      return result;
+    } finally {
+      if (record.flushTicket === ticket) { record.flushTicket = undefined; this.maybeIdle(record); }
+    }
+  }
+  receive({ begin, transaction, commit }) {
+    const record = [...this.documents.values()].find(r => r.sessionId === begin.sessionId && r.documentId === begin.documentId);
+    if (!record || this.disposed || begin.workerEpoch !== this.workerEpoch || begin.workspaceId !== this.workspaceId) return;
+    const revision = begin.targetRenderRevision;
+    if (!Number.isSafeInteger(revision) || revision <= record.receivedRevision) return;
+    const initialize = transaction.operations?.some(op => op.op === 'initialize');
+    const explicitResync = initialize && begin.requestId === record.resyncRequest;
+    const continuous = begin.baseRenderRevision === record.receivedRevision;
+    record.receivedRevision = revision; record.receivedEpoch = begin.renderEpoch;
+    if ((!continuous && !explicitResync) || begin.parseVersion !== begin.sourceVersion) {
+      record.needsResync = true; this.schedule(record); return;
+    }
+    this.emit('received', { record, begin });
+    if (record !== this.active || !this.ready || !this.visible) { record.needsResync = true; return; }
+    if (!initialize && (record.needsResync || (record.submitted.size === 0 && begin.baseRenderRevision !== (record.applied?.renderRevision ?? -1)))) {
+      record.needsResync = true; this.schedule(record); return;
+    }
+    record.needsResync = false;
+    const view = this.view(record);
+    record.submitted.set(revision, { sourceVersion: begin.sourceVersion, contextVersion: begin.contextVersion, renderEpoch: begin.renderEpoch, renderRevision: revision });
+    void this.post({ type: 'transaction', view, begin, transaction, commit }).then(delivered => {
+      if (delivered === false && sameView(view, this.view())) { record.needsResync = true; this.emit('failure', new Error('Preview could not receive its render transaction.')); }
+    }).catch(error => { record.needsResync = true; this.status(false, error); this.emit('failure', error); });
+  }
+  applied(message) {
+    const record = this.active;
+    if (!sameView(message.view, this.view(record))) return false;
+    const pending = record.submitted.get(message.renderRevision);
+    if (!pending || Object.keys(pending).some(k => message[k] !== pending[k]) ||
+        (record.applied && message.renderRevision <= record.applied.renderRevision)) return false;
+    record.applied = { ...pending };
+    for (const revision of record.submitted.keys()) if (revision <= message.renderRevision) record.submitted.delete(revision);
+    this.emit('applied', { record, applied: record.applied });
+    this.maybeIdle(record);
+    return true;
+  }
+  maybeIdle(record) {
+    const done = record.completed, applied = record.applied;
+    if (record === this.active && done && applied && !record.flushTicket && !record.desynchronized && !record.needsResync &&
+        done.work === record.work && done.sourceVersion === record.sourceVersion && applied.sourceVersion === record.sourceVersion &&
+        applied.renderRevision >= done.renderRevision && record.document.version === record.editorVersion &&
+        record.queuedEditorVersion === record.editorVersion) this.status(false);
+  }
+  interaction(message, currentSource = true) {
+    const record = this.active, applied = record?.applied;
+    if (!sameView(message.view, this.view(record)) || !applied ||
+        message.sourceVersion !== applied.sourceVersion || message.renderRevision !== applied.renderRevision) return undefined;
+    if (currentSource && (record.sourceVersion !== message.sourceVersion || record.document.version !== record.versions.get(message.sourceVersion))) return undefined;
+    return record;
+  }
+  async resync(message) {
+    if (!sameView(message.view, this.view()) || message.renderRevision !== (this.active.applied?.renderRevision ?? -1)) return;
+    this.active.needsResync = true;
+    return this.flush(this.active.key, true);
+  }
+  async cancel(record = this.active) {
+    const ticket = record?.flushTicket;
+    if (!ticket) return;
+    const response = await this.call('cancel', { ...this.fields(record), targetRequestId: ticket.id });
+    if (!cancellation(response.code) && response.code !== 'CANCELLED') accepted(response);
+  }
+  setVisible(visible) {
+    this.visible = visible;
+    if (!visible) { this.scheduler.pause(); void this.cancel().catch(e => this.emit('failure', e)); }
+    else { this.scheduler.resume(); if (this.active) this.schedule(this.active); }
+  }
+  requireWorkspace(workspaceId, workerEpoch) {
+    if (this.disposed || this.disconnected || this.workspaceId !== workspaceId || this.workerEpoch !== workerEpoch) {
+      const error = new Error('The previous worker workspace is no longer current.'); error.code = 'E_CANCELLED'; throw error;
+    }
+  }
+  serialize(task) {
+    const workspaceId = this.workspaceId;
+    const workerEpoch = this.workerEpoch;
+    this.control = this.control.catch(() => {}).then(() => { this.requireWorkspace(workspaceId, workerEpoch); return task(workspaceId, workerEpoch); });
+    return this.control;
+  }
+  async language(language) {
+    const active = this.active;
+    if (!active) return;
+    return this.serialize(async (workspaceId, workerEpoch) => {
+      active.work++; this.status(true);
+      await Promise.all([...this.documents.values()].map(r => r.pending));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      const result = accepted(await this.call('workspace/language', { workspaceId, projectId: active.projectId, language }));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      for (const record of this.documents.values()) if (record.projectId === active.projectId) {
+        record.language = result.result.language || language; record.hasSavedLanguage = true;
+      }
+      this.emit('language', { record: active }); this.invalidate(result.result.invalidatedDocuments);
+      this.schedule(this.active); return result;
+    });
+  }
+  async config(projectId, configPath, content) {
+    return this.serialize(async (workspaceId, workerEpoch) => {
+      if (this.active?.projectId === projectId) { this.active.work++; this.status(true); }
+      await Promise.all([...this.documents.values()].map(r => r.pending));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      const result = accepted(await this.call('workspace/config', { workspaceId, projectId, configPath, content }));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      if (typeof result.result?.language === 'string') {
+        for (const record of this.documents.values()) if (record.projectId === projectId) record.language = result.result.language;
+        if (this.active?.projectId === projectId) this.emit('language', { record: this.active });
+      }
+      this.invalidate(result.result.invalidatedDocuments);
+      if (this.active?.projectId === projectId) this.schedule(this.active);
+      return result;
+    });
+  }
+  async files(events) {
+    await this.start();
+    return this.serialize(async (workspaceId, workerEpoch) => {
+      await Promise.all([...this.documents.values()].map(r => r.pending));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      const result = accepted(await this.call('workspace/files', { workspaceId, events }));
+      this.requireWorkspace(workspaceId, workerEpoch);
+      this.invalidate(result.result.invalidatedDocuments); return result;
+    });
+  }
+  invalidate(ids = []) {
+    if (ids.includes(this.active?.documentId)) { this.active.work++; this.status(true); this.schedule(this.active); }
+  }
+  async close(document) {
+    const key = fileKey(document.uri.fsPath), record = this.documents.get(key);
+    if (!record) return;
+    if (record === this.active) this.deactivateView();
+    await record.pending;
+    if (this.documents.get(key) !== record) return;
+    if (record.sessionId && !this.disconnected) accepted(await this.call('document/close', this.fields(record)));
+    this.documents.delete(key);
+  }
+  async reopen(record) {
+    const active = record === this.active, document = record.document;
+    const ready = this.ready, generation = this.generation, epoch = this.workerEpoch;
+    await this.close(document);
+    const next = await this.open(document, candidates => candidates.find(p => p.projectId === record.projectId)?.projectId);
+    if (active && !this.active && this.generation === generation + 1 && this.workerEpoch === epoch) {
+      // Closing the native session invalidates its view, not the loaded shell.
+      this.active = next; this.ready = ready; this.generation++;
+      this.emit('view', { view: this.view(), record: next }); await this.sendInit();
+    }
+    return next;
+  }
+  disconnect(details) {
+    if (this.disposed) return;
+    this.disconnected = true; this.ready = false; this.scheduler.pause();
+    this.status(false, new Error('Markit worker disconnected. Refresh the preview to reconnect without replaying uncertain changes.'));
+    this.emit('disconnect', details);
+  }
+  async restart() {
+    const document = this.active?.document;
+    await this.client?.dispose();
+    this.client = undefined; this.starting = undefined; this.disconnected = false;
+    this.documents.clear(); this.active = undefined; this.generation++;
+    await this.start(); this.scheduler.resume();
+    if (document) return this.show(document);
+  }
+  async dispose() {
+    if (this.disposed) return;
+    this.disposed = true; this.selection = (this.selection || 0) + 1; this.scheduler.dispose();
+    await this.client?.dispose(); this.documents.clear(); this.active = undefined;
+  }
+}
+module.exports = { SessionHost, sameView, accepted, workerError };

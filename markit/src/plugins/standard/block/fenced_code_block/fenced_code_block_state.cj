@@ -3,6 +3,7 @@ package markit.plugins.standard.block.fenced_code_block
 import std.collection.ArrayList
 import markit.core.block.BlockState
 import markit.core.source.{SourceLine, SourceSpan}
+import markit.plugins.standard.editing.StandardBlockRecovery
 
 public class FencedCodeBlockState <: BlockState {
     public let marker: Byte
@@ -16,6 +17,7 @@ public class FencedCodeBlockState <: BlockState {
     public var sourceSpan: SourceSpan
     public var closed: Bool = false
     public var closingLine: ?SourceLine = None
+    public var editingRecovery: ?StandardBlockRecovery = None
 
     public FencedCodeBlockState(
         marker: Byte,

@@ -2,13 +2,43 @@ package markit.plugins.standard.block.fenced_code_block
 
 import std.collection.HashMap
 import std.sync.Mutex
-import codehl.{DualThemeHtml, DualThemeOptions, Highlighter, HighlightOptions, LanguageAlias, LanguageRegistration, LineOptionsParser, Theme}
+import codehl.core.CodeLine
+import codehl.{DualThemeHtml, DualThemeOptions, Highlighter, HighlightOptions, LanguageAlias, LanguageRegistration, LineOptionsParser, Theme, CodeTokenizer}
+
+private class FencedCodehlFactoryEntry {
+    let revision: String
+    let highlighter: Highlighter
+    init(revision: String, highlighter: Highlighter) { this.revision = revision; this.highlighter = highlighter }
+}
+private class FencedCodehlFactoryConfig {
+    let roles = HashMap<String, FencedCodehlFactoryEntry>()
+}
 
 class FencedCodeBlockCodehlRenderer {
-    private static let highlighterCache = HashMap<String, Highlighter>()
+    private static let highlighterCache = HashMap<String, FencedCodehlFactoryConfig>()
     private static let highlighterCacheMutex = Mutex()
+    private static let callsMutex = Mutex()
+    private static var highlightCalls: Int64 = 0
+    static func calls(): Int64 { synchronized(callsMutex) { return highlightCalls } }
+    private static func countHighlight(): Unit { synchronized(callsMutex) { highlightCalls += 1 } }
+
+    static func lineTokenizer(language: String, config: FencedCodeBlockConfig, revision!: String = ""): CodeTokenizer {
+        return highlighter(config, revision: revision, role: "grammar").lineTokenizer(language)
+    }
+    static func renderTokenLine(line: CodeLine, language: String, config: FencedCodeBlockConfig): DualThemeHtml {
+        return highlighter(config).renderTokenLine(line, options: DualThemeOptions(
+            lightTheme: effectiveLightTheme(config), darkTheme: effectiveDarkTheme(config), base: HighlightOptions(lang: language)))
+    }
+    static func renderTokenShell(slot: String, language: String, config: FencedCodeBlockConfig): String {
+        return highlighter(config).renderTokenShell(slot, language)
+    }
+    static func renderTokenLineBody(line: CodeLine, language: String, config: FencedCodeBlockConfig, revision!: String = ""): DualThemeHtml {
+        return highlighter(config, revision: revision, role: "body").renderTokenLineBody(line, options: DualThemeOptions(
+            lightTheme: effectiveLightTheme(config), darkTheme: effectiveDarkTheme(config), base: HighlightOptions(lang: language)))
+    }
 
     static func renderInto(node: FencedCodeBlockNode, config: FencedCodeBlockConfig): Unit {
+        if (config.enableMermaid && node.fileGroups.isEmpty() && node.language.trimAscii().toAsciiLower() == "mermaid") { return }
         if (!config.enableCodehl) {
             return
         }
@@ -30,6 +60,7 @@ class FencedCodeBlockCodehlRenderer {
     ): DualThemeHtml {
         try {
             let lineCount = countLines(content)
+            countHighlight()
             return highlighter(config).highlightDualThemeFragments(
                 content,
                 options: DualThemeOptions(
@@ -56,6 +87,7 @@ class FencedCodeBlockCodehlRenderer {
         darkTheme: String
     ): DualThemeHtml {
         let lineCount = countLines(content)
+        countHighlight()
         return highlighter().highlightDualThemeFragments(
             content,
             options: DualThemeOptions(
@@ -72,6 +104,7 @@ class FencedCodeBlockCodehlRenderer {
     static func renderWithConfig(node: FencedCodeBlockNode, config: FencedCodeBlockConfig): Unit {
         let fragments = try {
             let lineCount = countLines(node.literal)
+            countHighlight()
             highlighter(config).highlightDualThemeFragments(
                 node.literal,
                 options: DualThemeOptions(
@@ -94,6 +127,7 @@ class FencedCodeBlockCodehlRenderer {
 
     static func renderWithThemeNames(node: FencedCodeBlockNode, lightTheme: String, darkTheme: String): Unit {
         let lineCount = countLines(node.literal)
+        countHighlight()
         let fragments = highlighter(
             grammarDirs: [],
             themeDirs: [],
@@ -116,6 +150,7 @@ class FencedCodeBlockCodehlRenderer {
 
     static func renderWithThemes(node: FencedCodeBlockNode, lightTheme: ?Theme, darkTheme: ?Theme): Unit {
         let lineCount = countLines(node.literal)
+        countHighlight()
         let fragments = highlighter(
             grammarDirs: [],
             themeDirs: [],
@@ -150,12 +185,22 @@ class FencedCodeBlockCodehlRenderer {
         return config.darkTheme
     }
 
-    private static func highlighter(config: FencedCodeBlockConfig): Highlighter {
+    public static func grammarConfigurationKey(config: FencedCodeBlockConfig): String {
+        return highlighterCacheKey(config.codehlGrammarDirs, [], config.codehlLanguages, config.codehlAliases)
+    }
+    public static func styleConfigurationKey(config: FencedCodeBlockConfig): String {
+        let themes = [config.theme, config.lightTheme, config.darkTheme]
+        let out = StringBuilder()
+        appendStringArrayKey(out, themes)
+        out.append(highlighterCacheKey([], config.codehlThemeDirs, [], []))
+        return out.toString()
+    }
+    private static func highlighter(config: FencedCodeBlockConfig, revision!: String = "", role!: String = "legacy"): Highlighter {
         return highlighter(
             grammarDirs: config.codehlGrammarDirs,
             themeDirs: config.codehlThemeDirs,
             languages: config.codehlLanguages,
-            aliases: config.codehlAliases
+            aliases: config.codehlAliases, cacheRevision: revision, cacheRole: role
         )
     }
 
@@ -163,22 +208,29 @@ class FencedCodeBlockCodehlRenderer {
         grammarDirs!: Array<String> = [],
         themeDirs!: Array<String> = [],
         languages!: Array<LanguageRegistration> = [],
-        aliases!: Array<LanguageAlias> = []
+        aliases!: Array<LanguageAlias> = [], cacheRevision!: String = "", cacheRole!: String = "legacy"
     ): Highlighter {
         let key = highlighterCacheKey(grammarDirs, themeDirs, languages, aliases)
         synchronized(highlighterCacheMutex) {
-            match (highlighterCache.get(key)) {
-                case Some(cached) => return cached
+            let configured = match (highlighterCache.get(key)) {
+                case Some(cached) => cached
                 case None =>
-                    let created = Highlighter(
-                        grammarDirs: grammarDirs,
-                        themeDirs: themeDirs,
-                        languages: languages,
-                        aliases: aliases
-                    )
+                    let created = FencedCodehlFactoryConfig()
+                    // Sixteen actual configurations, independent of how many
+                    // resource revisions have existed in those configurations.
+                    if (highlighterCache.size >= 16) { highlighterCache.clear() }
                     highlighterCache[key] = created
-                    return created
+                    created
             }
+            if (let Some(cached) <- configured.roles.get(cacheRole)) {
+                if (cached.revision == cacheRevision) { return cached.highlighter }
+            }
+            let created = Highlighter(grammarDirs: grammarDirs, themeDirs: themeDirs,
+                languages: languages, aliases: aliases)
+            // The factory pins only this role's current revision. Existing
+            // immutable caches retain their tokenizer objects independently.
+            configured.roles[cacheRole] = FencedCodehlFactoryEntry(cacheRevision, created)
+            return created
         }
     }
 
@@ -270,3 +322,6 @@ class FencedCodeBlockCodehlRenderer {
         return out.toString()
     }
 }
+
+// Actual full-fragment highlighter entries, suitable for before/after checks.
+public func fencedCodeHighlightCalls(): Int64 { return FencedCodeBlockCodehlRenderer.calls() }

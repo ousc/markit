@@ -1,7 +1,7 @@
 <a id="streaming"></a>
 # 流式与增量解析
 
-`IncrementalSession` 是 Markit 的流式解析会话。完整字符串解析、`InputStream`、callbacks、AI streaming、编辑器预览和手动 chunk feed 都建立在同一套 session 行为上。
+`IncrementalSession` 是追加式解析会话。完整字符串和 `InputStream` 解析、callbacks、AI streaming 和手动 chunk feed 都使用这个入口。编辑已有文档时，使用下文的[文档编辑会话](#editing-an-existing-document)。
 
 它做的事情包括：
 
@@ -432,3 +432,47 @@ consumeUpdate(finalUpdate)
 - list/table 在空行、缩进和段落之间切换。
 - reference link、footnote 或 i18n 在文档后半部分更新前半部分节点。
 - callbacks 中既消费 fragment 又消费 final update，避免漏掉 finalize patch。
+
+## Editing an Existing Document
+
+`Markit.createEditingSession(documentId, text, codec)` starts with a complete document and publishes an initial parse. `applyEdits(expectedVersion, edits)` accepts a batch against the current source version. `flush()` commits a parse of the accepted source and returns the accepted and parsed versions. The session stays open for subsequent edits and flushes.
+
+Each batch uses half-open, ascending, non-overlapping ranges in the source before that batch. Use `EditingCoordinate.Utf8Byte` (the default), `UnicodeRune`, or `Utf16`. Equal-position insertions keep their order. An empty batch preserves the version. A nonempty byte-identical edit still acknowledges a new source version.
+
+For editor positions, convert zero-based line and UTF-16 column with `session.source.current.byteAtLineColumn(line, column)`. Linear offsets count both characters of a CRLF pair. The editor position between CR and LF is unavailable. The source API also rejects offsets inside a UTF-8 scalar or UTF-16 surrogate pair. Use source coordinates for edit ranges and for conversion to editor positions.
+
+The following example replaces a two-unit emoji in a document with CRLF line endings. It exports the retained initial snapshot and the newly published snapshot.
+
+```cangjie
+import markit.Markit
+import markit.core.editing.{EditingCoordinate, EditingRange, EditingTextEdit}
+import markit.core.nodes.NodeCodec
+import markit.plugins.standard.block.paragraph.{ParagraphPlugin, registerParagraphEditingCodecs}
+
+main(): Unit {
+    let app = Markit.empty().use(ParagraphPlugin())
+    let codec = NodeCodec()
+    registerParagraphEditingCodecs(codec)
+    let session = app.createEditingSession("demo", "Hi 😀!\r\n", codec)
+    let before = session.snapshot()
+    try {
+        let emoji = EditingRange(3, 5, coordinate: EditingCoordinate.Utf16)
+        let accepted = session.applyEdits(session.versions.sourceVersion, [EditingTextEdit(emoji, "🌍")])
+        let result = session.flush()
+        if (!result.committed || result.parseVersion != accepted.identity.version) {
+            throw IllegalStateException("Edit was not published: " + result.reason)
+        }
+        let after = session.snapshot()
+        try {
+            println(before.tree.materializeLegacy().toHtml())
+            println(after.tree.materializeLegacy().toHtml())
+        } finally { after.release() }
+    } finally { before.release(); session.close() }
+}
+```
+
+`snapshot()` returns the last published parse, including while a source edit is awaiting a flush. Keep its lease while reading that version and release it after use. A stale or invalid edit throws before the source changes. `cancelComputation()` invalidates outstanding computation and preserves accepted source for a later flush. Serialize session operations in the owner of the document.
+
+For a persistent result, use `snapshot.tree` and apply `snapshot.patches` against `snapshot.patchBaseVersion`. Read a fresh snapshot if the installed version does not match. Text splices inside a patch address the previous logical Text in UTF-8 bytes. Those coordinates are separate from source edit ranges.
+
+`tree.materializeLegacy()` exports a detached typed tree. A whole-tree export visits the document, so keep it off the hot edit path. If the session publishes a complete parse using the original pipeline, the ordinary `DocumentSnapshot` is available through `snapshot.legacySnapshot`. Check that option before accessing `snapshot.tree`.

@@ -12,8 +12,16 @@ function changedGraphemes(text, previous = '') {
   while (end > start && oldEnd > start && next[end - 1].segment === old[oldEnd - 1].segment) { end--; oldEnd--; }
   return next.slice(start, end).map(item => ({ ...item, end: item.index + item.segment.length }));
 }
-function plainParagraph(node) {
-  return node?.nodeName === 'P' && node.childNodes.length === 1 && node.firstChild.nodeType === 3 && node.textContent.length <= 4096;
+const maxTextLength = 4096;
+function plainParagraphText(node) {
+  if (node?.nodeName !== 'P') return;
+  let text;
+  for (const child of node.childNodes) {
+    if (child.nodeType === 8) continue;
+    if (text || child.nodeType !== 3 || child.length > maxTextLength) return;
+    text = child;
+  }
+  return text;
 }
 function createEditEffects({ article, environment = window }) {
   const document = environment.document;
@@ -48,14 +56,15 @@ function createEditEffects({ article, environment = window }) {
     const planned = [];
     let count = 0;
     for (const { node, previousText } of changes) {
-      if (!plainParagraph(node) || !article.contains(node)) continue;
+      const text = plainParagraphText(node);
+      if (!text || !article.contains(node)) continue;
       const style = environment.getComputedStyle(node);
-      if (style.direction === 'rtl' || (style.writingMode && style.writingMode !== 'horizontal-tb') || (previousText?.length || 0) > 4096) continue;
-      const glyphs = changedGraphemes(node.textContent, previousText);
+      if (style.direction === 'rtl' || (style.writingMode && style.writingMode !== 'horizontal-tb') || (previousText?.length || 0) > maxTextLength) continue;
+      const glyphs = changedGraphemes(text.data, previousText);
       count += glyphs.length;
       if (count > 256) return false;
       const background = solidBackground(node);
-      if (background && glyphs.length) planned.push({ node, glyphs, background });
+      if (background && glyphs.length) planned.push({ text, glyphs, background });
     }
     if (!planned.length) return false;
     const masks = [], steps = [];
@@ -63,10 +72,10 @@ function createEditEffects({ article, environment = window }) {
     overlay.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:90;overflow:hidden;contain:strict';
     const make = css => { const element = document.createElement('i'); element.style.cssText = css; overlay.append(element); return element; };
     try {
-      for (const { node, glyphs, background } of planned) {
+      for (const { text, glyphs, background } of planned) {
         const range = document.createRange();
         for (const glyph of glyphs) {
-          range.setStart(node.firstChild, glyph.index); range.setEnd(node.firstChild, glyph.end);
+          range.setStart(text, glyph.index); range.setEnd(text, glyph.end);
           const group = [];
           for (const rect of range.getClientRects()) {
             if (rect.width <= 0 || rect.height <= 0 || rect.bottom < 0 || rect.top > environment.innerHeight || rect.right < 0 || rect.left > environment.innerWidth) continue;
@@ -111,7 +120,9 @@ function createEditEffects({ article, environment = window }) {
     frame = environment.requestAnimationFrame(tick);
     return true;
   }
-  return { run, cancel, dispose() { cancel(); for (const event of events) environment.removeEventListener(event, cancel, true); motion?.removeEventListener?.('change', cancel); } };
+  return { capture: node => node?.childNodes.length <= 4 ? plainParagraphText(node)?.data : undefined, run, cancel,
+    dispose() { cancel(); for (const event of events) environment.removeEventListener(event, cancel, true); motion?.removeEventListener?.('change', cancel); } };
 }
-if (typeof module !== 'undefined') module.exports = { changedGraphemes, plainParagraph, createEditEffects };
+if (typeof module !== 'undefined') module.exports = { changedGraphemes,
+  plainParagraph: node => Boolean(plainParagraphText(node)), createEditEffects };
 if (typeof window !== 'undefined') window.MarkitEditEffects = { create: createEditEffects };

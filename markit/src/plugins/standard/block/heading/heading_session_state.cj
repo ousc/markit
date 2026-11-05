@@ -43,12 +43,33 @@ public class HeadingSessionState <: SessionState {
         deferredDepth -= 1
     }
     public func retainOrderedIndex(index: HeadingOrderedIndex, ownerId!: Int64 = -1): Unit {
-        ordered = index; indexOwnerId = ownerId
+        ordered = index; indexOwnerId = ownerId; counters = index.outputCounters
     }
     public func publishOrderedIndex(context: BlockEditingContext): Unit {
         if (indexOwnerId < 0) { indexOwnerId = context.session.allocateNodeId() }
         context.effects.replay(indexOwnerId,
             [OwnedSemanticEffect(indexOwnerId, "standard.heading.index", HeadingIndexPayload(ordered), 0)])
+    }
+    public func bindCurrentOrderedIndex(context: BlockEditingContext): Unit {
+        if (let Some(effect) <- context.effects.peek("standard.heading.index")) {
+            if (let payload: HeadingIndexPayload <- effect.payload) { retainOrderedIndex(payload.index, ownerId: effect.ownerId) }
+        }
+    }
+    public func setInitialCounters(context: BlockEditingContext, values: Array<Int64>): Unit {
+        bindCurrentOrderedIndex(context)
+        let change = ordered.withInitialCounters(values, resolve: { anchor: SourceAnchor => context.resolve(anchor) })
+        ordered = change.index
+        for (value in change.changed) { orderedUpdates.add(value) }
+        counters = ordered.outputCounters
+        publishOrderedIndex(context)
+    }
+    public func setNumberingConfiguration(context: BlockEditingContext, config: HeadingNumberingConfig): Unit {
+        bindCurrentOrderedIndex(context)
+        let change = ordered.withNumberingConfiguration(config, resolve: { anchor: SourceAnchor => context.resolve(anchor) })
+        ordered = change.index
+        for (value in change.changed) { orderedUpdates.add(value) }
+        counters = ordered.outputCounters
+        publishOrderedIndex(context)
     }
     public func beginOrderedChange(previous: HeadingContribution): Unit {
         pendingRemoval = Some(previous); orderedUpdates.clear()
@@ -72,6 +93,11 @@ public class HeadingSessionState <: SessionState {
             let change = ordered.change(Some(previous), None, resolve: resolve); ordered = change.index
             for (update in change.changed) { orderedUpdates.add(update) }
         }
+    }
+    public func revokeContributions(ids: Array<Int64>, previousResolve: (SourceAnchor) -> ?Int64,
+        resolve: (SourceAnchor) -> ?Int64): Unit {
+        let change = ordered.removing(ids, previousResolve, resolve); ordered = change.index
+        for (update in change.changed) { orderedUpdates.add(update) }
     }
     public func takeOrderedUpdates(): Array<HeadingSemanticValue> {
         let last = HashMap<Int64, HeadingSemanticValue>()
@@ -127,7 +153,7 @@ public class HeadingSessionState <: SessionState {
     }
 
     public func includeNumberInHtml(): Bool {
-        return numberingConfig.includeInHtml
+        return ordered.numberingConfiguration.includeInHtml
     }
 
     public func closableEnabled(): Bool {

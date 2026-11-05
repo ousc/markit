@@ -1,65 +1,54 @@
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { inside } = require('./projects');
-
-function elementByClass(html, name) {
-  const opening = [...html.matchAll(/<div\b[^>]*class=["']([^"']*)["'][^>]*>/gi)].find(match => match[1].split(/\s+/).includes(name));
-  if (!opening) return undefined;
-  const tags = /<!--[\s\S]*?-->|<script\b[\s\S]*?<\/script\s*>|<\/?div\b[^>]*>/gi;
-  tags.lastIndex = opening.index + opening[0].length;
-  let depth = 1, token;
-  while ((token = tags.exec(html))) {
-    if (/^<script|^<!--/i.test(token[0])) continue;
-    depth += /^<\//.test(token[0]) ? -1 : 1;
-    if (!depth) return { start: opening.index, end: tags.lastIndex, inner: html.slice(opening.index + opening[0].length, token.index) };
+const { randomBytes } = require('node:crypto');
+const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+async function resolveExecutable(command, root, environment = {}) {
+  let executable = command.replace(/\$\{workspaceFolder\}/g, root);
+  if (path.isAbsolute(executable) || /[/\\]/.test(executable)) return path.resolve(root, executable);
+  const env = { ...process.env, ...environment };
+  const searchPath = Object.entries(environment).find(([key]) => key.toLowerCase() === 'path')?.[1] ||
+    Object.entries(process.env).find(([key]) => key.toLowerCase() === 'path')?.[1] || '';
+  const extensions = process.platform === 'win32' ? (path.extname(executable) ? [''] : (env.PATHEXT || '.EXE;.CMD;.BAT;.COM').split(';')) : [''];
+  for (const directory of searchPath.split(path.delimiter)) for (const extension of extensions) {
+    const candidate = path.join(directory.replace(/^"|"$/g, ''), executable + extension);
+    try { if ((await fs.stat(candidate)).isFile()) return candidate; } catch { /* Search the next PATH entry. */ }
   }
-  throw new Error(`Unclosed Markit ${name} container.`);
+  throw new Error('Markit executable was not found. Select Executable or configure markit.environment PATH.');
 }
-
-function documentParts(html) {
-  const content = elementByClass(html, 'content');
-  if (!content) throw new Error('The selected theme does not expose a Markit content container.');
-  let body = content.inner;
-  const extra = elementByClass(body, 'article-extra');
-  if (extra) body = body.slice(0, extra.start) + body.slice(extra.end);
-  const source = /<script\b[^>]*id="markit-page-markdown-source"[^>]*>([a-f\d]*)<\/script>/i.exec(body);
-  if (!source) throw new Error('Markit did not include its Markdown source map. Update the executable and assets.');
-  const markdown = Buffer.from(source[1], 'hex').toString('utf8');
-  const offsets = [0];
-  let byte = 0;
-  for (const line of markdown.split('\n').slice(0, -1)) { byte += Buffer.byteLength(line + '\n'); offsets.push(byte); }
-  return { body, markdown, offsets, head: /<head\b[^>]*>([\s\S]*?)<\/head>/i.exec(html)?.[1] || '', bodyClass: /<body\b[^>]*class="([^"]*)"/i.exec(html)?.[1] || '' };
+async function assetDirectory(executable) {
+  const assets = path.join(path.dirname(executable), 'assets');
+  try { if ((await fs.stat(path.join(assets, 'js', 'markit.bundle.js'))).isFile()) return assets; } catch { /* Report complete distribution requirement. */ }
+  throw new Error('Markit needs its complete assets directory next to the executable.');
 }
-
-async function rewriteResources(fragment, page, toUri) {
-  const pattern = /<(img|script|link|source|video|audio)\b[^>]*\b(src|href|poster)=(['"])(.*?)\3[^>]*>/gi;
-  let result = '', last = 0;
-  for (const match of fragment.matchAll(pattern)) {
-    result += fragment.slice(last, match.index); last = match.index + match[0].length;
-    let ref = match[4];
-    if (!ref || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(ref)) { result += match[0]; continue; }
-    const split = ref.search(/[?#]/);
-    const suffix = split < 0 ? '' : ref.slice(split);
-    try { ref = decodeURIComponent(split < 0 ? ref : ref.slice(0, split)); } catch { result += match[0]; continue; }
-    const generated = path.resolve(path.dirname(page.outputFile), ref);
-    const relative = path.relative(page.output, generated).split(path.sep).join('/');
-    let candidates = [];
-    if (relative.startsWith('assets/')) candidates.push(path.join(page.assets, relative.slice(7)));
-    if (relative.startsWith('public/')) {
-      const asset = relative.slice(7);
-      candidates.push(path.resolve(path.dirname(page.file), asset), path.resolve(page.input, asset), path.resolve(page.root, asset));
-    }
-    candidates.push(generated, path.resolve(path.dirname(page.file), ref));
-    let replacement;
-    for (const candidate of candidates) {
-      if (!inside(page.temp, candidate) && !inside(page.root, candidate)) continue;
-      try { if ((await fs.stat(candidate)).isFile()) { replacement = await toUri(candidate); break; } } catch { /* Try the original project resource. */ }
-    }
-    const value = replacement ? String(replacement).replace(/&/g, '&amp;').replace(/"/g, '&quot;') + suffix : match[4];
-    result += match[0].replace(match[3] + match[4] + match[3], match[3] + value + match[3]);
-  }
-  return result + fragment.slice(last);
+function resourceBases(webview, uri, { file, projectRoot, assets }) {
+  const directoryUri = directory => webview.asWebviewUri(uri.file(directory)).toString().replace(/\/?$/, '/');
+  return { document: directoryUri(path.dirname(file)), project: directoryUri(projectRoot), assets: directoryUri(assets) };
 }
-
-module.exports = { documentParts, rewriteResources, elementByClass };
+function shell(webview, uri, extensionUri, assets) {
+  const nonce = randomBytes(18).toString('hex');
+  const local = file => escape(webview.asWebviewUri(uri.file(file)).toString());
+  const media = name => escape(webview.asWebviewUri(uri.joinPath(extensionUri, 'media', name)).toString());
+  const csp = webview.cspSource;
+  return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; img-src ' + csp + ' https: data:; font-src ' + csp +
+    ' data: https:; style-src ' + csp + ' https: \'unsafe-inline\'; script-src ' + csp + ' \'nonce-' + nonce + '\';">' +
+    '<link rel="stylesheet" href="' + local(path.join(assets, 'themes', 'arctic', 'styles.css')) + '">' +
+    '<link rel="stylesheet" href="' + local(path.join(assets, 'css', 'katex.min.css')) + '">' +
+    '<style>html{overflow-anchor:none;scroll-behavior:auto!important}html,body{margin:0;padding:0;min-width:0;height:auto!important}' +
+    '.content{box-sizing:border-box;max-width:1000px;margin:auto;padding:24px 32px}.chapter-navigation,.article-extra{display:none!important}' +
+    '#markit-preview-loading,#markit-preview-updating,#markit-preview-error{position:fixed;z-index:100;right:12px;padding:8px 12px;' +
+    'background:var(--vscode-editor-background,#fff);color:var(--vscode-editor-foreground,#333);font:13px sans-serif;border-radius:4px}' +
+    '#markit-preview-loading{top:12px}#markit-preview-updating,#markit-preview-error{bottom:12px}' +
+    '#markit-preview-error{color:var(--vscode-errorForeground)}[hidden]{display:none!important}' +
+    '#markit-preview-loading:before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;border:2px solid currentColor;' +
+    'border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}' +
+    '@media(prefers-reduced-motion:reduce){#markit-preview-loading:before{animation:none}}@media(max-width:600px){.content{padding:16px}}</style>' +
+    '<script defer src="' + local(path.join(assets, 'js', 'markit.bundle.js')) + '"></script>' +
+    ['native-view.js', 'selection.js', 'edit-effects.js', 'preview.js'].map(name => '<script defer src="' + media(name) + '"></script>').join('') +
+    '</head><body><main class="content" id="markit-preview-article" aria-busy="true"></main>' +
+    '<div id="markit-preview-loading" role="status" aria-live="polite">Loading preview…</div>' +
+    '<div id="markit-preview-updating" role="status" hidden>Updating…</div><div id="markit-preview-error" role="alert" hidden></div>' +
+    '<script type="application/json" id="markit-preview-data">{"generation":0}</script></body></html>';
+}
+module.exports = { escape, resolveExecutable, assetDirectory, resourceBases, shell };

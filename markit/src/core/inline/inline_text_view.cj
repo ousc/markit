@@ -3,6 +3,11 @@ package markit.core.inline
 import markit.core.editing.{AnchorAffinity, EditableSourceVersion, SourceAnchor, SourceVersionIdentity}
 import markit.core.source.{EditableRopeVersion, SourceSpan}
 import markit.core.nodes.{PersistentTextPayload, PersistentTextSegment, TextNode}
+import markit.core.block.BlockEditingContext
+
+public interface InlineTextParsingScope {
+    func close(): Unit
+}
 
 // All offsets accepted here are view-local UTF-8 bytes. Raw-source edits are
 // projected into these coordinates by the owning provider; mapByte preserves
@@ -16,7 +21,29 @@ public interface InlineTextView {
     func sliceBytes(start: Int64, end: Int64): String
     // Invalid UTF-8 scalar boundaries reject rather than rounding a position.
     func runeOffsetAtByte(index: Int64): Int64
+    // Legacy/custom views retain a bounded default. A long unknown view never
+    // scans a large prefix merely to answer a coordinate query.
+    func utf16OffsetAtByte(index: Int64): ?Int64 { return boundedInlineUtf16Offset(this, index) }
     func mapByte(index: Int64, affinity: AnchorAffinity): ?SourceAnchor
+    // Opaque provider metadata is scoped at every engine entry, including
+    // recursive owners. Parsers still read bytes through observed views.
+    func beginParsingScope(block: BlockEditingContext): ?InlineTextParsingScope { return None }
+}
+
+private func boundedInlineUtf16Offset(view: InlineTextView, index: Int64): ?Int64 {
+    if (index < 0 || index > view.byteLength) { return None }
+    if (index == 0) { return Some(0) }
+    if (view.byteLength > 1024) { return None }
+    try {
+        // Decoding validates the complete selected prefix, including a cut
+        // through a multi-byte scalar. The temporary buffer is <=1024 bytes.
+        let prefix = String.fromUtf8(Array<Byte>(index, { at => view.readByte(at) }))
+        var count: Int64 = 0
+        for (byte in prefix) {
+            if ((byte & 0xC0) != 0x80) { count += if (byte >= 0xF0) { 2 } else { 1 } }
+        }
+        return Some(count)
+    } catch (_: Exception) { return None }
 }
 
 public class RopeInlineTextView <: InlineTextView {
@@ -24,6 +51,7 @@ public class RopeInlineTextView <: InlineTextView {
     private let begin: Int64
     private let finish: Int64
     private let baseRune: Int64
+    private let baseUtf16: Int64
     private let mappingKey: String
     public RopeInlineTextView(source: EditableSourceVersion, start: Int64, end: Int64,
         mappingIdentity!: String = "raw") {
@@ -31,7 +59,8 @@ public class RopeInlineTextView <: InlineTextView {
             throw IllegalArgumentException("Invalid inline source window")
         }
         this.rope = (source as EditableRopeVersion).getOrThrow()
-        this.baseRune = source.coordinateAtByte(start).getOrThrow().runeOffset
+        let first = source.coordinateAtByte(start).getOrThrow()
+        this.baseRune = first.runeOffset; this.baseUtf16 = first.utf16Offset
         source.coordinateAtByte(end).getOrThrow()
         this.begin = start; this.finish = end; this.mappingKey = mappingIdentity
     }
@@ -50,6 +79,10 @@ public class RopeInlineTextView <: InlineTextView {
         checkInlineRange(index, index, byteLength)
         return rope.coordinateAtByte(begin + index).getOrThrow().runeOffset - baseRune
     }
+    public func utf16OffsetAtByte(index: Int64): ?Int64 {
+        if (index < 0 || index > byteLength) { return None }
+        return rope.coordinateAtByte(begin + index).map({ position => position.utf16Offset - baseUtf16 })
+    }
     public func mapByte(index: Int64, affinity: AnchorAffinity): ?SourceAnchor {
         if (index < 0 || index > byteLength) { return None }
         return Some(SourceAnchor(source, begin + index, affinity: affinity))
@@ -63,6 +96,7 @@ public class InlineTextWindow <: InlineTextView {
     private let begin: Int64
     private let finish: Int64
     private let baseRune: Int64
+    private let baseUtf16: ?Int64
     private let mappingKey: String
     public InlineTextWindow(view: InlineTextView, start: Int64, end: Int64) {
         checkInlineRange(start, end, view.byteLength)
@@ -71,6 +105,7 @@ public class InlineTextWindow <: InlineTextView {
             this.base = window.base; this.begin = window.begin + start; this.finish = window.begin + end
         } else { this.base = view; this.begin = start; this.finish = end }
         this.baseRune = base.runeOffsetAtByte(begin)
+        this.baseUtf16 = base.utf16OffsetAtByte(begin)
         this.mappingKey = base.mappingIdentity + ":window:${begin}:${finish}"
     }
     public prop source: SourceVersionIdentity { get() { return base.source } }
@@ -88,9 +123,19 @@ public class InlineTextWindow <: InlineTextView {
         checkInlineRange(index, index, byteLength)
         return base.runeOffsetAtByte(begin + index) - baseRune
     }
+    public func utf16OffsetAtByte(index: Int64): ?Int64 {
+        if (index < 0 || index > byteLength) { return None }
+        if (index == 0) { return Some(0) }
+        return baseUtf16.flatMap({ first => base.utf16OffsetAtByte(begin + index).map({ last => last - first }) })
+    }
     public func mapByte(index: Int64, affinity: AnchorAffinity): ?SourceAnchor {
         if (index < 0 || index > byteLength) { return None }
         return base.mapByte(begin + index, affinity)
+    }
+    internal func projectSourceWithin(target: Int64, affinity: AnchorAffinity,
+        resolve: (SourceAnchor) -> ?Int64, start: Int64, end: Int64): ?Int64 {
+        return projectInlineViewSource(base, target, affinity, resolve, begin + start, begin + end)
+            .map({ value => value - begin })
     }
 }
 
@@ -107,6 +152,7 @@ public class UnmappedInlineTextView <: InlineTextView {
     public func readByte(index: Int64): Byte { return view.readByte(index) }
     public func sliceBytes(start: Int64, end: Int64): String { return view.sliceBytes(start, end) }
     public func runeOffsetAtByte(index: Int64): Int64 { return view.runeOffsetAtByte(index) }
+    public func utf16OffsetAtByte(index: Int64): ?Int64 { return view.utf16OffsetAtByte(index) }
     public func mapByte(_: Int64, _: AnchorAffinity): ?SourceAnchor { return None }
 }
 
@@ -128,17 +174,20 @@ private class InlineViewBranch {
     public let right: ?InlineViewBranch
     public let bytes: Int64
     public let runes: Int64
+    public let utf16: ?Int64
     public let count: Int64
     public let height: Int64
     public InlineViewBranch(view: InlineTextView) {
         this.view = Some(view); this.left = None; this.right = None
         this.bytes = view.byteLength; this.runes = view.runeOffsetAtByte(bytes)
+        this.utf16 = view.utf16OffsetAtByte(bytes)
         this.count = 1; this.height = 1
         if (bytes < 0 || runes < 0) { throw IllegalArgumentException("Invalid inline view summary") }
     }
     public init(left: InlineViewBranch, right: InlineViewBranch) {
         this.view = None; this.left = Some(left); this.right = Some(right)
         this.bytes = left.bytes + right.bytes; this.runes = left.runes + right.runes
+        this.utf16 = left.utf16.flatMap({ first => right.utf16.map({ second => first + second }) })
         this.count = left.count + right.count
         this.height = 1 + if (left.height > right.height) { left.height } else { right.height }
     }
@@ -215,6 +264,79 @@ private func inlineViewPart(branch: InlineViewBranch, index: Int64): InlineTextV
         else { inlineViewPart(branch.right.getOrThrow(), index - left.count) }
 }
 
+private func checkInlineViewScalarBoundary(branch: InlineViewBranch, index: Int64): Unit {
+    // Part endpoints were validated when their immutable summaries were built.
+    // Do not inspect a preceding cold part just to validate the next part's 0.
+    if (index == 0 || index == branch.bytes) { return }
+    if (let Some(view) <- branch.view) { view.runeOffsetAtByte(index); return }
+    let left = branch.left.getOrThrow()
+    if (index <= left.bytes) { checkInlineViewScalarBoundary(left, index) }
+    else { checkInlineViewScalarBoundary(branch.right.getOrThrow(), index - left.bytes) }
+}
+
+private func inlineViewVisitParts(branch: InlineViewBranch, start: Int64, end: Int64,
+    offset: Int64, visit: (InlineTextView, Int64, Int64, Int64) -> Unit): Unit {
+    if (start == end) { return }
+    if (let Some(view) <- branch.view) { visit(view, offset, start, end); return }
+    let count = branch.left.getOrThrow().bytes
+    if (start < count) {
+        inlineViewVisitParts(branch.left.getOrThrow(), start, if (end < count) { end } else { count }, offset, visit)
+    }
+    if (end > count) {
+        inlineViewVisitParts(branch.right.getOrThrow(), if (start > count) { start - count } else { 0 },
+            end - count, offset + count, visit)
+    }
+}
+
+// Ordered provider mappings may contain generated spellings whose interiors
+// have no source anchor. Descend by real endpoint bounds instead of inventing
+// an interior projection or scanning all mapped parts.
+private func projectInlineViewSource(view: InlineTextView, target: Int64, affinity: AnchorAffinity,
+    resolve: (SourceAnchor) -> ?Int64, start: Int64, end: Int64): ?Int64 {
+    if (let mapped: MappedInlineTextView <- view) { return mapped.projectSourceWithin(target, affinity, resolve, start, end) }
+    if (let window: InlineTextWindow <- view) { return window.projectSourceWithin(target, affinity, resolve, start, end) }
+    let after = affinity == AnchorAffinity.After
+    var result: ?Int64 = None
+    // Only the requested affinity proves this endpoint. The opposite side
+    // can clamp an adjacent replaced boundary onto the same source byte.
+    for (side in [affinity]) {
+        let first = view.mapByte(start, side).flatMap(resolve); let last = view.mapByte(end, side).flatMap(resolve)
+        if (first.isNone() || last.isNone() || target < first.getOrThrow() || target > last.getOrThrow()) { continue }
+        var low = start; var high = end; var proved = true
+        while (low < high) {
+            let middle = low + (high - low + if (after) { 1 } else { 0 }) / 2
+            let raw = view.mapByte(middle, side).flatMap(resolve)
+            if (raw.isNone()) { proved = false; break }
+            if (after) {
+                if (raw.getOrThrow() <= target) { low = middle } else { high = middle - 1 }
+            } else {
+                if (raw.getOrThrow() < target) { low = middle + 1 } else { high = middle }
+            }
+        }
+        if (proved && view.mapByte(low, side).flatMap(resolve) == Some(target)) {
+            if (result.isNone() || after && low > result.getOrThrow() || !after && low < result.getOrThrow()) { result = Some(low) }
+        }
+        // Even without an interior map, exact endpoints remain usable.
+        for (point in [start, end]) {
+            if (view.mapByte(point, side).flatMap(resolve) == Some(target) &&
+                (result.isNone() || after && point > result.getOrThrow() || !after && point < result.getOrThrow())) { result = Some(point) }
+        }
+    }
+    return result
+}
+private func inlineViewProjectSource(branch: InlineViewBranch, target: Int64, affinity: AnchorAffinity,
+    resolve: (SourceAnchor) -> ?Int64, start: Int64, end: Int64): ?Int64 {
+    let first = inlineViewAnchor(branch, start, AnchorAffinity.Before).flatMap(resolve)
+    let last = inlineViewAnchor(branch, end, AnchorAffinity.After).flatMap(resolve)
+    if (first.isSome() && target < first.getOrThrow() || last.isSome() && target > last.getOrThrow()) { return None }
+    if (let Some(view) <- branch.view) { return projectInlineViewSource(view, target, affinity, resolve, start, end) }
+    let left = branch.left.getOrThrow(); let right = branch.right.getOrThrow(); let count = left.bytes
+    let a = { => if (start <= count) { inlineViewProjectSource(left, target, affinity, resolve, start, if (end < count) { end } else { count }) } else { Option<Int64>.None } }
+    let b = { => if (end >= count) { inlineViewProjectSource(right, target, affinity, resolve, if (start > count) { start - count } else { 0 }, end - count).map({ value => value + count }) } else { Option<Int64>.None } }
+    if (affinity == AnchorAffinity.After) { let found = b(); return if (found.isSome()) { found } else { a() } }
+    let found = a(); return if (found.isSome()) { found } else { b() }
+}
+
 private func inlineViewByte(branch: InlineViewBranch, index: Int64): Byte {
     if (let Some(view) <- branch.view) { return view.readByte(index) }
     let left = branch.left.getOrThrow()
@@ -227,6 +349,17 @@ private func inlineViewRunes(branch: InlineViewBranch, index: Int64): Int64 {
     let left = branch.left.getOrThrow()
     return if (index <= left.bytes) { inlineViewRunes(left, index) }
         else { left.runes + inlineViewRunes(branch.right.getOrThrow(), index - left.bytes) }
+}
+
+private func inlineViewUtf16(branch: InlineViewBranch, index: Int64): ?Int64 {
+    if (index == 0) { return Some(0) }
+    if (index == branch.bytes) { return branch.utf16 }
+    if (let Some(view) <- branch.view) { return view.utf16OffsetAtByte(index) }
+    let left = branch.left.getOrThrow()
+    if (index <= left.bytes) { return inlineViewUtf16(left, index) }
+    return left.utf16.flatMap({ prefix =>
+        inlineViewUtf16(branch.right.getOrThrow(), index - left.bytes).map({ suffix => prefix + suffix })
+    })
 }
 
 private func inlineViewAnchor(branch: InlineViewBranch, index: Int64, affinity: AnchorAffinity): ?SourceAnchor {
@@ -268,6 +401,18 @@ public class MappedInlineTextView <: InlineTextView {
         if (index < 0 || index >= partCount) { throw IllegalArgumentException("Inline part index out of bounds") }
         return inlineViewPart(root.getOrThrow(), index)
     }
+    // Selected part descriptors only; their offset stays global to this view,
+    // while the selected bounds stay local to the actual immutable part.
+    public func visitParts(startByte: Int64, endByte: Int64,
+        visit: (InlineTextView, Int64, Int64, Int64) -> Unit): Bool {
+        if (startByte < 0 || endByte < startByte || endByte > byteLength) { return false }
+        if (let Some(branch) <- root) {
+            try { checkInlineViewScalarBoundary(branch, startByte); checkInlineViewScalarBoundary(branch, endByte) }
+            catch (_: Exception) { return false }
+            if (startByte < endByte) { inlineViewVisitParts(branch, startByte, endByte, 0, visit) }
+        }
+        return true
+    }
     public func readByte(index: Int64): Byte {
         if (index < 0 || index >= byteLength) { throw IllegalArgumentException("Inline byte index out of bounds") }
         return inlineViewByte(root.getOrThrow(), index)
@@ -283,6 +428,10 @@ public class MappedInlineTextView <: InlineTextView {
         checkInlineRange(index, index, byteLength)
         return if (let Some(node) <- root) { inlineViewRunes(node, index) } else { 0 }
     }
+    public func utf16OffsetAtByte(index: Int64): ?Int64 {
+        if (index < 0 || index > byteLength) { return None }
+        return if (let Some(node) <- root) { inlineViewUtf16(node, index) } else { Some(0) }
+    }
     public func mapByte(index: Int64, affinity: AnchorAffinity): ?SourceAnchor {
         if (index < 0 || index > byteLength) { return None }
         let anchor: ?SourceAnchor = if (let Some(node) <- root) { inlineViewAnchor(node, index, affinity) } else { None }
@@ -292,6 +441,14 @@ public class MappedInlineTextView <: InlineTextView {
             }
         }
         return anchor
+    }
+    public func projectSourceByte(target: Int64, affinity: AnchorAffinity, resolve: (SourceAnchor) -> ?Int64): ?Int64 {
+        return projectSourceWithin(target, affinity, resolve, 0, byteLength)
+    }
+    internal func projectSourceWithin(target: Int64, affinity: AnchorAffinity,
+        resolve: (SourceAnchor) -> ?Int64, start: Int64, end: Int64): ?Int64 {
+        checkInlineRange(start, end, byteLength)
+        return root.flatMap({ branch => inlineViewProjectSource(branch, target, affinity, resolve, start, end) })
     }
     public func splicingParts(start: Int64, deleteCount: Int64, inserted: Array<InlineTextView>,
         target: SourceVersionIdentity, mappingIdentity: String): MappedInlineTextView {

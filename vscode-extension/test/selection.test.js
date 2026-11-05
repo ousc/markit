@@ -1,32 +1,21 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { sourceCoordinates, projectSource, alignText } = require('../media/selection');
+const { mapPoint, toLogical } = require('../media/native-view');
 
-test('maps native UTF-8 source spans to VS Code UTF-16 offsets', () => {
-  const source = '中😀\r\nText';
-  const character = sourceCoordinates(source);
-  assert.equal(character(Buffer.byteLength('中')), 1);
-  assert.equal(character(Buffer.byteLength('中😀')), 3);
-  assert.equal(character(Buffer.byteLength('中😀\r\n')), 5);
+test('native UTF16 runs preserve emoji boundaries without a source UTF8 mirror', () => {
+  const runs = [[0, 2, 5, 7], [2, 4, 7, 9], [4, 5, 9, 10]];
+  for (const logical of [0, 2, 4, 5]) assert.equal(toLogical(runs, mapPoint(runs, logical)), logical);
+  assert.equal(mapPoint(runs, 4), 9);
 });
-
-test('aligns selections across Markdown formatting, escaped pipes, entities, and emoji', () => {
-  const source = 'Hello **中文😀** and a\\|b &amp; c';
-  const projection = projectSource(source, 0, source.length, { decode: entity => entity === '&amp;' ? '&' : entity });
-  const first = alignText(projection, 'Hello ');
-  const second = alignText(projection, '中文😀', first.cursor);
-  const third = alignText(projection, ' and a|b & c', second.cursor);
-  assert.equal(second.mapping[0].start, source.indexOf('中文'));
-  assert.equal(second.mapping.at(-1).end, source.indexOf('😀') + 2);
-  assert.equal(source.slice(third.mapping[6].start, third.mapping[6].end), '\\|');
-  assert.equal(source.slice(third.mapping[9].start, third.mapping[9].end), '&amp;');
+test('native contraction endpoints cover escaped punctuation while opaque entity/code have no fake runs', () => {
+  const runs = [[0, 1, 10, 11], [1, 2, 11, 13], [2, 4, 13, 15]];
+  assert.equal(mapPoint(runs, 1), 11); assert.equal(mapPoint(runs, 2), 13);
+  assert.equal(toLogical(runs, 12), 1); assert.equal(toLogical(runs, 12, true), 2);
+  assert.equal(mapPoint(undefined, 0), undefined);
 });
-
-test('prefers the current language branch and keeps code entities literal', () => {
-  const source = 'Foo:en{Foo}:';
-  const mapped = alignText(projectSource(source, 0, source.length, { language: 'en' }), 'Foo');
-  assert.equal(mapped.mapping[0].start, source.lastIndexOf('Foo'));
-  const code = '&amp;';
-  assert.equal(projectSource(code, 0, code.length, { code: true, decode: () => '&' }).text, code);
+test('language-native physical ranges do not interpolate hidden branch gaps or infer code entities', () => {
+  const runs = [[0, 3, 30, 33], [3, 6, 50, 53]];
+  assert.equal(toLogical(runs, 40), undefined); assert.equal(mapPoint(runs, 6), 53);
+  assert.equal(mapPoint([[0, 5, 20, 25]], 3), 23, 'literal code &amp; remains its native literal, with no client decode');
 });

@@ -44,6 +44,14 @@ public class EditableRopeVersion <: EditableSourceVersion {
         return Some(SourceCoordinate(byteOffset, prefix.runes, prefix.utf16,
             if (midpoint) { -1 } else { prefix.breaks }, if (midpoint) { -1 } else { prefix.tail16 }))
     }
+    // Explicit legacy Node SourceSpan coordinates follow LineScanner, whose
+    // CRLF terminator advances one rune. Raw source/edit coordinates above
+    // still count both physical scalars and retain their UTF16 contract.
+    public func normalizedLineRuneOffsetAtByte(byteOffset: Int64): ?Int64 {
+        if (!ropeBoundary(root, byteOffset)) { return None }
+        let prefix = ropePrefix(root, byteOffset)
+        return Some(prefix.runes - prefix.crlfPairs)
+    }
 
     public func byteAtCoordinate(offset: Int64, coordinate: EditingCoordinate): ?Int64 {
         match (coordinate) {
@@ -60,6 +68,7 @@ public class EditableRopeVersion <: EditableSourceVersion {
     public func byteAtLineColumn(line: Int64, utf16Column: Int64): ?Int64 {
         if (line < 0 || line >= lineCount || utf16Column < 0) { return None }
         let start = lineStart(line)
+        if (utf16Column == 0) { return Some(start) }
         let units = ropePrefix(root, start).utf16
         if (let Some(offset) <- ropeOffset(root, units + utf16Column, true)) {
             if (let Some(position) <- coordinateAtByte(offset)) {
@@ -83,7 +92,8 @@ public class EditableRopeVersion <: EditableSourceVersion {
 }
 
 internal class RopeEditDelta {
-    RopeEditDelta(let start: Int64, let end: Int64, let inserted: Int64) {}
+    RopeEditDelta(let start: Int64, let end: Int64, let inserted: Int64,
+        let start16!: Int64 = 0, let end16!: Int64 = 0, let inserted16!: Int64 = 0) {}
 }
 
 internal class RopeEditBatch {
@@ -128,6 +138,22 @@ public class EditableRopeStore <: EditableSourceStore {
     public prop retainedHistoryCount: Int64 { get() { return history.size } }
     public prop historyCapacity: Int64 { get() { return history.capacity } }
     public prop retainedVersionCount: Int64 { get() { return retainedEpochs.size } }
+
+    // Each batch addresses its own immutable before source. The small history
+    // contains no historical rope roots; callers keep the same epoch leases
+    // already required for anchor resolution.
+    public func sourceDamage(fromVersion: Int64, toVersion: Int64): Array<(Int64, Int64, Int64, Int64, Int64, Int64, Int64)> {
+        if (fromVersion < availableFrom || toVersion < fromVersion || toVersion > accepted.identity.version) {
+            throw IllegalArgumentException("Source damage epoch is unavailable")
+        }
+        let output = ArrayList<(Int64, Int64, Int64, Int64, Int64, Int64, Int64)>()
+        for (version in fromVersion..toVersion) {
+            for (edit in history.get(version).getOrThrow().edits) {
+                output.add((version, edit.start, edit.end, edit.start16, edit.end16, edit.inserted, edit.inserted16))
+            }
+        }
+        return output.toArray()
+    }
 
     public EditableRopeStore(documentId: String, text!: String = "", version!: Int64 = 0) {
         accepted = EditableRopeVersion(documentId, text, version: version); availableFrom = version
@@ -183,25 +209,39 @@ public class EditableRopeStore <: EditableSourceStore {
         if (expectedVersion != accepted.identity.version) { throw IllegalArgumentException("Stale source version") }
         if (edits.isEmpty()) { return accepted }
         let converted = ArrayList<RopeEditDelta>()
+        let effective = ArrayList<RopeEditDelta>()
+        let unchanged = ArrayList<Bool>()
+        let insertedRoots = ArrayList<RopeNode>()
         var previousEnd: Int64 = 0
         for (edit in edits) {
             let start = accepted.byteAtCoordinate(edit.range.start, edit.range.coordinate).getOrThrow()
             let end = accepted.byteAtCoordinate(edit.range.end, edit.range.coordinate).getOrThrow()
             if (start < previousEnd) { throw IllegalArgumentException("Edits must be ascending and non-overlapping") }
-            converted.add(RopeEditDelta(start, end, edit.text.size)); previousEnd = end
+            let insertedRoot = ropeFromText(edit.text)
+            insertedRoots.add(insertedRoot)
+            let delta = RopeEditDelta(start, end, edit.text.size,
+                start16: accepted.coordinateAtByte(start).getOrThrow().utf16Offset,
+                end16: accepted.coordinateAtByte(end).getOrThrow().utf16Offset, inserted16: insertedRoot.utf16)
+            let same = end - start == edit.text.size && accepted.sliceBytes(start, end) == edit.text
+            converted.add(delta); unchanged.add(same)
+            if (!same) { effective.add(delta) }
+            previousEnd = end
         }
         // Validate the complete batch before publishing any root or version.
         var root = accepted.root
         var i = edits.size
         while (i > 0) {
             i -= 1
+            if (unchanged[i]) { continue }
             let delta = converted[i]
             let (head, suffix) = ropeSplit(root, delta.end)
             let (prefix, _) = ropeSplit(head, delta.start)
-            root = ropeJoin(ropeJoin(prefix, ropeFromText(edits[i].text)), suffix)
+            root = ropeJoin(ropeJoin(prefix, insertedRoots[i]), suffix)
         }
         let next = EditableRopeVersion(SourceVersionIdentity(accepted.identity.documentId, expectedVersion + 1), root)
-        history[expectedVersion] = RopeEditBatch(accepted.byteLength, next.byteLength, converted.toArray())
+        // A byte-identical replacement acknowledges the version without
+        // deleting/reinserting its anchors. Only real changes enter history.
+        history[expectedVersion] = RopeEditBatch(accepted.byteLength, next.byteLength, effective.toArray())
         accepted = next
         return next
     }
@@ -212,6 +252,7 @@ public class EditableRopeStore <: EditableSourceStore {
         let length = if (anchor.source.version == accepted.identity.version) { accepted.byteLength }
             else { history.get(anchor.source.version).getOrThrow().beforeLength }
         if (anchor.byteOffset > length) { return None }
+        if (anchor.source.version == targetVersion) { return Some(anchor.byteOffset) }
         // This store is document-scoped; identity was checked before this key.
         let key = RopeAnchorKey(anchor)
         var offset = anchor.byteOffset; var version = anchor.source.version
@@ -225,12 +266,7 @@ public class EditableRopeStore <: EditableSourceStore {
         }
         while (version > targetVersion) {
             version -= 1
-            let inverse = ArrayList<RopeEditDelta>(); var shift: Int64 = 0
-            for (edit in history.get(version).getOrThrow().edits) {
-                inverse.add(RopeEditDelta(edit.start + shift, edit.start + shift + edit.inserted, edit.end - edit.start))
-                shift += edit.inserted - (edit.end - edit.start)
-            }
-            offset = translate(offset, anchor.affinity, inverse.toArray())
+            offset = translateBack(offset, anchor.affinity, history.get(version).getOrThrow().edits)
             replayedBatches += 1
         }
         // Only forward projections belong in the incremental cache. A historical
@@ -260,6 +296,24 @@ public class EditableRopeStore <: EditableSourceStore {
             shift += edit.inserted - (edit.end - edit.start)
         }
         return offset + shift
+    }
+
+    private func translateBack(offset: Int64, affinity: AnchorAffinity, edits: Array<RopeEditDelta>): Int64 {
+        var shift: Int64 = 0
+        for (edit in edits) {
+            let start = edit.start + shift
+            let end = start + edit.inserted
+            let removed = edit.end - edit.start
+            if (offset < start) { break }
+            if (start == end && offset == start) {
+                if (affinity == AnchorAffinity.Before) { return offset - shift }
+                shift -= removed
+                continue
+            }
+            if (offset < end) { return edit.start + if (affinity == AnchorAffinity.After) { removed } else { 0 } }
+            shift += edit.inserted - removed
+        }
+        return offset - shift
     }
 }
 

@@ -3,17 +3,27 @@ package markit.plugins.standard.inline.reference_link
 import markit.core.block.BlockEditingContext
 import markit.core.editing.AnchorAffinity
 import markit.core.inline.*
-import markit.plugins.standard.editing.{StandardLiteralFacet, StandardParagraphInlineView}
+import markit.plugins.standard.editing.{StandardLiteralFacet, StandardParagraphInlineView,
+    StandardRawSpellingProof, StandardParagraphRawProof, standardRawSpellingProof}
 
 public func referenceLabelView(parent: InlineTextView, begin: Int64, end: Int64, identity: String,
-    normalizedRaw!: Bool = false): InlineTextView {
+    rawProof!: ?StandardRawSpellingProof = None): StandardParagraphInlineView {
     let window = InlineTextWindow(parent, begin, end)
     var escapes: Int64 = 0
     for (at in 0..window.byteLength) { if (window.readByte(at) == b'\\') { escapes += 1 } }
-    // The literal provider still validates every emitted unit's real physical
-    // mapping; this window cannot manufacture anchors for an unmapped source.
-    return StandardParagraphInlineView(MappedInlineTextView([window], parent.source, identity), escapes,
-        normalizedRaw: normalizedRaw)
+    let mapped = MappedInlineTextView([window], parent.source, identity)
+    // A child window inherits normalization only from an exact parent mapping
+    // proof, then binds that fact to its own immutable source and identity.
+    // The literal provider separately validates every scalar's physical map.
+    var childProof: ?StandardRawSpellingProof = None
+    if (let Some(proof) <- rawProof) {
+        if (proof.normalized && proof.rawSource.documentId == parent.source.documentId &&
+            proof.rawSource.version == parent.source.version &&
+            proof.rawMappingIdentity == parent.mappingIdentity) {
+            childProof = Some(StandardParagraphRawProof(true, mapped.source, mapped.mappingIdentity))
+        }
+    }
+    return StandardParagraphInlineView(mapped, escapes, normalizedRaw: childProof.isSome(), rawProof: childProof)
 }
 
 public class ReferenceLabelProjection <: InlineNestedProjection {
@@ -38,7 +48,7 @@ public class ReferenceLabelProjection <: InlineNestedProjection {
         let previous = child as StandardParagraphInlineView
         if (previous.isNone()) { return None }
         return Some(InlineNestedProjectionResult(referenceLabelView(current, start, finish, identity,
-            normalizedRaw: previous.getOrThrow().normalizedRaw),
+            rawProof: standardRawSpellingProof(block)),
             InlineEditChange(0, 0, 0), ReferenceLabelProjection(identity)))
     }
 }

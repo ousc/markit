@@ -56,7 +56,13 @@
 - `CodeLine`：原始行号、文本、token spans、是否高亮、是否可见。
 - `CodeSpan`：字节范围、主 scope class、完整 scope stack。
 
-`codeToTokens` 可以接收 `initialState`，`CodeBlock.finalState` 可以用于后续分块解析。这是后续增量解析的基础边界；目前 Markit 集成仍按完整代码块渲染。
+`codeToTokens` 可以接收 `initialState`，`CodeBlock.finalState` 可以用于后续分块解析。
+
+## Line updates
+
+`codehl.core.TokenLineCache` keeps line identities, tokens, and the tokenizer state at each line boundary. Use `splice` for a line edit or `spliceText` for a UTF-8 byte range in the LF-joined code text. The returned `TokenLineCacheUpdate` contains the next cache and the affected range. Retokenization follows the outgoing state until it matches the cached state, allowing the remaining lines to be reused.
+
+The Markit editor worker uses this cache for supported fenced code blocks. File builds still use the full `CodeBlock` and HTML writer APIs.
 
 ## Markit 集成
 
@@ -104,7 +110,7 @@ Shiki 上游测试资产可以临时放在本地 `assets/shiki-upstream` 作为�
 - Theme resolver：约 82%。
 - Markit integration：约 84%。
 
-这个数字不是 Shiki 全库兼容率。它表示当前功能对 Markit 构建期高亮目标的可用程度。
+这个数字表示当前功能对 Markit 构建期高亮目标的可用程度。
 
 ## 未完成边界
 

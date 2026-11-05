@@ -1,7 +1,8 @@
 package markit.plugins.standard.inline.reference_link
 
 import markit.core.inline.InlineUtils
-import markit.core.plugin.{NodeEmissionFilter, Plugin, PluginRegistrar}
+import markit.core.plugin.{NodeEmissionFilter, Plugin, PluginRegistrar, SessionFinalizeProcessor}
+import markit.core.editing.{IncrementalParser, IncrementalParseRequest}
 import markit.core.nodes.{Node, TextNode}
 import markit.core.render.{HtmlRenderer, HtmlWriter, MarkdownRenderer, RenderRegistry, TextWriter, TypstRenderer}
 import markit.core.session.{ParseSession, SessionStateKey}
@@ -31,17 +32,15 @@ public class ReferenceLinkPlugin <: Plugin {
 
     public func register(registrar: PluginRegistrar): Unit {
         registrar.registerState(ReferenceLinkPlugin.stateKey, { => ReferenceLinkRegistry() })
-        registrar.registerLeafBlockParser(LinkDefinitionParser())
+        let definitions = LinkDefinitionParser()
+        registrar.registerLeafBlockParser(definitions)
         registrar.registerInlineParser(referenceParser)
         registrar.registerInlineParser(imageParser)
-        registrar.registerNodeEmissionFilter(LinkDefinitionEmissionFilter())
+        registrar.registerNodeEmissionFilter(LinkDefinitionEmissionFilter(definitions))
         registrar.registerHtmlRenderer("LinkDefinition", LinkDefinitionHtmlRenderer())
         registrar.registerMarkdownRenderer("LinkDefinition", LinkDefinitionMarkdownRenderer())
         registrar.registerTypstRenderer("LinkDefinition", LinkDefinitionTypstRenderer())
-        registrar.registerSessionFinalizeProcessor(resolveForwardReferences)
-        registrar.registerEditingPhase("standard.reference.definitions", name, version: "1")
-        registrar.registerEditingPhase("standard.reference.views", name,
-            dependencies: ["standard.reference.definitions"], version: "1")
+        registrar.registerSessionFinalizeProcessor(ReferenceFinalizeProcessor(referenceParser, resolveForwardReferences))
     }
 
     private static func resolveForwardReferences(session: ParseSession): Unit {
@@ -109,6 +108,8 @@ public class ReferenceLinkPlugin <: Plugin {
 }
 
 private class LinkDefinitionEmissionFilter <: NodeEmissionFilter {
+    public LinkDefinitionEmissionFilter(private let execution: IncrementalParser) {}
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return execution.parseIncremental(request) }
     public prop ownerPlugin: String {
         get() {
             return "ReferenceLinkPlugin"
@@ -120,7 +121,14 @@ private class LinkDefinitionEmissionFilter <: NodeEmissionFilter {
     }
 }
 
-private class LinkDefinitionHtmlRenderer <: HtmlRenderer {
+private class ReferenceFinalizeProcessor <: SessionFinalizeProcessor {
+    public ReferenceFinalizeProcessor(private let execution: IncrementalParser,
+        private let finalize: (ParseSession) -> Unit) {}
+    public func process(session: ParseSession): Unit { finalize(session) }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return execution.parseIncremental(request) }
+}
+
+public class LinkDefinitionHtmlRenderer <: HtmlRenderer {
     public prop ownerPlugin: String {
         get() {
             return "ReferenceLinkPlugin"

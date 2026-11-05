@@ -7,6 +7,7 @@ import markit.core.nodes.{Node, RawSyntaxNode, TypedSyntaxPayload}
 import markit.core.source.{SourceLine, EditableRopeVersion}
 import markit.plugins.standard.block.paragraph.{tryParseMappedParagraphUnit, withMappedParagraphRaw, EditingParagraphNode}
 import markit.plugins.standard.editing.{recoverStandardMappedAncestor, StandardBlockRecoveryCarrier, StandardBlockRecovery}
+import markit.plugins.standard.block.list.{ListPayload, tryParseMappedListUnit}
 import markit.plugins.standard.block.heading.{parseMappedHeadingContributions, rebaseHeadingContributions,
     revokeHeadingContributions, takeHeadingPayloadUpdates, restoreHeadingAwareSession}
 
@@ -66,8 +67,16 @@ public class BlockquoteEditingFacet <: BlockEditingFacet {
         let startLine = context.source.coordinateAtByte(quoteStart).getOrThrow().line
         var physicalStart = context.source.byteAtLineColumn(startLine, 0).getOrThrow()
         var physicalEnd = quoteEnd
-        var plan = childPlan(context, node, editStart, editEnd, 1)
-        if (plan.childStart < 0) {
+        // Removing the trailing separator can join a formerly external block
+        // onto the quote's last physical line. Its old endpoint then stops in
+        // that line, so neither the child nor container is a closed window.
+        let extendsLastLine = quotePhysicalContentEnd(context, quoteEnd) > quoteEnd
+        var plan = if (extendsLastLine) {
+            let parent = context.previous.getOrThrow().parentOf(node.identity.nodeId).getOrThrow().syntax
+            physicalEnd = context.source.byteLength
+            BlockquoteSyntaxState(childStart: -2, fullStart: parent.childPosition(node.identity.nodeId))
+        } else { childPlan(context, node, editStart, editEnd, 1) }
+        if (plan.childStart < 0 && !extendsLastLine) {
             let lines = context.lines(physicalStart, quoteEnd)
             var escaped = lines.isEmpty() || blockquoteContentStart(lines[0].text).isNone()
             for (line in lines) { if (!blockquoteContinues(line.text)) { escaped = true; break } }
@@ -112,6 +121,9 @@ public class BlockquoteEditingFacet <: BlockEditingFacet {
                 let nextStart = context.resolve(node.childAt(i + 1).startAnchor).getOrThrow()
                 context.source.byteAtLineColumn(context.source.coordinateAtByte(nextStart).getOrThrow().line, 0).getOrThrow()
             } else { quoteEnd }
+            if (last <= first || quotePhysicalContentEnd(context, b) > b) {
+                return BlockquoteSyntaxState()
+            }
             // Descend before reading text: a small edit in a nested quote
             // must not materialize that quote's untouched child lines.
             if (owns(child)) {
@@ -135,7 +147,11 @@ public class BlockquoteEditingFacet <: BlockEditingFacet {
         if (plan.childStart >= 0) {
             let parent = tree.raw(plan.parentId).getOrThrow()
             if (plan.childCount == 1) {
-                if (let Some(local) <- tryParseMappedParagraphUnit(context, parent.childAt(plan.childStart), plan.editStart, plan.editEnd)) {
+                let child = parent.childAt(plan.childStart)
+                let attempted = if (child.payload is ListPayload) {
+                    tryParseMappedListUnit(context, child, plan.editStart, plan.editEnd)
+                } else { tryParseMappedParagraphUnit(context, child, plan.editStart, plan.editEnd) }
+                if (let Some(local) <- attempted) {
                     let updates = ArrayList<BlockPayloadUpdate>()
                     for (update in local.payloadUpdates) { updates.add(update) }
                     for (update in blockquoteAncestorRawUpdates(context, plan.parentId, plan.editStart, plan.editEnd)) { updates.add(update) }
@@ -157,7 +173,9 @@ public class BlockquoteEditingFacet <: BlockEditingFacet {
                 revoke(context, removed)
             }
             let children = parseMappedHeadingContributions(context.session, {
-                => withMappedParagraphRaw(context, { => context.session.parseDetachedLines(input) })
+                => withMappedParagraphRaw(context, { => context.session.parseDetachedLines(input) },
+                    mappingIdentity: ((parent.payload as TypedSyntaxPayload).getOrThrow().materializeShallow() as
+                        EditingBlockquoteNode).getOrThrow().rawView.mappingIdentity)
             })
             for (child in children) { freezeMappedBlockquoteRaw(child, input, context.sourceVersion, context.documentId) }
             rebaseHeadingContributions(context.session, children.toArray())
@@ -194,6 +212,15 @@ public class BlockquoteEditingFacet <: BlockEditingFacet {
         context.effects.revokeOwner(node.identity.nodeId)
         for (i in 0..node.childCount) { revoke(context, node.childAt(i)) }
     }
+}
+
+private func quotePhysicalContentEnd(context: BlockEditingContext, at: Int64): Int64 {
+    let source = (context.source as EditableRopeVersion).getOrThrow()
+    let line = source.coordinateAtByte(at).getOrThrow().line
+    var finish = source.byteAtLineColumn(line + 1, 0) ?? source.byteLength
+    if (finish > 0 && source.readByte(finish - 1) == b'\n') { finish -= 1 }
+    if (finish > 0 && source.readByte(finish - 1) == b'\r') { finish -= 1 }
+    return finish
 }
 
 private func quotePrecedingRecovery(node: RawSyntaxNode): ?StandardBlockRecovery {

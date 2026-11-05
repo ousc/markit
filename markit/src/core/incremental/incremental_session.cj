@@ -13,9 +13,6 @@ import markit.core.source.{LineScanner, SourceLine, Utf8StreamDecoder}
 
 public class IncrementalSession {
     private let session: ParseSession
-    private let continuationDispatchTable: ContinuationBlockDispatchTable
-    private let blockDispatchTable: BlockDispatchTable
-    private let paragraphBlockParsers: ArrayList<ParagraphBlockParser>
     private let nodeEmissionFilters: ArrayList<NodeEmissionFilter>
     private let renderRegistry: RenderRegistry
     private let lineScanner = LineScanner()
@@ -33,9 +30,6 @@ public class IncrementalSession {
         renderRegistry: RenderRegistry
     ) {
         this.session = session
-        this.continuationDispatchTable = continuationDispatchTable
-        this.blockDispatchTable = blockDispatchTable
-        this.paragraphBlockParsers = paragraphBlockParsers
         this.nodeEmissionFilters = nodeEmissionFilters
         this.renderRegistry = renderRegistry
         this.kernel = BlockParsingKernel(session, continuationDispatchTable, blockDispatchTable, paragraphBlockParsers, trimNormalizedSpan: false)

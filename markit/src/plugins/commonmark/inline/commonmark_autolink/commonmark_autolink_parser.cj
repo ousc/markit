@@ -1,10 +1,23 @@
 package markit.plugins.commonmark.inline.commonmark_autolink
 
-import markit.core.inline.{InlineParseResult, InlineParser, InlineUtils}
+import markit.core.inline.*
+import markit.core.editing.*
+import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec}
+import markit.plugins.standard.editing.*
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
 
-public class CommonMarkAutolinkParser <: InlineParser {
+public class CommonMarkAutolinkParser <: StandardInlineFacetBase & InlineParser {
+    public CommonMarkAutolinkParser() { super("CommonMarkAutolinkPlugin", "commonmark.commonmark-autolink.v1") }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
+    public override func isOpeningByte(byte: Byte): Bool { return byte == b'<' }
+    public override func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(CommonMarkAutolinkNode(0, SourceSpan.empty(), Url, "", "", ""))) { codec.register(CommonMarkAutolinkNodeCodec()) }
+    }
+    public override func probeEnd(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?Int64 {
+        if (standardInlineEscaped(read, start)) { return None }
+        return matchSyntax(read, slice, start).map({ value => value.end })
+    }
     public prop name: String {
         get() {
             return "CommonMarkAutolinkParser"
@@ -29,41 +42,37 @@ public class CommonMarkAutolinkParser <: InlineParser {
         }
     }
 
-    public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
-        if (endByte - startByte < 4 || input[startByte] != b'<') {
-            return None
-        }
-
-        var end: Int64 = startByte + 1
-        while (end < endByte && input[end] != b'>') {
-            let byte = input[end]
-            if (byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r' || byte == b'<') {
-                return None
-            }
+    private func matchSyntax(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?CommonMarkAutolinkSyntax {
+        if (read(start) != Some(b'<') || read(start + 3).isNone()) { return None }
+        var end = start + 1
+        while (let Some(byte) <- read(end)) {
+            if (byte == b'>') { break }
+            if (byte == b' ' || byte == b'\t' || byte == b'\n' || byte == b'\r' || byte == b'<') { return None }
             end += 1
         }
-        if (end >= endByte || input[end] != b'>') {
-            return None
-        }
-
-        let content = input[startByte + 1..end]
-        let parsed = parseContent(content)
-        if (parsed.isNone()) {
-            return None
-        }
-
-        let info = parsed.getOrThrow()
-        let raw = input[startByte..end + 1]
-        let rawRunes = InlineUtils.countRunes(input, startByte, end + 1)
-        let node = session.attachNode(CommonMarkAutolinkNode(
-            session.allocateNodeId(),
-            InlineUtils.spanWithRunes(baseSpan, 0, raw.size, 0, rawRunes),
-            info.autolinkType,
-            info.url,
-            info.displayText,
-            raw
-        ))
-        return Some(InlineParseResult(node, raw.size, rawRunes))
+        if (read(end) != Some(b'>')) { return None }
+        let finish = end + 1
+        return parseContent(slice(start + 1, end)).map({ info => CommonMarkAutolinkSyntax(finish, info) })
+    }
+    public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
+        let syntax = matchSyntax({ at: Int64 => if (at >= startByte && at < endByte) { Some(input[at]) } else { Option<Byte>.None } }, { first: Int64, last: Int64 => input[first..last] }, startByte)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let raw = input[startByte..value.end]
+        let runes = InlineUtils.countRunes(input, startByte, value.end)
+        let node = session.attachNode(CommonMarkAutolinkNode(session.allocateNodeId(),
+            InlineUtils.spanWithRunes(baseSpan, 0, raw.size, 0, runes), value.info.autolinkType, value.info.url, value.info.displayText, raw))
+        return Some(InlineParseResult(node, raw.size, runes))
+    }
+    public override func parseAttempt(context: InlineAttemptContext, start: Int64): ?InlineParseResult {
+        let read = { at: Int64 => context.readByteOrEnd(at) }
+        if (standardInlineEscaped(read, start)) { return None }
+        let syntax = matchSyntax(read, { first: Int64, last: Int64 => context.view.sliceBytes(first, last) }, start)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let raw = context.view.sliceBytes(start, value.end)
+        let node = context.block.session.attachNode(CommonMarkAutolinkNode(context.block.session.allocateNodeId(),
+            standardInlineSpan(context, start, value.end), value.info.autolinkType, value.info.url, value.info.displayText, raw))
+        standardInlineRaw(context, node, start, value.end)
+        return Some(InlineParseResult(node, value.end - start, context.view.runeOffsetAtByte(value.end) - context.view.runeOffsetAtByte(start)))
     }
 
     private func parseContent(content: String): ?AutolinkInfo {
@@ -161,4 +170,16 @@ public class CommonMarkAutolinkParser <: InlineParser {
 
 private class AutolinkInfo {
     public AutolinkInfo(public let autolinkType: AutolinkType, public let url: String, public let displayText: String) {}
+}
+
+private class CommonMarkAutolinkSyntax {
+    public CommonMarkAutolinkSyntax(public let end: Int64, public let info: AutolinkInfo) {}
+}
+public class CommonMarkAutolinkNodeCodec <: TypedNodeCodec {
+    public prop codecName: String { get() { return "commonmark.commonmark-autolink" } }
+    public func accepts(node: Node): Bool { return node is CommonMarkAutolinkNode }
+    public func createShallow(node: Node): Node {
+        let value = (node as CommonMarkAutolinkNode).getOrThrow()
+        return CommonMarkAutolinkNode(node.id, node.sourceSpan, value.autolinkType, value.url, value.displayText, node.rawContent())
+    }
 }

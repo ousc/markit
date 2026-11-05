@@ -3,7 +3,7 @@ package markit.plugins.standard.block.blockquote
 import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.render.{MarkdownRenderer, RenderRegistry, TextWriter}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.utils.TextRenderUtils
 
 public class BlockquoteMarkdownRenderer <: MarkdownRenderer {

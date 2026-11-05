@@ -2,7 +2,7 @@
 
 `mathtex` is a Cangjie build-time TeX math renderer for Markit.
 
-Its primary goal is to let Markit render inline and block math during build, emit static KaTeX-compatible HTML plus MathML, and avoid requiring browser-side KaTeX JavaScript for supported formulas. It also provides a Typst writer so Markit's Typst path can use the same parsed math AST instead of a separate weak string translator.
+MathTex renders inline and block math during a Markit build. It emits static HTML and MathML using KaTeX CSS classes and fonts. Its Typst writer renders the same parsed math AST for Typst and PDF output.
 
 `mathtex` is not a full KaTeX clone yet. It intentionally follows KaTeX output shape, class names, MathML accessibility model, and behavior tests for the supported subset, while keeping its own typed AST, parser session, and writer implementation.
 
@@ -46,7 +46,7 @@ Supported output modes:
 
 ## Output Contract
 
-HTML output is KaTeX-compatible by default:
+HTML output uses KaTeX CSS classes and fonts:
 
 - root class uses `katex` and also adds `mathtex`;
 - display math adds `katex-display`;
@@ -85,12 +85,11 @@ Implemented parser and writer areas include:
 
 ## Markit Integration Boundary
 
-`mathtex` is intended to replace these weak or runtime-oriented paths for supported formulas:
+Markit uses `MathRenderer` to parse formulas during a build and produce HTML, MathML, or Typst. Inspect `MathRenderResult.supported` and `diagnostics` to display errors for unsupported formulas.
 
-- browser-side KaTeX rendering in generated website pages;
-- Markit's older simplified math-to-Typst translation logic.
+`MathRenderer` uses a shared bounded `MathRenderCache` by default. Matching TeX and display mode reuse a parsed expression, and matching output mode and options reuse its rendered result. Pass `cache: Some(cache)` to use a caller-owned cache.
 
-For unsupported formulas, callers should either keep graceful fallback output or route through a compatibility path. `MathRenderResult.supported` and `diagnostics` are the integration boundary for that decision.
+For editor output, `renderIfCurrent` checks the caller's predicate before and after rendering and returns `None` when the request is obsolete. An obsolete computation can still populate the content cache. Edits that change a formula's TeX are parsed as a new formula.
 
 ## Known Boundaries
 

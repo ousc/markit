@@ -5,11 +5,11 @@
 
 ## 安装与运行
 
-从 release 下载对应平台的预构建二进制后，把可执行文件所在目录加入 `PATH`：
+从 [GitHub Releases](https://github.com/cangjielanguage-tpc/markit/releases) 下载对应平台的 CLI 压缩包后，把可执行文件所在目录加入 `PATH`：
 
 ```bash
 export PATH=/path/to/markit-cli:$PATH
-markit -v
+markit help --command render
 ```
 
 从源码构建：
@@ -20,11 +20,10 @@ markit -v
 git clone https://gitcode.com/Cangjie-TPC/markit.git
 cd markit/markit-cli
 cjpm build
-cp ./target/release/bin/main ./markit
-./markit -v
+./target/release/bin/main help --command render
 ```
 
-二进制文件需要与 `assets`、渲染脚本和主题资源保持同级部署。源码构建后如果要移动可执行文件，请同时移动 `markit-cli/assets` 中的运行资源。
+构建输出位于 `markit-cli/target/release/bin/`，Windows 可执行文件名为 `main.exe`。移动可执行文件时，请同时移动此目录下的 `assets/`。
 
 ## render
 
@@ -45,6 +44,7 @@ markit render -i ./docs -o ./dist -j 4
 | `--output` | `-o` | `./dist` | 输出目录 |
 | `--config` | `-c` | 自动查找 | JSON 配置文件路径 |
 | `--jobs` | `-j` | `1` | 并行渲染任务数；`0` 表示自动使用 CPU 核心数 |
+| `--page` | — | — | website 项目中要单独输出的 Markdown 文件的绝对路径 |
 
 输出格式由 `markit.json` 的 `format` 字段控制：
 
@@ -79,6 +79,12 @@ markit serve -i ./docs -j 4
 | `--jobs` | `-j` | `1` | 并行渲染任务数 |
 
 `serve` 面向 `website` 输出。PDF、Typst 和 Markdown 合并输出请使用 `render`。
+
+## VS Code 预览
+
+GitHub Release 同时提供 `markit-preview-0.1.0.vsix`。在 VS Code 执行 **Extensions: Install from VSIX...** 安装，并将 `markit.executablePath` 设置为 CLI 路径。
+
+插件在本机随机端口监听，启动 `markit worker --client PORT` 后，由 worker 使用仓颉 `std.net.TcpSocket` 主动连接。每次启动的 token 验证完成后，扩展关闭监听端口，并通过已连接的 socket 发送未保存的 Markdown 编辑。插件按 Summary 自动识别文档项目，各项目独立保存预览语言。首屏分批显示，后续编辑更新对应的正文节点；滚动和选区按源码映射同步。操作说明见[插件文档](../../vscode-extension/README.md)，帧协议见 [CLI README](../../markit-cli/README.md#persistent-editor-worker)。
 
 ## 文档目录约定
 
@@ -165,7 +171,7 @@ Summary 使用一级标题作为侧边栏分组，列表链接作为章节：
 markit-cli 在构建阶段处理常见富内容：
 
 - 代码块由 `codehl` 读取 TextMate grammar 和主题生成 HTML，不需要浏览器端 Shiki。
-- 数学公式由 `mathtex` 输出 KaTeX-compatible HTML、MathML 或 Typst。
+- 数学公式由 `mathtex` 输出静态 HTML、MathML 或 Typst。
 - Mermaid 图表由 `mermaid4cj` 输出静态 SVG，不需要浏览器端 Mermaid JS。
 - PDF 通过 Typst 管线生成，网站和 PDF 可以共享同一份 Markdown 源内容。
 

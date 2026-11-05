@@ -56,7 +56,7 @@ public class InlineEditingSnapshot {
     private let changedKeys: Array<String>
     internal let nestedReads: ?InlineNestedReadKeys
     public prop readChanges: Array<String> { get() { return changedKeys.clone() } }
-    internal func readsSemantic(key: String): Bool {
+    public func readsSemantic(key: String): Bool {
         return attempts.hasReadingKey(key) || InlineNestedReadKeys.get(nestedReads, key).isSome()
     }
     internal func semanticKeys(): Array<String> {
@@ -69,18 +69,21 @@ public class InlineEditingSnapshot {
         return result.toArray()
     }
     public prop textPatches: Array<LogicalTextSplice> { get() { return childrenEdit.textSplices } }
+    public func nestedOwner(nodeId: Int64): ?InlineNestedOwner { return InlineNestedOwners.get(nestedOwners, nodeId) }
     internal InlineEditingSnapshot(nestedReads: ?InlineNestedReadKeys, readChanges: Array<String>,
         private let brand: Object, internal let literalOrigins: ?InlineLiteralOrigins,
         internal let nestedOwners: ?InlineNestedOwners,
         public let view: InlineTextView, public let root: RawSyntaxNode,
         public let attempts: InlineAttemptIndex, public let nextAttemptOwner: Int64,
-        public let childrenEdit: BlockRawChildrenEdit, public let semanticOwnerId: Int64) {
+        public let childrenEdit: BlockRawChildrenEdit, public let semanticOwnerId: Int64,
+        internal let inputCounts: ?Array<Int64>) {
         this.nestedReads = nestedReads; this.changedKeys = readChanges.clone()
     }
     internal func belongsTo(expected: Object): Bool { return refEq(brand, expected) }
 }
 
 private class InlineWindowOutput {
+    public var stoppedAt: ?Int64 = None
     public let bundles = ArrayList<PersistentNodeBundle>()
     public let attempts = ArrayList<InlineAttemptRecord>()
     public var nextOwner: Int64
@@ -97,14 +100,10 @@ private class InlineCandidateBoundary {
     public var left: String = ""
     public var right: String = ""
 }
+private class InlineProbePosition { public var value: ?Int64 = None }
 
 private func requireInlineExecution(parser: InlineParser): InlineEditingFacet {
-    if (!parser.supportsIncremental) { throw IllegalArgumentException("Inline parser has no editing declaration") }
-    let facet = (parser.incrementalFacet.getOrThrow() as InlineEditingFacet).getOrThrow()
-    if (!facet.hasStateCodec || !facet.hasEffectRollback || !facet.hasReadEvidence || !facet.hasNodeCodec) {
-        throw IllegalArgumentException("Incomplete inline execution facet")
-    }
-    return facet
+    return declaredInlineImplementation(parser) ?? DefaultInlineImplementation(parser)
 }
 
 public class InlineEditingSession {
@@ -126,10 +125,12 @@ public class InlineEditingSession {
     private func validateGrammar(): Unit {
         if (literal.grammarVersion != literalVersion) { throw IllegalArgumentException("Inline literal grammar changed") }
         for (i in 0..parsers.size) {
-            let current = requireInlineExecution(parsers[i])
-            if (!refEq((current as Object).getOrThrow(), (facets[i] as Object).getOrThrow()) ||
-                current.grammarVersion != grammarVersions[i]) {
-                throw IllegalArgumentException("Inline execution identity changed")
+            let current = declaredInlineImplementation(parsers[i])
+            if (let Some(actual) <- current) {
+                if (!refEq((actual as Object).getOrThrow(), (facets[i] as Object).getOrThrow()) ||
+                    actual.grammarVersion != grammarVersions[i]) { throw IllegalArgumentException("Inline execution identity changed") }
+            } else if (!(facets[i] is DefaultInlineImplementation)) {
+                throw IllegalArgumentException("Inline implementation changed")
             }
         }
     }
@@ -171,15 +172,17 @@ public class InlineEditingSession {
     }
 
     private func parseWindow(block: BlockEditingContext, view: InlineTextView, start: Int64, end: Int64,
-        semanticOwner: Int64, nextOwner: Int64): InlineWindowOutput {
+        semanticOwner: Int64, nextOwner: Int64, inputCounts: ?Array<Int64>,
+        probeStop!: ?(Node, Int64) -> Bool = None): InlineWindowOutput {
         let output = InlineWindowOutput(nextOwner)
         view.runeOffsetAtByte(start)
-        view.runeOffsetAtByte(end)
+        if (probeStop.isNone()) { view.runeOffsetAtByte(end) }
         var cursor = start
         var literalStart = start
         while (cursor < end) {
             var accepted = false
             for (parser in dispatch.candidatesFor(view.readByte(cursor))) {
+                if (!dispatch.allows(parser, inputCounts)) { continue }
                 let candidateAt = cursor
                 let id = parserIdentity(parser)
                 let context = InlineAttemptContext(view, candidateAt, block, output.nextOwner, semanticOwner)
@@ -188,7 +191,12 @@ public class InlineEditingSession {
                 let boundary = InlineCandidateBoundary()
                 let parsed = block.session.parserAttempt({ =>
                     boundary.left = facet.leftContext(context, candidateAt)
-                    let result = facet.parseAttempt(context, candidateAt)
+                    let result = parser.parseIncremental(IncrementalParseRequest<?InlineParseResult>(
+                        { => DefaultInlineImplementation(parser).parseAttempt(context, candidateAt) },
+                        { implementation: IncrementalParserFacet =>
+                            (implementation as InlineEditingFacet).getOrThrow().parseAttempt(context, candidateAt)
+                        }, context: Some(block), source: Some(block.source),
+                        startByte: candidateAt, oldEndByte: view.byteLength, newEndByte: view.byteLength))
                     let exit = if (let Some(value) <- result) { candidateAt + value.consumedBytes } else { candidateAt }
                     boundary.right = facet.rightContext(context, exit)
                     return result
@@ -206,6 +214,14 @@ public class InlineEditingSession {
                     dependencies: evidence.dependencies, dependsOnLength: evidence.dependsOnLength,
                     nodeId: if (let Some(result) <- parsed) { result.node.id } else { -1 }))
                 if (let Some(result) <- parsed) {
+                    if (let Some(stop) <- probeStop) {
+                        // A grammar probe observes actual parser dispatch but
+                        // does not materialize traversed literal text or build
+                        // an unpublished replacement tree.
+                        cursor += consumed; literalStart = cursor; accepted = true
+                        if (stop(result.node, cursor)) { output.stoppedAt = Some(cursor); return output }
+                        break
+                    }
                     appendLiteral(block, view, literalStart, cursor, output)
                     let previous: ?PersistentSyntaxVersion = block.previous.map({ value => (value as PersistentSyntaxVersion).getOrThrow() })
                     let bundle = if (let Some(raw) <- result.rawReplacement) { raw }
@@ -238,8 +254,33 @@ public class InlineEditingSession {
                 view.runeOffsetAtByte(cursor) // rejects malformed/partial scalar boundaries
             }
         }
-        appendLiteral(block, view, literalStart, end, output)
+        if (probeStop.isNone()) { appendLiteral(block, view, literalStart, end, output) }
         return output
+    }
+
+    // Probe the existing observed-view parser loop. All candidate state/effects
+    // are rolled back; reads remain visible through the caller's observed view.
+    public func probeUntil(block: BlockEditingContext, view: InlineTextView, startByte: Int64, endByte: Int64,
+        semanticOwnerId: Int64, stop: (Node, Int64) -> Bool, observeRead!: ?(String) -> Unit = None): ?Int64 {
+        requireContext(block, view); validateGrammar()
+        if (startByte < 0 || endByte < startByte || endByte > view.byteLength || semanticOwnerId < 0) {
+            throw IllegalArgumentException("Invalid inline probe window")
+        }
+        let result = InlineProbePosition(); let scope = view.beginParsingScope(block)
+        let reads = ArrayList<String>()
+        try {
+            block.session.sandboxProbe({ =>
+                // A prefix probe must not observe unrelated trailing input.
+                let output = parseWindow(block, view, startByte, endByte, semanticOwnerId, 0, None, probeStop: Some(stop))
+                result.value = output.stoppedAt
+                for (attempt in output.attempts) {
+                    for (read in attempt.dependencies) { if (!reads.contains(read.key)) { reads.add(read.key) } }
+                }
+                return true
+            })
+            if (let Some(observe) <- observeRead) { for (key in reads) { observe(key) } }
+            validateGrammar(); return result.value
+        } finally { if (let Some(active) <- scope) { active.close() } }
     }
 
     public func parseInitial(block: BlockEditingContext, view: InlineTextView, owner: RawSyntaxNode,
@@ -247,19 +288,22 @@ public class InlineEditingSession {
         requireContext(block, view)
         if (semanticOwnerId < -1) { throw IllegalArgumentException("Invalid inline semantic owner") }
         let semanticOwner = if (semanticOwnerId < 0) { owner.identity.nodeId } else { semanticOwnerId }
-        return block.session.parserAttempt({ => Some(parseInitialCore(block, view, owner, semanticOwner)) }).getOrThrow()
+        let scope = view.beginParsingScope(block)
+        try { return block.session.parserAttempt({ => Some(parseInitialCore(block, view, owner, semanticOwner)) }).getOrThrow() }
+        finally { if (let Some(active) <- scope) { active.close() } }
     }
     private func parseInitialCore(block: BlockEditingContext, view: InlineTextView, owner: RawSyntaxNode,
         semanticOwner: Int64): InlineEditingSnapshot {
         validateGrammar()
-        let output = parseWindow(block, view, 0, view.byteLength, semanticOwner, 0)
+        let inputCounts = dispatch.inputCounts(0, view.byteLength, { at => view.readByte(at) })
+        let output = parseWindow(block, view, 0, view.byteLength, semanticOwner, 0, inputCounts)
         let bundles = output.bundles.toArray()
         let raw = Array<RawSyntaxNode>(bundles.size, { i => bundles[i].root })
         let root = owner.splicingChildren(0, owner.childCount, raw, block.sourceVersion, { a => block.resolve(a) })
         validateGrammar()
         return InlineEditingSnapshot(output.nestedReads, output.readChanges.toArray(), snapshotBrand, output.literalOrigins,
             output.nestedOwners, view, root, InlineAttemptIndex(view.source, view.mappingIdentity, records: output.attempts.toArray()),
-            output.nextOwner, BlockRawChildrenEdit(bundles, [], owner.identity.nodeId, 0, owner.childCount), semanticOwner)
+            output.nextOwner, BlockRawChildrenEdit(bundles, [], owner.identity.nodeId, 0, owner.childCount), semanticOwner, inputCounts)
     }
 
     public func prepare(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
@@ -267,7 +311,9 @@ public class InlineEditingSession {
         requireSnapshot(previous)
         requireContext(block, view)
         validateGrammar()
-        return block.session.parserAttempt({ => Some(prepareCore(previous, block, view, change, [])) }).getOrThrow()
+        let scope = view.beginParsingScope(block)
+        try { return block.session.parserAttempt({ => Some(prepareCore(previous, block, view, change, [])) }).getOrThrow() }
+        finally { if (let Some(active) <- scope) { active.close() } }
     }
 
     public func replaySemantic(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
@@ -284,7 +330,8 @@ public class InlineEditingSession {
         }
         let ordered = readers.toArray()
         sort(ordered, lessThan: { a: InlineAttemptRecord, b: InlineAttemptRecord => a.startByte > b.startByte })
-        return block.session.parserAttempt({ =>
+        let scope = view.beginParsingScope(block)
+        try { return block.session.parserAttempt({ =>
             var staged = previous
             let edits = ArrayList<BlockRawChildrenEdit>()
             let changes = ArrayList<String>(); let changed = HashSet<String>()
@@ -310,11 +357,13 @@ public class InlineEditingSession {
                 let batch = BlockRawChildrenEdit(first.inserted, first.textSplices, first.parentId, first.start,
                     first.deleteCount, following: following.toArray())
                 staged = InlineEditingSnapshot(staged.nestedReads, changes.toArray(), snapshotBrand, staged.literalOrigins,
-                    staged.nestedOwners, view, staged.root, staged.attempts, staged.nextAttemptOwner, batch, staged.semanticOwnerId)
+                    staged.nestedOwners, view, staged.root, staged.attempts, staged.nextAttemptOwner, batch, staged.semanticOwnerId,
+                    staged.inputCounts)
             }
             return Some(replayNested(staged, block, view, changedKeys,
                 initialEdit: if (refEq(staged, previous)) { Option<BlockRawChildrenEdit>.None } else { Some(staged.childrenEdit) }))
-        }).getOrThrow()
+        }).getOrThrow() }
+        finally { if (let Some(active) <- scope) { active.close() } }
     }
 
     private func prepareCore(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
@@ -326,8 +375,20 @@ public class InlineEditingSession {
             view.byteLength - previous.view.byteLength != change.newEndByte - change.oldEndByte) {
             throw IllegalArgumentException("Unproved inline source/view transition")
         }
+        let inputCounts = dispatch.editedInputCounts(previous.inputCounts, previous.view, view, change)
+        if (dispatch.activeParsersChanged(previous.inputCounts, inputCounts)) {
+            // A newly available parser can start before the changed byte.
+            return rebuildWindow(previous, block, view, 0, previous.view.byteLength, view.byteLength, change, inputCounts)
+        }
+        // Semantic changes retry the selected successful syntax unit. Its
+        // unchanged source does not invalidate other parsers' failed physical
+        // lookahead across that unit (which may reach unrelated references).
+        if (semanticReaders.size == 1 && semanticReaders[0].succeeded) {
+            let selected = semanticReaders[0]
+            return rebuildWindow(previous, block, view, selected.startByte, selected.endByte, selected.endByte, change, inputCounts)
+        }
         if (semanticReaders.isEmpty()) {
-            if (let Some(nested) <- prepareNested(previous, block, view, change)) { return nested }
+            if (let Some(nested) <- prepareNested(previous, block, view, change, inputCounts)) { return nested }
         }
         let touched = ArrayList<InlineAttemptRecord>()
         let seenOwners = HashSet<Int64>()
@@ -354,13 +415,14 @@ public class InlineEditingSession {
             if (record.endByte > oldEnd) { oldEnd = record.endByte }
             if (record.readEnd > oldEnd) { oldEnd = record.readEnd }
             }
-            let recovery = InlineRecoveryContext(touched.toArray(), previous.view, view, change)
+            let recovery = InlineRecoveryContext(touched.toArray(), previous.view, view, change, block: Some(block))
             let proof = literal.recoverWindow(recovery).getOrThrow()
             if (proof.startByte < begin) { begin = proof.startByte }
             if (proof.oldEndByte > oldEnd) { oldEnd = proof.oldEndByte }
             if (proof.newEndByte > newEnd) { newEnd = proof.newEndByte }
-            for (facet in facets) {
-            let window = facet.recoverWindow(recovery).getOrThrow()
+            for (i in 0..facets.size) {
+            if (!dispatch.allows(parsers[i], inputCounts)) { continue }
+            let window = facets[i].recoverWindow(recovery).getOrThrow()
             if (window.startByte < begin) { begin = window.startByte }
             if (window.oldEndByte > oldEnd) { oldEnd = window.oldEndByte }
             if (window.newEndByte > newEnd) { newEnd = window.newEndByte }
@@ -380,7 +442,7 @@ public class InlineEditingSession {
             }
             if (!added && begin == beforeBegin && oldEnd == beforeEnd && newEnd == beforeNewEnd) { break }
         }
-        let recovery = InlineRecoveryContext(touched.toArray(), previous.view, view, change)
+        let recovery = InlineRecoveryContext(touched.toArray(), previous.view, view, change, block: Some(block))
         if (begin > change.startByte || oldEnd < change.oldEndByte || newEnd < change.newEndByte ||
             oldEnd > previous.view.byteLength || newEnd > view.byteLength || newEnd - oldEnd != delta) {
             throw IllegalArgumentException("Inline provider returned an invalid recovery proof")
@@ -388,38 +450,54 @@ public class InlineEditingSession {
         var hasNewCandidate = false
         var at = begin
         while (at < newEnd) {
-            if (!dispatch.candidatesFor(view.readByte(at)).isEmpty()) { hasNewCandidate = true; break }
+            if (dispatch.hasCandidate(view.readByte(at), inputCounts)) { hasNewCandidate = true; break }
             at += 1
         }
-        if (literal.offsetsFollowLiteral(previous.view) && semanticReaders.isEmpty() && touched.isEmpty() && !hasNewCandidate && previous.root.childCount == 1) {
-            let node = previous.root.childAt(0)
+        if (semanticReaders.isEmpty() && touched.isEmpty() && !hasNewCandidate) {
+            let sourceStart = block.resolve(previous.view.mapByte(change.startByte, AnchorAffinity.Before).getOrThrow()).getOrThrow()
+            let sourceEnd = block.resolve(previous.view.mapByte(change.oldEndByte, AnchorAffinity.After).getOrThrow()).getOrThrow()
+            for (node in previous.root.overlappingChildren(sourceStart, sourceEnd, { a => block.resolve(a) })) {
             if (InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId)) {
             if (let payload: PersistentTextPayload <- node.payload) {
-                if (payload.rawSpellingFollowsText) {
-                if (let Some(splice) <- literal.splice(payload, recovery)) {
-                    if (splice.startByte == change.startByte && splice.endByte == change.oldEndByte &&
-                        splice.inserted == view.sliceBytes(change.startByte, change.newEndByte)) {
-                    let updated = payload.splice(splice.startByte, splice.endByte, splice.inserted)
+                let left = literal.projectRaw(previous.view, node.startAnchor, block)
+                let right = literal.projectRaw(previous.view, node.endAnchor, block)
+                if (left.isNone() || right.isNone() || begin < left.getOrThrow() || oldEnd > right.getOrThrow()) { continue }
+                let nodeStart = left.getOrThrow(); let nodeEnd = right.getOrThrow()
+                let localRecovery = InlineRecoveryContext(touched.toArray(), previous.view, view, change,
+                    literalStartByte: nodeStart, literalEndByte: nodeEnd, block: Some(block))
+                if (let Some(splice) <- literal.splice(payload, localRecovery)) {
+                    let indexed = splice.replacement.isSome() && literal.canSlicePayload(previous.view) && literal.canSlicePayload(view)
+                    let identity = literal.offsetsFollowLiteral(previous.view) && payload.rawSpellingFollowsText &&
+                        splice.startByte == change.startByte - nodeStart && splice.endByte == change.oldEndByte - nodeStart &&
+                        splice.inserted == view.sliceBytes(change.startByte, change.newEndByte)
+                    if ((indexed || identity) && splice.endByte <= payload.byteLength) {
+                    let updated = splice.replacement ?? payload.splice(splice.startByte, splice.endByte, splice.inserted)
+                    if (updated.byteLength != payload.byteLength - (splice.endByte - splice.startByte) + splice.inserted.size) {
+                        throw IllegalArgumentException("Invalid provider literal replacement geometry")
+                    }
                     let replacement = RawSyntaxNode(node.identity, block.sourceVersion,
-                        anchor(block, view, 0, AnchorAffinity.Before), anchor(block, view, view.byteLength, AnchorAffinity.After), updated)
+                        anchor(block, view, nodeStart, AnchorAffinity.Before),
+                        anchor(block, view, nodeEnd + delta, AnchorAffinity.After), updated)
                     let bundle = PersistentNodeBundle(replacement)
-                    let root = previous.root.withChildMapped(0, replacement, block.sourceVersion, { a => block.resolve(a) })
+                    let position = previous.root.childPosition(node.identity.nodeId)
+                    let root = previous.root.withChildMapped(position, replacement, block.sourceVersion, { a => block.resolve(a) })
                     let index = previous.attempts.splice(change.startByte, change.oldEndByte, change.newEndByte, [], view.source)
                     validateGrammar()
                     return InlineEditingSnapshot(previous.nestedReads, [], snapshotBrand, previous.literalOrigins, previous.nestedOwners, view, root, index, previous.nextAttemptOwner,
-                        BlockRawChildrenEdit([bundle], [LogicalTextSplice(node.identity.nodeId, splice.startByte, splice.endByte, splice.inserted)],
-                            previous.root.identity.nodeId, 0, 1), previous.semanticOwnerId)
+                        BlockRawChildrenEdit([bundle], [LogicalTextSplice(node.identity.nodeId, splice.startByte, splice.endByte, splice.inserted,
+                            utf16Range: Some((payload.utf16OffsetAtByte(splice.startByte).getOrThrow(), payload.utf16OffsetAtByte(splice.endByte).getOrThrow())), sourceRuns: splice.sourceRuns)],
+                            previous.root.identity.nodeId, position, 1), previous.semanticOwnerId, inputCounts)
                 }
                 }
-                }
+            }
             }
             }
         }
-        return rebuildWindow(previous, block, view, begin, oldEnd, newEnd, change)
+        return rebuildWindow(previous, block, view, begin, oldEnd, newEnd, change, inputCounts)
     }
 
     private func prepareNested(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
-        change: InlineEditChange): ?InlineEditingSnapshot {
+        change: InlineEditChange, inputCounts: ?Array<Int64>): ?InlineEditingSnapshot {
         let touched = previous.attempts.query(change.startByte, change.oldEndByte)
         if (touched.size != 1) { return None }
         let record = touched[0]
@@ -452,7 +530,7 @@ public class InlineEditingSession {
             record.mappingIdentity, view.source, record.startByte, record.endByte + delta, record.readStart, record.readEnd + delta,
             true, leftContext: record.leftContext, rightContext: record.rightContext, nestedOwner: record.nestedOwner,
             dependencies: record.dependencies, nodeId: record.nodeId, dependsOnLength: record.dependsOnLength)
-        let index = if (view.source.version == previous.view.source.version) {
+        let index = if (view.source.version == previous.view.source.version && change.oldEndByte == change.newEndByte) {
             previous.attempts.replacingOwners([record.owner], [replacement])
         } else { previous.attempts.splice(change.startByte, change.oldEndByte, change.newEndByte, [replacement], view.source) }
         let root = previous.root.withChildMapped(position, next.root, block.sourceVersion, { a => block.resolve(a) })
@@ -462,7 +540,7 @@ public class InlineEditingSession {
         for (key in next.readChanges) { reads = InlineNestedReadKeys.changed(reads, key, record.nodeId, next.readsSemantic(key)) }
         validateGrammar()
         return Some(InlineEditingSnapshot(reads, next.readChanges, snapshotBrand, previous.literalOrigins, owners, view, root, index,
-            previous.nextAttemptOwner, next.childrenEdit, previous.semanticOwnerId))
+            previous.nextAttemptOwner, next.childrenEdit, previous.semanticOwnerId, inputCounts))
     }
 
     private func replayNested(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
@@ -508,7 +586,7 @@ public class InlineEditingSession {
         let batch = BlockRawChildrenEdit(first.inserted, first.textSplices, first.parentId, first.start, first.deleteCount,
             following: following.toArray())
         return InlineEditingSnapshot(reads, changes.toArray(), snapshotBrand, previous.literalOrigins, holders, view, root, previous.attempts,
-            previous.nextAttemptOwner, batch, previous.semanticOwnerId)
+            previous.nextAttemptOwner, batch, previous.semanticOwnerId, previous.inputCounts)
     }
 
     private func appendMerged(output: InlineWindowOutput, bundle: PersistentNodeBundle,
@@ -536,7 +614,8 @@ public class InlineEditingSession {
     }
 
     private func rebuildWindow(previous: InlineEditingSnapshot, block: BlockEditingContext, view: InlineTextView,
-        syntaxBegin: Int64, syntaxOldEnd: Int64, syntaxNewEnd: Int64, change: InlineEditChange): InlineEditingSnapshot {
+        syntaxBegin: Int64, syntaxOldEnd: Int64, syntaxNewEnd: Int64, change: InlineEditChange,
+        inputCounts: ?Array<Int64>): InlineEditingSnapshot {
         var begin = syntaxBegin; var oldEnd = syntaxOldEnd; var newEnd = syntaxNewEnd
         // Re-decoding a logical literal is not a second source edit. Expand
         // only its materialization unit, after syntax/read closure is stable.
@@ -544,7 +623,7 @@ public class InlineEditingSession {
         let firstB = block.resolve(previous.view.mapByte(oldEnd, AnchorAffinity.After).getOrThrow()).getOrThrow()
         for (node in previous.root.overlappingChildren(firstA, firstB, { key => block.resolve(key) })) {
             if (InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId) &&
-                (!literal.offsetsFollowLiteral(previous.view) ||
+                !literal.canSlicePayload(previous.view) && (!literal.offsetsFollowLiteral(previous.view) ||
                 !(node.payload as PersistentTextPayload).getOrThrow().rawSpellingFollowsText)) {
                 let left = literal.projectRaw(previous.view, node.startAnchor, block).getOrThrow()
                 let right = literal.projectRaw(previous.view, node.endAnchor, block).getOrThrow()
@@ -584,18 +663,21 @@ public class InlineEditingSession {
             let node = affected[0]
             let nodeStart = literal.projectRaw(previous.view, node.startAnchor, block).getOrThrow()
             if (nodeStart < begin) {
-                if (!literal.offsetsFollowLiteral(previous.view) || !InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId)) {
+                if (!InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId)) {
                     throw IllegalArgumentException("Unproved literal prefix coordinates")
                 }
                 let text = (node.payload as PersistentTextPayload).getOrThrow()
+                let prefix = literal.slicePayload(text, previous.view, nodeStart, nodeStart, begin) ??
+                    if (literal.offsetsFollowLiteral(previous.view)) { text.sliced(0, begin - nodeStart) }
+                    else { throw IllegalArgumentException("Unproved literal prefix coordinates") }
                 let raw = RawSyntaxNode(node.identity, block.sourceVersion,
                     anchor(block, view, nodeStart, AnchorAffinity.Before), anchor(block, view, begin, AnchorAffinity.After),
-                    text.sliced(0, begin - nodeStart))
+                    prefix)
                 appendMerged(replacement, PersistentNodeBundle(raw), block, isLiteral: true); prefixOwner = node.identity.nodeId
             }
         }
         for (node in affected) { revokeChanged(block, node) }
-        let parsed = parseWindow(block, view, begin, newEnd, previous.semanticOwnerId, previous.nextAttemptOwner)
+        let parsed = parseWindow(block, view, begin, newEnd, previous.semanticOwnerId, previous.nextAttemptOwner, inputCounts)
         for (bundle in parsed.bundles) {
             appendMerged(replacement, bundle, block, isLiteral: InlineLiteralOrigins.contains(parsed.literalOrigins, bundle.root.identity.nodeId))
             replacement.nestedOwners = InlineNestedOwners.changed(replacement.nestedOwners, bundle.root.identity.nodeId,
@@ -611,13 +693,15 @@ public class InlineEditingSession {
             let node = affected[affected.size - 1]
             let nodeEnd = literal.projectRaw(previous.view, node.endAnchor, block).getOrThrow()
             if (nodeEnd > oldEnd) {
-                if (!literal.offsetsFollowLiteral(previous.view) || !InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId)) {
+                if (!InlineLiteralOrigins.contains(previous.literalOrigins, node.identity.nodeId)) {
                     throw IllegalArgumentException("Unproved literal suffix coordinates")
                 }
                 let text = (node.payload as PersistentTextPayload).getOrThrow()
                 let nodeStart = literal.projectRaw(previous.view, node.startAnchor, block).getOrThrow()
                 let id = if (node.identity.nodeId == prefixOwner) { block.session.allocateNodeId() } else { node.identity.nodeId }
-                let tail = text.sliced(oldEnd - nodeStart, text.byteLength)
+                let tail = literal.slicePayload(text, previous.view, nodeStart, oldEnd, nodeEnd) ??
+                    if (literal.offsetsFollowLiteral(previous.view)) { text.sliced(oldEnd - nodeStart, text.byteLength) }
+                    else { throw IllegalArgumentException("Unproved literal suffix coordinates") }
                 let raw = RawSyntaxNode(SyntaxNodeIdentity(block.documentId, id), block.sourceVersion,
                     anchor(block, view, newEnd, AnchorAffinity.Before),
                     anchor(block, view, nodeEnd + newEnd - oldEnd, AnchorAffinity.After), tail)
@@ -680,15 +764,52 @@ public class InlineEditingSession {
         }
         for (key in parsed.readChanges) { replacement.changedRead(key) }
         var index: InlineAttemptIndex
-        if (view.source.version == previous.view.source.version) {
+        if (view.source.version == previous.view.source.version && change.oldEndByte == change.newEndByte) {
             index = previous.attempts.replacingOwners(retried.toArray(), parsed.attempts.toArray())
         } else {
             index = previous.attempts.replacingOwners(retried.toArray(), []).splice(change.startByte, change.oldEndByte,
                 change.newEndByte, parsed.attempts.toArray(), view.source)
         }
         validateGrammar()
+        var textSplices = Array<LogicalTextSplice>()
+        // Retried failed candidates may leave exactly the same logical Text.
+        // The grammar loop has now proved that the window remains literal;
+        // reuse the provider's existing bounded decoded/raw splice proof so a
+        // preceding patch retaining this ID cannot hide a later staged edit.
+        if (deleteCount > 0 && !bundles.isEmpty()) {
+            let oldNode = previous.root.childAt(spliceStart); let nextNode = bundles[0].root
+            if (oldNode.identity.nodeId == nextNode.identity.nodeId &&
+                InlineLiteralOrigins.contains(previous.literalOrigins, oldNode.identity.nodeId) &&
+                InlineLiteralOrigins.contains(replacement.literalOrigins, nextNode.identity.nodeId)) {
+                if (let payload: PersistentTextPayload <- oldNode.payload) {
+                    let left = literal.projectRaw(previous.view, oldNode.startAnchor, block).getOrThrow()
+                    let right = literal.projectRaw(previous.view, oldNode.endAnchor, block).getOrThrow()
+                    // Replacing a neighboring SoftBreak does not prevent a
+                    // bounded splice of a surviving literal Text.
+                    if (change.startByte >= left && change.oldEndByte <= right) {
+                        let recovery = InlineRecoveryContext(old, previous.view, view, change,
+                            literalStartByte: left, literalEndByte: right, block: Some(block))
+                        if (let Some(splice) <- literal.splice(payload, recovery)) {
+                            let nextText = (nextNode.payload as PersistentTextPayload).getOrThrow()
+                            let indexed = splice.replacement.isSome() && literal.canSlicePayload(previous.view) && literal.canSlicePayload(view)
+                            let identity = literal.offsetsFollowLiteral(previous.view) && payload.rawSpellingFollowsText &&
+                                splice.startByte == change.startByte - left && splice.endByte == change.oldEndByte - left &&
+                                splice.inserted == view.sliceBytes(change.startByte, change.newEndByte)
+                            let rawMatches = if (let Some(mapped) <- splice.replacement) { mapped.rawByteLength == nextText.rawByteLength }
+                                else { nextText.rawSpellingFollowsText }
+                            if ((indexed || identity) && rawMatches && splice.endByte <= payload.byteLength && nextText.byteLength ==
+                                payload.byteLength - (splice.endByte - splice.startByte) + splice.inserted.size) {
+                                textSplices = [LogicalTextSplice(oldNode.identity.nodeId, splice.startByte, splice.endByte, splice.inserted,
+                                    utf16Range: Some((payload.utf16OffsetAtByte(splice.startByte).getOrThrow(), payload.utf16OffsetAtByte(splice.endByte).getOrThrow())), sourceRuns: splice.sourceRuns)]
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        validateGrammar()
         return InlineEditingSnapshot(replacement.nestedReads, replacement.readChanges.toArray(), snapshotBrand, replacement.literalOrigins,
             replacement.nestedOwners, view, root, index, parsed.nextOwner,
-            BlockRawChildrenEdit(bundles, [], previous.root.identity.nodeId, spliceStart, deleteCount), previous.semanticOwnerId)
+            BlockRawChildrenEdit(bundles, textSplices, previous.root.identity.nodeId, spliceStart, deleteCount), previous.semanticOwnerId, inputCounts)
     }
 }

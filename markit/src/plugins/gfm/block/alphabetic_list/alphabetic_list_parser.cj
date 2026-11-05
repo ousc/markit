@@ -1,15 +1,26 @@
 package markit.plugins.gfm.block.alphabetic_list
 
 import std.collection.ArrayList
-import markit.core.block.{BlockFrame, ContinuationBlockParser, ContinueResult}
+import markit.core.block.{BlockFrame, ContinuationBlockParser, ContinuationStartPrefix, ContinueResult}
 import markit.core.nodes.Node
 import markit.core.session.{ParagraphTermination, ParseSession}
 import markit.core.source.{SourceLine, SourceSpan}
 import markit.plugins.gfm.block.BlockLineUtils
 import markit.plugins.standard.block.fenced_code_block.FencedCodeBlockParsingUtils
 import markit.utils.TextRenderUtils
+import markit.core.block.BlockEditingContext
+import markit.core.editing.*
+import markit.core.inline.*
+import markit.plugins.standard.editing.*
+import markit.plugins.standard.block.paragraph.EditingParagraphNode
+import markit.plugins.standard.block.paragraph.withMappedParagraphRaw
+import markit.plugins.standard.block.heading.{parseMappedHeadingContributions, rebaseHeadingContributions}
+
+
 
 public class AlphabeticListParser <: ContinuationBlockParser {
+    private let facet = AlphabeticListEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "AlphabeticListParser"
@@ -42,6 +53,10 @@ public class AlphabeticListParser <: ContinuationBlockParser {
     public func tryStart(session: ParseSession, line: String): ?BlockFrame {
         if (let Some(marker) <- parseMarker(line)) {
             let state = AlphabeticListBlockState(marker, session.currentLineSpan())
+            if (let Some(context) <- session.editingContext) {
+                let syntax = facet.checkpoint(context).getOrThrow(); let closed = standardClosedKernelCheckpoint(session)
+                state.editingRecovery = Some(StandardBlockRecovery(session.checkpoint(), syntax, closed, syntax, closed))
+            }
             state.addItem(marker, session.currentSourceLine())
             return Some(BlockFrame(state))
         }
@@ -86,7 +101,9 @@ public class AlphabeticListParser <: ContinuationBlockParser {
     }
 
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
+        let closingLine = session.currentSourceLine()
         let state = (frame.state as AlphabeticListBlockState).getOrThrow()
+        if (state.editingRecovery.isSome()) { return finalizeEditing(session, state) }
         let node = session.attachNode(AlphabeticListNode(
             session.allocateNodeId(),
             state.sourceSpan,
@@ -119,6 +136,43 @@ public class AlphabeticListParser <: ContinuationBlockParser {
         if (!itemRawContents.isEmpty()) {
             node.setRawContent(String.join(itemRawContents.toArray(), delimiter: ""))
         }
+        session.beginLine(closingLine)
+        return node
+    }
+
+    private func finalizeEditing(session: ParseSession, state: AlphabeticListBlockState): Node {
+        let context = (session.editingContext.getOrThrow() as BlockEditingContext).getOrThrow()
+        let saved = state.editingRecovery.getOrThrow()
+        let recovery = StandardBlockRecovery(session.checkpoint(), saved.syntax, saved.kernel, saved.expectedExit, saved.expectedKernel)
+        let id = session.allocateNodeId(); let children = ArrayList<Node>(); let rawParts = ArrayList<InlineTextView>()
+        var looseItems: Int64 = 0
+        for (at in 0..state.items.size) {
+            let item = state.items[at]; let childId = session.allocateNodeId()
+            let raw = alphabeticListRawView(context, item, at == state.items.size - 1, childId); rawParts.add(raw)
+            let content = MappedInlineTextView([RopeInlineTextView(context.source, item.contentSpan.startByte, item.contentSpan.endByte)],
+                context.source.identity, "alphabetic-list.content:${childId}")
+            var loose: Int64 = 0
+            for (line in item.continuationLines) { if (line.text.trimAscii().isEmpty()) { loose = 1; break } }
+            looseItems += loose
+            let data = AlphabeticListEditingData(raw, recovery, facet, content: Some(content), inlineOnly: item.continuationLines.isEmpty(),
+                contentStart: Some(SourceAnchor(context.source.identity, item.contentSpan.startByte, affinity: AnchorAffinity.Before)), looseItems: loose)
+            let child = session.attachNode(AlphabeticListItemNode(childId, item.sourceSpan, "", item.indent, item.letter, item.delimiter, editingData: Some(data)))
+            parseMappedHeadingContributions(session, { => withMappedParagraphRaw(context, { =>
+                buildItemChildren(session, state, item, child); return ArrayList<Node>()
+            }, mappingIdentity: raw.mappingIdentity) })
+            for (paragraph in child.children) {
+                if (let mapped: EditingParagraphNode <- paragraph) {
+                    let a = standardProjectMappedRaw(raw, SourceAnchor(context.source.identity, mapped.sourceSpan.startByte, affinity: AnchorAffinity.Before), context).getOrThrow()
+                    let b = standardProjectMappedRaw(raw, SourceAnchor(context.source.identity, mapped.sourceSpan.endByte, affinity: AnchorAffinity.After), context).getOrThrow()
+                    mapped.rawMappedView = Some(MappedInlineTextView([InlineTextWindow(raw, a, b)], context.source.identity, "alphabetic-list.paragraph:${mapped.id}"))
+                }
+            }
+            children.add(child)
+        }
+        let raw = MappedInlineTextView(rawParts.toArray(), context.source.identity, "alphabetic-list.raw:${id}")
+        let data = AlphabeticListEditingData(raw, recovery, facet, looseItems: looseItems)
+        let node = session.attachNode(AlphabeticListNode(id, state.sourceSpan, state.tight, state.baseIndent, state.startLetter, state.isUpperCase, state.delimiter, editingData: Some(data)))
+        for (child in children) { node.addChild(child) }; rebaseHeadingContributions(session, children.toArray())
         return node
     }
 
@@ -132,7 +186,7 @@ public class AlphabeticListParser <: ContinuationBlockParser {
             return None
         }
         let delimiterIndex = indent + 1
-        if (delimiterIndex >= line.size || (line[delimiterIndex] != b'.' && line[delimiterIndex] != b')')) {
+        if (delimiterIndex >= line.size || !isAlphabeticListDelimiter(line[delimiterIndex])) {
             return None
         }
         let after = delimiterIndex + 1
@@ -164,8 +218,8 @@ public class AlphabeticListParser <: ContinuationBlockParser {
         var paragraphSpan: ?SourceSpan = None
 
         if (!leadText.isEmpty()) {
-            paragraphLines.add(SourceLine(leadText, item.firstLineSpan))
-            paragraphSpan = Some(item.firstLineSpan)
+            paragraphLines.add(SourceLine(leadText, if (session.editingContext.isSome()) { item.contentSpan } else { item.firstLineSpan }))
+            paragraphSpan = Some(if (session.editingContext.isSome()) { item.contentSpan } else { item.firstLineSpan })
         }
 
         let detachedLines = ArrayList<SourceLine>()
@@ -182,7 +236,7 @@ public class AlphabeticListParser <: ContinuationBlockParser {
                 detachedLines.add(line)
                 continue
             }
-            if (startsDetachedBlock(state, line.text)) {
+            if (startsDetachedBlock(session, state, line.text)) {
                 detachedMode = true
                 detachedLines.add(line)
                 continue
@@ -200,7 +254,10 @@ public class AlphabeticListParser <: ContinuationBlockParser {
         }
 
         if (!paragraphLines.isEmpty() && detachedLines.isEmpty() && paragraphLines.size == 1) {
-            session.appendInlineChildren(itemNode, paragraphLines[0].text, paragraphLines[0].span)
+            if (session.editingContext.isSome()) {
+                let first = ArrayList<SourceLine>(); first.add(paragraphLines[0])
+                itemNode.addChild(session.createParagraphNode(first, paragraphLines[0].span, ParagraphTermination.EndOfInput))
+            } else { session.appendInlineChildren(itemNode, paragraphLines[0].text, paragraphLines[0].span) }
         } else if (!paragraphLines.isEmpty()) {
             let normalized = ArrayList<SourceLine>()
             for (i in 0..paragraphLines.size) {
@@ -225,13 +282,14 @@ public class AlphabeticListParser <: ContinuationBlockParser {
         }
     }
 
-    private func startsDetachedBlock(state: AlphabeticListBlockState, line: String): Bool {
+    private func startsDetachedBlock(session: ParseSession, state: AlphabeticListBlockState, line: String): Bool {
         if (line.trimAscii().isEmpty()) {
             return true
         }
         if (let Some(marker) <- parseMarker(line)) {
             return marker.indent > state.baseIndent
         }
+        if (session.editingContext.isSome()) { return session.startsRegisteredBlock(line) }
         return FencedCodeBlockParsingUtils.detectOpeningFence(line).isSome() ||
             startsNestedHeading(line) ||
             startsNestedDivider(line)
@@ -316,5 +374,13 @@ public class AlphabeticListParser <: ContinuationBlockParser {
     private func renderItemOpeningLine(item: AlphabeticListItemData): String {
         let indent = TextRenderUtils.indentSpaces(item.indent)
         return indent + String.fromUtf8([item.letter]) + String.fromUtf8([item.delimiter]) + " " + item.leadingContent
+    }
+}
+
+private func isAlphabeticListDelimiter(byte: Byte): Bool { return byte == b'.' || byte == b')' }
+
+extend AlphabeticListParser <: ContinuationStartPrefix {
+    public func acceptsSecondStartByte(byte: ?Byte): Bool {
+        return byte.map(isAlphabeticListDelimiter) ?? false
     }
 }

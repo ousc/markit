@@ -2,9 +2,19 @@ package markit.plugins.gfm.block.table
 
 import std.collection.ArrayList
 import markit.core.nodes.Node
-import markit.core.plugin.{Plugin, PluginRegistrar}
+import markit.core.plugin.{Plugin, PluginRegistrar, PostFinalizeProcessor}
+import markit.core.editing.{IncrementalParser, IncrementalParseRequest}
+import markit.core.session.SessionSymbolTableStore
 import markit.plugins.standard.block.divider.DividerNode
 
+private class TableThreeLineFinalizeProcessor <: PostFinalizeProcessor {
+    public TableThreeLineFinalizeProcessor(private let parser: IncrementalParser, private let enabled!: Bool = true) {}
+    public func process(root: Node, _: SessionSymbolTableStore): Unit {
+        if (!enabled) { return }
+        TablePlugin.markThreeLineTables(root)
+    }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return parser.parseIncremental(request) }
+}
 public class TablePlugin <: Plugin {
     public TablePlugin(private let config!: TableConfig = TableConfig()) {}
 
@@ -21,13 +31,10 @@ public class TablePlugin <: Plugin {
     }
 
     public func register(registrar: PluginRegistrar): Unit {
-        registrar.registerContinuationBlockParser(TableParser())
-        if (config.enableThreeLineTable) {
-            registrar.registerNodeBatchProcessor(TableThreeLineProcessor())
-            registrar.registerPostFinalizeProcessor({ root, _ =>
-                markThreeLineTables(root)
-            })
-        }
+        let parser = TableParser(threeLine: config.enableThreeLineTable)
+        registrar.registerContinuationBlockParser(parser)
+        registrar.registerNodeBatchProcessor(TableThreeLineProcessor(execution: Some(parser), enabled: config.enableThreeLineTable))
+        registrar.registerPostFinalizeProcessor(TableThreeLineFinalizeProcessor(parser, enabled: config.enableThreeLineTable))
         registrar.registerHtmlRenderer("Table", TableHtmlRenderer())
         registrar.registerHtmlRenderer("TableRow", TableRowHtmlRenderer())
         registrar.registerHtmlRenderer("TableCell", TableCellHtmlRenderer())
@@ -39,7 +46,7 @@ public class TablePlugin <: Plugin {
         registrar.registerTypstRenderer("TableCell", TableCellTypstRenderer())
     }
 
-    private static func markThreeLineTables(root: Node): Unit {
+    public static func markThreeLineTables(root: Node): Unit {
         mark(root.children)
     }
 

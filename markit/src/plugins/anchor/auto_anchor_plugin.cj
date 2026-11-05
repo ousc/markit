@@ -18,11 +18,6 @@ public class AutoAnchorPlugin <: Plugin {
     }
 
     public func register(registrar: PluginRegistrar): Unit {
-        if (!config.anyEnabled()) {
-            return
-        }
-        registrar.registerPostFinalizeProcessor({ root, _ =>
-            AutoAnchorPostProcessor(config).process(root)
-        })
+        registrar.registerPostFinalizeProcessor(AutoAnchorPostFinalizeProcessor(config))
     }
 }

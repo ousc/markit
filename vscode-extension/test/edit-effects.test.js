@@ -21,7 +21,7 @@ function harness(text = 'Hello there') {
   const body = new Element(), listeners = new Map(), frames = new Map(), ranges = [];
   let sequence = 0;
   const motion = { matches: false, addEventListener(name, listener) { this.listener = listener; }, removeEventListener() {} };
-  const node = { nodeName: 'P', childNodes: [{ nodeType: 3 }], parentElement: null };
+  const node = { nodeName: 'P', childNodes: [{ nodeType: 3, length: text.length, data: text }], parentElement: null };
   node.firstChild = node.childNodes[0];
   Object.defineProperty(node, 'textContent', { get: () => text, set() { throw new Error('Source text mutated'); } });
   const selection = { isCollapsed: true };
@@ -70,6 +70,16 @@ test('selection, complex content, unsafe backgrounds and large edits skip effect
   assert.equal(h.effects.run([{ node: h.node }]), false);
   const large = harness('x'.repeat(257)); assert.equal(large.effects.run([{ node: large.node }]), false);
   assert.equal(large.body.children.length, 0);
+});
+
+test('a giant paragraph is rejected before its content is read', () => {
+  const h = harness(), data = h.node.firstChild;
+  data.length = 262144;
+  Object.defineProperty(data, 'data', { get() { throw new Error('Giant text was read'); } });
+  const guarded = { nodeName: 'P', childNodes: [data], get textContent() { throw new Error('Paragraph was read'); } };
+  assert.equal(h.effects.capture(guarded), undefined);
+  assert.equal(h.effects.run([{ node: guarded }]), false);
+  assert.equal(h.effects.capture(harness().node), 'Hello there');
 });
 
 

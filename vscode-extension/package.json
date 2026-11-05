@@ -93,23 +93,24 @@
         },
         "markit.debounceMs": {
           "type": "number",
-          "default": 120,
-          "minimum": 100,
+          "default": 24,
+          "minimum": 0,
           "maximum": 5000,
-          "description": "Delay before sending unsaved editor changes to the preview snapshot."
+          "description": "Delay before coalescing preview flushes. Editor changes are acknowledged in order without this delay."
         },
         "markit.startupTimeoutMs": {
           "type": "number",
           "default": 120000,
           "minimum": 5000,
           "maximum": 600000,
-          "description": "Maximum time allowed for rendering the current Markdown document."
+          "description": "Maximum time to wait for a worker response, in milliseconds."
         }
       }
     }
   },
   "scripts": {
     "test": "node --test test/*.test.js",
+    "prepackage": "node -e \"require('node:fs').mkdirSync('../target', { recursive: true })\"",
     "package": "vsce package --no-dependencies --out ../target/markit-preview-0.1.0.vsix"
   },
   "devDependencies": {

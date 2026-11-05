@@ -3,7 +3,9 @@ package markit.tests.unit.streaming
 import std.unittest.*
 import std.unittest.testmacro.*
 import markit.Markit
+import markit.core.document.DocumentSnapshot
 import markit.core.incremental.AstPatchKind
+import markit.core.nodes.Node
 import markit.plugins.standard.inline.link.LinkNode
 
 @Test
@@ -53,6 +55,23 @@ class IncrementalStateTests {
         streaming.feed("\n段落\n")
         streaming.finalize()
         @Expect(streaming.snapshot().stableHash(), snapshot.stableHash())
+    }
+
+    @TestCase
+    func documentSnapshotIdLookupKeepsCapturedMembershipAndDuplicateOrder() {
+        let root = Node("Document", id: 0)
+        root.addChild(Node("First", id: 1))
+        let last = Node("Last", id: 1)
+        root.addChild(last)
+        let snapshot = DocumentSnapshot(root)
+
+        root.children.clear()
+        root.addChild(Node("Replacement", id: 1))
+        root.addChild(Node("New", id: 2))
+
+        @Expect(refEq(snapshot.nodeById(1).getOrThrow(), last), true)
+        @Expect(snapshot.nodeById(2).isNone(), true)
+        @Expect(snapshot.nodeCount(), 3)
     }
 
     @TestCase

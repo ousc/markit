@@ -14,7 +14,7 @@ public class LinkHtmlRenderer <: HtmlRenderer {
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (let link: LinkNode <- node) {
-            let (resolvedUrl, error) = resolver.resolve(link.url, LinkRenderUtils.extractText(node))
+            let (resolvedUrl, error) = LinkRenderUtils.resolve(node, resolver)
             out.raw("<a href=\"")
             out.raw(HtmlEscaper.escape(resolvedUrl))
             out.raw("\"")

@@ -15,7 +15,7 @@ Markit 是一套使用仓颉编写的 Markdown 解析、渲染与发布工具。
 - 构建期完成仓颉/TextMate 代码高亮、TeX 数学公式和 Mermaid SVG 渲染
 - `serve` 集成 `live-server`，支持文件监听和热重载
 - 支持批量渲染、导航与主题配置、搜索索引和静态资源
-- 提供适合流式和 AI 输出 Markdown 的增量/session API
+- 支持流式 Markdown 的追加解析，以及实时预览所需的文档编辑会话
 
 ## 项目结构
 
@@ -57,9 +57,12 @@ cjpm build
 
 带标签的发布版本提供 Linux x64、macOS x64、macOS arm64 和 Windows x64 压缩包。每个压缩包都包含 `markit` 可执行文件及所需的 `assets` 目录，请从 [Releases 页面](https://github.com/cangjielanguage-tpc/markit/releases) 下载。
 
+同一发布版本还提供 `markit-preview-0.1.0.vsix`。在 VS Code 执行 **Extensions: Install from VSIX...** 安装，并将 `markit.executablePath` 配置为下载的 CLI。预览操作见[插件说明](vscode-extension/README.md)。
+
 ## 文档与许可证
 
 - [用户文档](docs/markit.md)
 - [库结构说明](docs/libraries/project-map.md)
-- [API 参考](docs/api-reference/README.md)
+- [流式解析与文档编辑会话](docs/advanced/streaming-incremental.md)
+- [API 参考](docs/api-reference/index.md)
 - 本项目采用 [Apache License 2.0 许可证](LICENSE)。

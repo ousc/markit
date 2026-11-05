@@ -1,15 +1,13 @@
 'use strict';
 
-// One in-flight update, with at most one trailing value per changed file. A
-// quiet period debounces bursts; maxWait prevents continuous typing starving
-// the preview; minInterval limits process starts even for fast renders.
+// Flush requests only. Source batches have a separate ordered ACK queue.
 class EditScheduler {
-  constructor({ run, onError = () => {}, debounceMs = 120, clock = globalThis }) {
+  constructor({ run, onError = () => {}, debounceMs = 24, clock = globalThis }) {
     this.run = run;
     this.onError = onError;
-    this.delay = Math.max(100, Number(debounceMs) || 120);
-    this.interval = Math.max(this.delay, 250);
-    this.maxWait = Math.max(this.delay, 500);
+    this.delay = Math.min(5000, Math.max(0, Number.isFinite(Number(debounceMs)) ? Number(debounceMs) : 24));
+    this.interval = this.delay;
+    this.maxWait = Math.max(this.delay, 120);
     this.clock = clock;
     this.pending = new Map();
     this.lastStart = -Infinity;
@@ -54,8 +52,7 @@ class EditScheduler {
   pause() {
     this.paused = true;
     this.clearTimer();
-    // A hidden view cancels its native child; retain the canceled edit unless a
-    // newer value for that file is already pending.
+    // Retain a canceled flush; never store or replace source edits here.
     if (this.active && !this.pending.has(this.active[0])) this.pending.set(...this.active);
   }
   resume() { this.paused = false; this.arm(); }

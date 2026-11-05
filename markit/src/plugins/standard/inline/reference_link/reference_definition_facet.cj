@@ -3,7 +3,9 @@ package markit.plugins.standard.inline.reference_link
 import std.collection.ArrayList
 import markit.core.block.*
 import markit.core.editing.*
-import markit.core.nodes.{Node, RawSyntaxNode, MaterializableNodePayload}
+import markit.core.nodes.{Node, RawSyntaxNode, MaterializableNodePayload, NodeExportProjection}
+import markit.core.document.PersistentDocumentVersion
+import markit.core.session.OwnedEffectSnapshot
 import markit.plugins.standard.editing.recoverStandardMappedAncestor
 
 private class ReferenceDefinitionState <: IncrementalStatePayload {
@@ -12,6 +14,10 @@ private class ReferenceDefinitionState <: IncrementalStatePayload {
 }
 
 public class ReferenceDefinitionFacet <: BlockEditingFacet {
+    public func captureExportProjection(_: PersistentDocumentVersion, _: OwnedEffectSnapshot,
+        _: Array<String>, _: ?NodeExportProjection, _: Array<Int64>): ?NodeExportProjection {
+        return Some(ReferenceDefinitionExportProjection())
+    }
     public prop owner: String { get() { return "ReferenceLinkPlugin" } }
     public prop grammarVersion: String { get() { return "reference-definition-v1" } }
     public prop hasStateCodec: Bool { get() { return true } }
@@ -37,7 +43,10 @@ public class ReferenceDefinitionFacet <: BlockEditingFacet {
     public func readDependencies(): ArrayList<IncrementalReadDependency> { return ArrayList<IncrementalReadDependency>() }
     public func syntaxReadKeys(_: RawSyntaxNode): ?Array<String> { return Some([]) }
     public func owns(node: RawSyntaxNode): Bool {
-        if (let typed: MaterializableNodePayload <- node.payload) { return typed.materializeShallow() is ReferenceDefinitionNode }
+        if (let typed: MaterializableNodePayload <- node.payload) {
+            if ((typed.materializedKind ?? "LinkDefinition") != "LinkDefinition") { return false }
+            return typed.materializeShallow() is ReferenceDefinitionNode
+        }
         return false
     }
     public func recover(context: BlockEditingContext, node: RawSyntaxNode, editStart: Int64, editEnd: Int64): ?BlockRecoveryUnit {
@@ -81,6 +90,22 @@ public class ReferenceDefinitionFacet <: BlockEditingFacet {
         context.effects.add(OwnedSemanticEffect(value.id, referenceSemanticKey(value.label),
             LinkDefinition(value.url, value.title, anchor: Some(SourceAnchor(context.source.identity, span,
                 affinity: AnchorAffinity.After))), span))
+    }
+}
+
+// The original emission filter only filters document-level definitions.
+// Detached block grammars retain nested definition nodes. Keep every source
+// fact in the persistent tree and reproduce that exact full-export boundary.
+private class ReferenceDefinitionExportProjection <: NodeExportProjection {
+    public prop owner: String { get() { return "ReferenceLinkPlugin" } }
+    public func project(root: Node): Unit {
+        pruneUnresolvedReferenceLabels(root)
+        if (root.kind != "Document") { return }
+        var at = root.children.size
+        while (at > 0) {
+            at -= 1
+            if (root.children[at].kind == "LinkDefinition") { root.children.remove(at: at) }
+        }
     }
 }
 

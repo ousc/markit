@@ -8,6 +8,21 @@ import markit.core.source.{SourceLine, SourceSpan, SyntheticSourceBuilder}
 @Test
 class SyntheticSourceTests {
     @TestCase
+    func endExclusiveNewlineStopsBeforeTheNextRemovedPrefixAndEmptySpanStaysOrdered() {
+        let lines = ArrayList<SourceLine>()
+        // Physical "> a\r\n>\r\n> b": second prefix begins at byte5/rune4.
+        lines.add(SourceLine("a", SourceSpan(0, 3, 0, 3), terminated: true))
+        lines.add(SourceLine("", SourceSpan(5, 6, 4, 5), terminated: true))
+        lines.add(SourceLine("b", SourceSpan(8, 11, 6, 9)))
+        let synthetic = SyntheticSourceBuilder.build(lines)
+        let newline = synthetic.mapSpan(SourceSpan(1, 2, 1, 2))
+        @Expect(newline.startByte, 3); @Expect(newline.endByte, 5)
+        @Expect(newline.startRune, 3); @Expect(newline.endRune, 4)
+        let empty = synthetic.mapSpan(SourceSpan(2, 2, 2, 2))
+        @Expect(empty.startByte, 6); @Expect(empty.endByte, 6)
+        @Expect(empty.startRune, 5); @Expect(empty.endRune, 5)
+    }
+    @TestCase
     func restoresPerLineByteAndRuneOriginsAfterPrefixRemoval() {
         let lines = ArrayList<SourceLine>()
         // Different stripped prefixes, a CRLF gap, and multi-byte characters.

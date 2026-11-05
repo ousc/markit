@@ -5,6 +5,8 @@ import std.collection.{ArrayList, HashMap}
 public class InlineDispatchTable {
     private let byStartByte = HashMap<Byte, ArrayList<InlineParser>>()
     private let emptyCandidates = ArrayList<InlineParser>()
+    private let requiredBytes = ArrayList<Byte>(0)
+    private let requirements = ArrayList<(InlineParser, Array<Int64>)>(0)
 
     // Editing opts into a frozen inventory. Ordinary parsing keeps its
     // existing buckets and does not allocate an editing index or recorder.
@@ -24,6 +26,20 @@ public class InlineDispatchTable {
     }
 
     public func register(parser: InlineParser): Unit {
+        if (let filter: InlineInputRequirement <- parser) {
+            let required = filter.requiredInputBytes
+            if (!required.isEmpty()) {
+                let indices = Array<Int64>(required.size, { i =>
+                    let byte = required[i]
+                    for (index in 0..requiredBytes.size) {
+                        if (requiredBytes[index] == byte) { return index }
+                    }
+                    requiredBytes.add(byte)
+                    return requiredBytes.size - 1
+                })
+                requirements.add((parser, indices))
+            }
+        }
         for (b in parser.startBytes) {
             if (!byStartByte.contains(b)) {
                 byStartByte[b] = ArrayList<InlineParser>()
@@ -37,6 +53,60 @@ public class InlineDispatchTable {
             return bucket
         }
         return emptyCandidates
+    }
+
+    internal func inputCounts(start: Int64, end: Int64, read: (Int64) -> Byte): ?Array<Int64> {
+        if (requiredBytes.isEmpty()) { return None }
+        let counts = Array<Int64>(requiredBytes.size, repeat: 0)
+        countInputBytes(counts, start, end, read, 1)
+        return Some(counts)
+    }
+
+    internal func editedInputCounts(previous: ?Array<Int64>, old: InlineTextView, next: InlineTextView,
+        change: InlineEditChange): ?Array<Int64> {
+        if (let Some(counts) <- previous) {
+            if (change.startByte == change.oldEndByte && change.startByte == change.newEndByte) { return previous }
+            let updated = counts.clone()
+            countInputBytes(updated, change.startByte, change.oldEndByte, { at => old.readByte(at) }, -1)
+            countInputBytes(updated, change.startByte, change.newEndByte, { at => next.readByte(at) }, 1)
+            return Some(updated)
+        }
+        return inputCounts(0, next.byteLength, { at => next.readByte(at) })
+    }
+
+    private func countInputBytes(counts: Array<Int64>, start: Int64, end: Int64, read: (Int64) -> Byte,
+        delta: Int64): Unit {
+        for (at in start..end) {
+            let byte = read(at)
+            for (i in 0..requiredBytes.size) {
+                if (byte == requiredBytes[i]) { counts[i] += delta; break }
+            }
+        }
+    }
+
+    internal func allows(parser: InlineParser, input: ?Array<Int64>): Bool {
+        if (let Some(counts) <- input) {
+            for ((candidate, indices) in requirements) {
+                if (refEq((candidate as Object).getOrThrow(), (parser as Object).getOrThrow())) {
+                    for (index in indices) { if (counts[index] > 0) { return true } }
+                    return false
+                }
+            }
+        }
+        return true
+    }
+
+    internal func activeParsersChanged(before: ?Array<Int64>, after: ?Array<Int64>): Bool {
+        for ((parser, _) in requirements) {
+            if (allows(parser, before) != allows(parser, after)) { return true }
+        }
+        return false
+    }
+
+    internal func hasCandidate(byte: Byte, input: ?Array<Int64>): Bool {
+        if (input.isNone()) { return byStartByte.contains(byte) }
+        for (parser in candidatesFor(byte)) { if (allows(parser, input)) { return true } }
+        return false
     }
 
     public func mayHaveCandidates(text: String): Bool {
@@ -55,12 +125,16 @@ public class InlineDispatchTable {
     }
 
     public func scanRange(text: String, startByte: Int64, endByte: Int64): InlineScanSummary {
+        return scanInput(text, startByte, endByte, None)
+    }
+
+    internal func scanInput(text: String, startByte: Int64, endByte: Int64, input: ?Array<Int64>): InlineScanSummary {
         var runeCount: Int64 = 0
         var mayHaveCandidates = false
         var index = startByte
         while (index < endByte) {
             let byte = text[index]
-            if (!mayHaveCandidates && byStartByte.contains(byte)) {
+            if (!mayHaveCandidates && hasCandidate(byte, input)) {
                 mayHaveCandidates = true
             }
             let width = InlineUtils.nextRuneByteSize(text, index)

@@ -16,7 +16,8 @@ public class AlphabeticListItemNode <: Node {
         content: String,
         indentLevel: Int64,
         letter: Byte,
-        delimiter: Byte
+        delimiter: Byte,
+        public let editingData!: ?AlphabeticListEditingData = None
     ) {
         super("AlphabeticListItem", id: id, sourceSpan: sourceSpan, literal: content)
         this.content = content
@@ -32,6 +33,11 @@ public class AlphabeticListItemNode <: Node {
         get() {
             return "AlphabeticListItemNode"
         }
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

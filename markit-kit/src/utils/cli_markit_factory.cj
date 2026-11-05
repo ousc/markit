@@ -23,6 +23,21 @@ public class CliMarkitFactory {
         headingSlugPathLabels!: Bool = false,
         htmlInlineMarkdownParsing!: Bool = true
     ): Markit {
+        return buildConfigured(config, linkConfig, currentPagePath, headingInitialState,
+            headingNumberingOverride, headingSlugPathLabels, htmlInlineMarkdownParsing, fencedCodeConfig(config))
+    }
+
+    protected static func buildWorkspaceIndex(config: RenderConfig, linkConfig: LinkConfig, page: String,
+        summary: Bool): Markit {
+        let fence = FencedCodeBlockConfig(enableGroup: config.codeblockGroupEnabled, enableCodehl: false,
+            enableMermaid: false, targetLanguage: config.i18nConfig?.targetLanguage ?? "", autoAnchor: config.codeBlockAutoAnchor)
+        let numbering: ?HeadingNumberingConfig = if (summary) { Some(HeadingNumberingConfig(enabled: false)) } else { None }
+        return buildConfigured(config, Some(linkConfig), page, Option<Array<Int64>>.None, numbering, false, !summary, fence)
+    }
+
+    private static func buildConfigured(config: RenderConfig, linkConfig: ?LinkConfig, currentPagePath: String,
+        headingInitialState: ?Array<Int64>, headingNumberingOverride: ?HeadingNumberingConfig,
+        headingSlugPathLabels: Bool, htmlInlineMarkdownParsing: Bool, fence: FencedCodeBlockConfig): Markit {
         let baseHeadingConfig = headingNumberingOverride ?? defaultHeadingNumberingConfig(config)
         let state = headingInitialState ?? defaultHeadingState(config)
         let effectiveHeadingConfig = withHeadingState(baseHeadingConfig, state)
@@ -45,19 +60,7 @@ public class CliMarkitFactory {
                         enablePathLabels: headingSlugPathLabels
                     ),
                     linkConfig: effectiveLinkConfig,
-                    fencedCodeBlockConfig: FencedCodeBlockConfig(
-                        enableGroup: config.codeblockGroupEnabled,
-                        theme: config.codeBlockTheme,
-                        lightTheme: config.codeBlockLightTheme,
-                        darkTheme: config.codeBlockDarkTheme,
-                        enableCodehl: config.codeBlockHighlightEnabled,
-                        targetLanguage: config.i18nConfig?.targetLanguage ?? "",
-                        codehlGrammarDirs: config.codeBlockGrammarDirs,
-                        codehlThemeDirs: config.codeBlockThemeDirs,
-                        codehlLanguages: config.codeBlockLanguages,
-                        codehlAliases: config.codeBlockAliases,
-                        autoAnchor: config.codeBlockAutoAnchor
-                    ),
+                    fencedCodeBlockConfig: fence,
                     listConfig: ListConfig(autoAnchor: config.listAutoAnchor),
                     mathBlockConfig: MathBlockConfig(autoAnchor: config.mathAutoAnchor),
                     tableConfig: TableConfig(enableThreeLineTable: config.tableThreeLine, autoAnchor: config.tableAutoAnchor),
@@ -66,6 +69,24 @@ public class CliMarkitFactory {
                 )
             )
             .use(i18nPlugin)
+    }
+
+    // The persistent project reconfiguration path and the original factory
+    // consume exactly the same existing configuration mapping.
+    public static func fencedCodeConfig(config: RenderConfig): FencedCodeBlockConfig {
+        return FencedCodeBlockConfig(
+            enableGroup: config.codeblockGroupEnabled,
+            theme: config.codeBlockTheme,
+            lightTheme: config.codeBlockLightTheme,
+            darkTheme: config.codeBlockDarkTheme,
+            enableCodehl: config.codeBlockHighlightEnabled,
+            targetLanguage: config.i18nConfig?.targetLanguage ?? "",
+            codehlGrammarDirs: config.codeBlockGrammarDirs,
+            codehlThemeDirs: config.codeBlockThemeDirs,
+            codehlLanguages: config.codeBlockLanguages,
+            codehlAliases: config.codeBlockAliases,
+            autoAnchor: config.codeBlockAutoAnchor
+        )
     }
 
     public static func buildSummaryParser(config: RenderConfig): Markit {

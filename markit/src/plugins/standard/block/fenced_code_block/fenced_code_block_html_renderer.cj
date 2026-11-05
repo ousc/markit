@@ -2,7 +2,7 @@ package markit.plugins.standard.block.fenced_code_block
 
 import markit.core.nodes.Node
 import markit.core.render.{HtmlEscaper, HtmlRenderer, HtmlWriter, RenderRegistry}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 
 public class FencedCodeBlockHtmlRenderer <: HtmlRenderer {
     public FencedCodeBlockHtmlRenderer(private let config!: FencedCodeBlockConfig = FencedCodeBlockConfig()) {}
@@ -15,8 +15,16 @@ public class FencedCodeBlockHtmlRenderer <: HtmlRenderer {
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (let fenced: FencedCodeBlockNode <- node) {
+            if (let Some(current) <- fenced.renderingConfig) {
+                if (!refEq(current, config)) { FencedCodeBlockHtmlRenderer(config: current).writeHtml(node, out, registry); return }
+            }
             if (!fenced.fileGroups.isEmpty()) {
                 writeGroupedBlocks(fenced, out, registry)
+            } else if (FencedCodeBlockMermaidRenderer.accepts(fenced, config)) {
+                writeAnchorWrapperOpen(node, out)
+                if (let Some(html) <- node.string("mermaid4cj.html")) { out.raw(html) }
+                else { out.raw(FencedCodeBlockMermaidRenderer.renderContent(fenced.literal, fenced.id)) }
+                writeAnchorWrapperClose(node, out)
             } else {
                 writeSingleBlock(
                     fenced,
@@ -36,38 +44,36 @@ public class FencedCodeBlockHtmlRenderer <: HtmlRenderer {
     }
 
     private func writeGroupedBlocks(node: FencedCodeBlockNode, out: HtmlWriter, registry: RenderRegistry): Unit {
+        let filenames = Array<String>(node.fileGroups.size, { i => node.fileGroups[i].filename })
+        writeGroupContainers(node, filenames, out, registry, { index, writer =>
+            let group = node.fileGroups[index]
+            writeSingleBlock(node, group.language, group.highlightLines, group.i18nLines, group.content, writer, registry,
+                allowCodehlHtml: true)
+        })
+    }
+    public func writeGroupContainers(node: Node, filenames: Array<String>, out: HtmlWriter, registry: RenderRegistry,
+        renderPanel: (Int64, HtmlWriter) -> Unit): Unit {
         out.raw("<div class=\"code-block-group${registry.htmlClassSuffix(node)}\">")
         out.raw("<div class=\"code-tabs\">")
-        for (index in 0..node.fileGroups.size) {
-            let group = node.fileGroups[index]
+        for (index in 0..filenames.size) {
             let activeClass = if (index == 0) { " active" } else { "" }
-            let fileIconClass = iconClass(group.filename)
+            let fileIconClass = iconClass(filenames[index])
             out.raw("<button class=\"code-tab${activeClass}\" data-tab=\"${index}\">")
             if (!fileIconClass.isEmpty()) {
                 out.raw("<span class=\"file-icon ${fileIconClass}\"></span>")
             }
             out.raw("<span class=\"file-name\">")
-            out.text(group.filename)
+            out.text(filenames[index])
             out.raw("</span>")
             out.raw("</button>")
         }
         out.raw("</div>")
 
         out.raw("<div class=\"code-panels\">")
-        for (index in 0..node.fileGroups.size) {
-            let group = node.fileGroups[index]
+        for (index in 0..filenames.size) {
             let activeClass = if (index == 0) { " active" } else { "" }
             out.raw("<div class=\"code-panel${activeClass}\" data-panel=\"${index}\">")
-            writeSingleBlock(
-                node,
-                group.language,
-                group.highlightLines,
-                group.i18nLines,
-                group.content,
-                out,
-                registry,
-                allowCodehlHtml: true
-            )
+            renderPanel(index, out)
             out.raw("</div>")
         }
         out.raw("</div>")
@@ -96,6 +102,10 @@ public class FencedCodeBlockHtmlRenderer <: HtmlRenderer {
             writeAnchorWrapperClose(node, out)
             return
         }
+        writePlainBlock(node, language, highlightLines, i18nLines, { writer => writer.text(content) }, out, registry)
+    }
+    private func writePlainBlock(node: Node, language: String, highlightLines: String, i18nLines: String,
+        renderContent: (HtmlWriter) -> Unit, out: HtmlWriter, registry: RenderRegistry): Unit {
         out.raw("<pre${AnchorRenderUtils.htmlAttributes(node, registry)}><code")
         if (!language.isEmpty()) {
             out.raw(" class=\"language-${HtmlEscaper.escape(language)}\"")
@@ -107,8 +117,17 @@ public class FencedCodeBlockHtmlRenderer <: HtmlRenderer {
             out.raw(" data-i18n-lines=\"${HtmlEscaper.escape(i18nLines)}\"")
         }
         out.raw(">")
-        out.text(content)
+        renderContent(out)
         out.raw("</code></pre>")
+    }
+
+    public func writeServiceGroup(node: Node, language: String, highlights: String, translations: String,
+        lightHtml: String, darkHtml: String, useCodehl: Bool, out: HtmlWriter, registry: RenderRegistry): Unit {
+        if (useCodehl) {
+            writeAnchorWrapperOpen(node, out); writeDualThemeHtml(lightHtml, darkHtml, out); writeAnchorWrapperClose(node, out)
+        } else {
+            writePlainBlock(node, language, highlights, translations, { writer => writer.raw(lightHtml) }, out, registry)
+        }
     }
 
     private func writeMermaidHtml(node: Node, out: HtmlWriter): Bool {

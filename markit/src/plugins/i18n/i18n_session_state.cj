@@ -2,7 +2,7 @@ package markit.plugins.i18n
 
 import std.collection.ArrayList
 import markit.core.nodes.Node
-import markit.core.session.{ParseSession, SessionState, SessionStateSnapshot}
+import markit.core.session.{ParseSession, SessionState, SessionStateSnapshot, SessionStatePayload, RestorableSessionStateSnapshot}
 import markit.plugins.gfm.block.BlockLineUtils
 import markit.plugins.i18n.config.I18nConfig
 
@@ -61,7 +61,26 @@ public class I18nSessionState <: SessionState {
     }
 
     public func snapshot(): SessionStateSnapshot {
-        return SessionStateSnapshot(I18nPlugin.stateKey.dynamicName)
+        // The editing kernel retains unfiltered syntax. Its language/list
+        // structure is projected from immutable nodes, so these legacy mutable
+        // emission queues stay empty and are never aliased into checkpoints.
+        if (!supportsStateRestore) { return SessionStateSnapshot(I18nPlugin.stateKey.dynamicName) }
+        let key = "${defaultLanguage}:${targetLanguage}"
+        return RestorableSessionStateSnapshot(I18nPlugin.stateKey.dynamicName, 0, key, I18nEmptyEmissionState(key))
+    }
+    public prop supportsStateRestore: Bool {
+        get() { return pendingTopLevelLists.isEmpty() && pendingDefaultAttachments.isEmpty() }
+    }
+    public func restoreSnapshot(saved: SessionStateSnapshot): Bool {
+        let key = "${defaultLanguage}:${targetLanguage}"
+        if (saved.dynamicName != I18nPlugin.stateKey.dynamicName || saved.sourceVersion != 0 || saved.contextFingerprint != key) { return false }
+        if (let Some(value) <- saved.payloadCopy()) {
+            if (let state: I18nEmptyEmissionState <- value) {
+                if (state.key != key) { return false }
+                reset(); return true
+            }
+        }
+        return false
     }
 
     private func handleI18nBlock(session: ParseSession, block: Node): Bool {
@@ -445,4 +464,10 @@ private class I18nPendingList {
 
 private class I18nPendingAttachment {
     public I18nPendingAttachment(public let node: Node) {}
+}
+
+private class I18nEmptyEmissionState <: SessionStatePayload {
+    public I18nEmptyEmissionState(public let key: String) {}
+    public prop fingerprint: String { get() { return "i18n.raw-syntax:${key}:empty-emission-queues" } }
+    public func detachedCopy(): SessionStatePayload { return this }
 }

@@ -61,11 +61,32 @@ public struct OwnedSemanticEffect {
 // source coordinates. The containing snapshot supplies document/version.
 // Consumers validate scalar boundaries and old payload length before applying.
 public struct LogicalTextSplice {
-    public LogicalTextSplice(public let nodeId: Int64, public let startByte: Int64,
-        public let endByte: Int64, public let inserted: String) {
+    public let insertedUtf16Length: Int64
+    public let nodeId: Int64
+    public let startByte: Int64
+    public let endByte: Int64
+    public let inserted: String
+    public let utf16Range: ?(Int64, Int64)
+    private let mappedRuns: ?Array<(Int64, Int64, Int64, Int64)>
+    public prop sourceRuns: ?Array<(Int64, Int64, Int64, Int64)> { get() { return mappedRuns.map({ values => values.clone() }) } }
+    public LogicalTextSplice(nodeId: Int64, startByte: Int64,
+        endByte: Int64, inserted: String, utf16Range!: ?(Int64, Int64) = None,
+        sourceRuns!: ?Array<(Int64, Int64, Int64, Int64)> = None) {
+        this.nodeId = nodeId; this.startByte = startByte; this.endByte = endByte; this.inserted = inserted
+        this.utf16Range = utf16Range; this.mappedRuns = sourceRuns.map({ values => values.clone() })
         if (nodeId < 0 || startByte < 0 || endByte < startByte) {
             throw IllegalArgumentException("Invalid logical Text splice")
         }
+        if (let Some((a, b)) <- utf16Range) {
+            if (a < 0 || b < a) { throw IllegalArgumentException("Invalid logical UTF-16 splice") }
+        }
+        var at: Int64 = 0; var count: Int64 = 0
+        while (at < inserted.size) {
+            let byte = inserted[at]
+            let width: Int64 = if (byte < 0x80) { 1 } else if (byte < 0xE0) { 2 } else if (byte < 0xF0) { 3 } else { 4 }
+            count += if (width == 4) { 2 } else { 1 }; at += width
+        }
+        this.insertedUtf16Length = count
     }
 }
 

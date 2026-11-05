@@ -4,7 +4,16 @@ import seajson.JsonWriter
 import markit.core.nodes.Node
 import markit.core.source.SourceSpan
 
-public class UnorderedListNode <: Node {
+public class UnorderedListNode <: Node & EditingListCarrier {
+    private var savedListData: ?ListEditingData = None
+    public mut prop listData: ?ListEditingData {
+        get() { return savedListData }
+        set(value) { savedListData = value }
+    }
+    public override func rawContent(): String {
+        if (let Some(data) <- listData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
+    }
     public let tight: Bool
     public let baseIndent: Int64
 

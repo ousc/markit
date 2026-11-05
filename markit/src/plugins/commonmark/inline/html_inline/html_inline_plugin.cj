@@ -2,7 +2,8 @@ package markit.plugins.commonmark.inline.html_inline
 
 import std.collection.ArrayList
 import markit.core.nodes.Node
-import markit.core.plugin.{Plugin, PluginRegistrar}
+import markit.core.plugin.{Plugin, PluginRegistrar, PostFinalizeProcessor}
+import markit.core.editing.IncrementalParseRequest
 import markit.core.session.SessionSymbolTableStore
 import markit.core.source.SourceSpan
 
@@ -22,18 +23,31 @@ public class HTMLInlinePlugin <: Plugin {
     }
 
     public func register(registrar: PluginRegistrar): Unit {
-        registrar.registerInlineParser(HTMLInlineParser())
+        let parser = HTMLInlineParser(pairingEnabled: config.enabled)
+        registrar.registerInlineParser(parser)
         registrar.registerHtmlRenderer("HTMLInline", HTMLInlineHtmlRenderer())
         registrar.registerMarkdownRenderer("HTMLInline", HTMLInlineMarkdownRenderer())
         registrar.registerTypstRenderer("HTMLInline", HTMLInlineTypstRenderer())
-        registrar.registerPostFinalizeProcessor({
-            root: Node,
-            _: SessionSymbolTableStore =>
-            if (config.enabled) {
-                pairTags(root)
-            }
-            extractHtmlInlineFromHtmlBlocks(root)
-        })
+        registrar.registerPostFinalizeProcessor(HTMLInlineFinalizeProcessor(parser, config.enabled))
+    }
+
+ }
+
+private class HTMLInlineFinalizeProcessor <: PostFinalizeProcessor {
+    private let parser: HTMLInlineParser
+    private let pairingEnabled: Bool
+    public HTMLInlineFinalizeProcessor(parser: HTMLInlineParser, pairingEnabled: Bool) {
+        this.parser = parser; this.pairingEnabled = pairingEnabled
+    }
+    public func process(root: Node, _: SessionSymbolTableStore): Unit { HTMLInlineSemantics.apply(root, pairingEnabled) }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(parser) }
+}
+
+// Shared by full finalization and the immutable editing export projection.
+public class HTMLInlineSemantics {
+    public static func apply(root: Node, pairingEnabled: Bool): Unit {
+        if (pairingEnabled) { pairTags(root) }
+        extractHtmlInlineFromHtmlBlocks(root)
     }
 
     private static func pairTags(node: Node): Unit {
@@ -69,7 +83,7 @@ public class HTMLInlinePlugin <: Plugin {
                                 if (!literal.isEmpty()) {
                                     container.addChild(Node(
                                         "Text",
-                                        id: opening.id,
+                                        id: node.children[index + 1].id,
                                         sourceSpan: SourceSpanForChildren(node.children, index + 1, closePos - 1),
                                         literal: literal
                                     ))
@@ -141,7 +155,7 @@ public class HTMLInlinePlugin <: Plugin {
         return span
     }
 
-    private static func extractHtmlInlineFromHtmlBlocks(node: Node): Unit {
+    public static func extractHtmlInlineFromHtmlBlocks(node: Node): Unit {
         for (child in node.children) {
             extractHtmlInlineFromHtmlBlocks(child)
         }

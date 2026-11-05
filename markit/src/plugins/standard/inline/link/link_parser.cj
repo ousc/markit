@@ -1,133 +1,68 @@
 package markit.plugins.standard.inline.link
 
-import markit.core.inline.{InlineParseResult, InlineParser, InlineUtils}
+import markit.core.inline.*
+import markit.core.editing.*
+import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec}
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
+import markit.plugins.standard.editing.*
 
-public class LinkParser <: InlineParser {
-    public prop name: String {
-        get() {
-            return "LinkParser"
-        }
+public class LinkParser <: StandardInlineFacetBase & InlineParser & StandardInlineChildConsumer {
+    private var childFactory: ?() -> InlineEditingSession = None
+    private let childCodec = NodeCodec()
+    public LinkParser() { super("LinkPlugin", "standard.link.v1"); childCodec.register(LinkNodeCodec()) }
+    public prop name: String { get() { return "LinkParser" } }
+    public prop ownerPlugin: String { get() { return "LinkPlugin" } }
+    public prop priority: Int64 { get() { return 300 } }
+    public prop startBytes: Array<Byte> { get() { return [b'['] } }
+    public prop hasEditingChildren: Bool { get() { return childFactory.isSome() } }
+    public func configureEditingChildren(factory: () -> InlineEditingSession): Unit {
+        if (childFactory.isSome()) { throw IllegalArgumentException("Link editing children already configured") }
+        childFactory = Some(factory)
     }
-
-    public prop ownerPlugin: String {
-        get() {
-            return "LinkPlugin"
-        }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
+    public override func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(LinkNode(0, SourceSpan.empty(), "", "", ""))) { codec.register(LinkNodeCodec()) }
     }
-
-    public prop priority: Int64 {
-        get() {
-            return 300
-        }
+    public override func isOpeningByte(byte: Byte): Bool { return byte == b'[' }
+    public override func probeEnd(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?Int64 {
+        if (standardInlineEscaped(read, start)) { return None }
+        return matchStandardInlineLink(read, slice, start, false).map({ syntax => syntax.end })
     }
-
-    public prop startBytes: Array<Byte> {
-        get() {
-            return [b'[']
-        }
-    }
-
     public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
-        if (endByte - startByte < 5 || input[startByte] != b'[') {
-            return None
-        }
-
-        let contentEnd = findClosingBracket(input, startByte + 1, endByte, startByte)
-        if (contentEnd < 0 || contentEnd + 1 >= endByte || input[contentEnd + 1] != b'(') {
-            return None
-        }
-
-        let destination = parseDestination(input, contentEnd + 2, endByte, startByte)
-        if (destination.isNone()) {
-            return None
-        }
-        let parsed = destination.getOrThrow()
-        let consumedBytes = parsed.closeParen + 1 - startByte
-        let rawRunes = InlineUtils.countRunes(input, startByte, startByte + consumedBytes)
-        let contentStart = startByte + 1
-        let contentRuneCount = InlineUtils.countRunes(input, contentStart, contentEnd)
-        let node = session.attachNode(LinkNode(
-            session.allocateNodeId(),
-            InlineUtils.spanWithRunes(baseSpan, 0, consumedBytes, 0, rawRunes),
-            InlineUtils.processEscapes(input, contentStart, contentEnd),
-            parsed.url,
-            InlineUtils.processEscapes(parsed.title)
-        ))
-        session.appendInlineChildrenRange(
-            node,
-            input,
-            contentStart,
-            contentEnd,
-            InlineUtils.spanWithRunes(baseSpan, 1, contentEnd - startByte, 1, 1 + contentRuneCount)
-        )
-
-        return Some(InlineParseResult(node, consumedBytes, rawRunes))
+        let syntax = matchStandardInlineLink({ at: Int64 => if (at >= startByte && at < endByte) { Some(input[at]) } else { Option<Byte>.None } },
+            { a: Int64, b: Int64 => input[a..b] }, startByte, false)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let consumed = value.end - startByte; let runes = InlineUtils.countRunes(input, startByte, value.end)
+        let body = InlineUtils.processEscapes(input, value.bodyStart, value.bodyEnd)
+        let node = session.attachNode(LinkNode(session.allocateNodeId(), InlineUtils.spanWithRunes(baseSpan, 0, consumed, 0, runes), body, value.url, InlineUtils.processEscapes(value.title)))
+        let bodyRunes = InlineUtils.countRunes(input, value.bodyStart, value.bodyEnd)
+        session.appendInlineChildrenRange(node, input, value.bodyStart, value.bodyEnd,
+            InlineUtils.spanWithRunes(baseSpan, 1, value.bodyEnd - startByte, 1, 1 + bodyRunes))
+        return Some(InlineParseResult(node, consumed, runes))
     }
-
-    private func findClosingBracket(input: String, start: Int64, endByte: Int64, boundaryByte: Int64): Int64 {
-        var depth: Int64 = 0
-        var cursor = start
-        while (cursor < endByte) {
-            if (InlineUtils.isEscaped(input, cursor, boundaryByte)) {
-                cursor += 1
-                continue
-            }
-            if (input[cursor] == b'[') {
-                depth += 1
-            } else if (input[cursor] == b']') {
-                if (depth == 0) {
-                    return cursor
-                }
-                depth -= 1
-            }
-            cursor += 1
+    public override func parseAttempt(context: InlineAttemptContext, start: Int64): ?InlineParseResult {
+        let read = { at: Int64 => context.readByteOrEnd(at) }
+        if (standardInlineEscaped(read, start)) { return None }
+        let syntax = matchStandardInlineLink(read, { a: Int64, b: Int64 => context.view.sliceBytes(a, b) }, start, false)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let spelling = context.view.sliceBytes(value.bodyStart, value.bodyEnd)
+        let node = context.block.session.attachNode(LinkNode(context.block.session.allocateNodeId(), standardInlineSpan(context, start, value.end),
+            InlineUtils.processEscapes(spelling), value.url, InlineUtils.processEscapes(value.title)))
+        standardInlineRaw(context, node, start, value.end)
+        if (let Some(factory) <- childFactory) {
+            return Some(standardInlineWithChildren(context, node, start, value.end, value.bodyStart, value.bodyEnd, factory, childCodec))
         }
-        return -1
+        context.block.session.appendInlineChildren(node, spelling, standardInlineSpan(context, value.bodyStart, value.bodyEnd))
+        return Some(InlineParseResult(node, value.end - start, context.view.runeOffsetAtByte(value.end) - context.view.runeOffsetAtByte(start)))
     }
-
-    private func parseDestination(input: String, start: Int64, endByte: Int64, boundaryByte: Int64): ?ParsedDestination {
-        var cursor = start
-        var inQuotes = false
-        var quoteByte: Byte = b'"'
-        var titleStart: Int64 = -1
-        var titleEnd: Int64 = -1
-
-        while (cursor < endByte) {
-            if (InlineUtils.isEscaped(input, cursor, boundaryByte)) {
-                cursor += 1
-                continue
-            }
-
-            let byte = input[cursor]
-            if (!inQuotes && (byte == b'"' || byte == b'\'')) {
-                inQuotes = true
-                quoteByte = byte
-                titleStart = cursor + 1
-                cursor += 1
-                continue
-            }
-            if (inQuotes && byte == quoteByte) {
-                inQuotes = false
-                titleEnd = cursor
-                cursor += 1
-                continue
-            }
-            if (!inQuotes && byte == b')') {
-                let body = input[start..cursor].trimAscii()
-                var url = body
-                var title = ""
-                if (titleStart >= 0 && titleEnd >= titleStart) {
-                    url = input[start..titleStart - 1].trimAscii()
-                    title = input[titleStart..titleEnd]
-                }
-                return Some(ParsedDestination(url, title, cursor))
-            }
-            cursor += 1
-        }
-
-        return None
+}
+public class LinkNodeCodec <: TypedNodeCodec {
+    public prop codecName: String { get() { return "standard.link" } }
+    public func accepts(node: Node): Bool { return node is LinkNode }
+    public func createShallow(node: Node): Node {
+        let value = (node as LinkNode).getOrThrow()
+        return LinkNode(node.id, node.sourceSpan, value.content, value.url, value.title)
     }
 }
 

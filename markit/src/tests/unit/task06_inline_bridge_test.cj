@@ -96,8 +96,7 @@ private class BridgeLeaf <: LeafBlockParser {
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [] } }
     public prop acceptsAnyNonBlank: Bool { get() { return true } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public func tryParse(session: ParseSession, line: String): ?Node {
         if (line.size != 9) { return None }
         var saved: ?ParseSessionCheckpoint = None; var entry: ?IncrementalCheckpoint = None
@@ -125,8 +124,9 @@ private class BridgeChangingInline <: InlineParser {
     public prop ownerPlugin: String { get() { return original.owner } }
     public prop priority: Int64 { get() { return 10 } }
     public prop startBytes: Array<Byte> { get() { return original.startBytes } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(if (drift) { changed } else { original }) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T {
+        return request.parseWith(if (drift) { changed } else { original })
+    }
     public func tryParse(session: ParseSession, input: String, start: Int64, end: Int64, span: SourceSpan): ?InlineParseResult {
         return original.tryParse(session, input, start, end, span)
     }
@@ -146,38 +146,21 @@ private class BridgeLegacyState <: SessionState {
     public func reset(): Unit {}
     public func snapshot(): SessionStateSnapshot { return SessionStateSnapshot("bridge-state") }
 }
-private class BridgeFlagsOnly <: IncrementalParserFacet {
-    public prop owner: String { get() { return "bridge-flags-only" } }
-    public prop hasStateCodec: Bool { get() { return true } }
-    public prop hasEffectRollback: Bool { get() { return true } }
-    public prop hasReadEvidence: Bool { get() { return true } }
-    public prop hasNodeCodec: Bool { get() { return true } }
-    public func checkpoint(context: IncrementalParserContext): ?IncrementalCheckpoint {
-        return Some(IncrementalCheckpoint(context.documentId, owner, context.sourceVersion, BridgePayload()))
-    }
-    public func restore(context: IncrementalParserContext, checkpoint: IncrementalCheckpoint): Bool { return checkpoint.documentId == context.documentId }
-    public func rollbackEffects(context: IncrementalParserContext, _: IncrementalCheckpoint): Bool { return context.revokeOwnerEffects(owner) }
-    public func syntaxEquivalent(previous: IncrementalCheckpoint, current: IncrementalCheckpoint): Bool { return previous.payload.fingerprint() == current.payload.fingerprint() }
-    public func readDependencies(): ArrayList<IncrementalReadDependency> { return ArrayList<IncrementalReadDependency>() }
-}
-private class BridgeFlagsParser <: InlineParser {
-    private let facet = BridgeFlagsOnly()
-    public BridgeFlagsParser(private let witness: BridgeFactoryWitness) {}
-    public prop name: String { get() { return "flags-without-execution" } }
-    public prop ownerPlugin: String { get() { return facet.owner } }
+private class BridgeOriginalInline <: InlineParser {
+    public BridgeOriginalInline(private let witness: BridgeFactoryWitness) {}
+    public prop name: String { get() { return "original-inline" } }
+    public prop ownerPlugin: String { get() { return "bridge-original-inline" } }
     public prop priority: Int64 { get() { return 1 } }
     public prop startBytes: Array<Byte> { get() { return [64] } }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(facet) } }
     public func tryParse(_: ParseSession, _: String, _: Int64, _: Int64, _: SourceSpan): ?InlineParseResult { witness.calls += 1; return None }
 }
-private class BridgeFlagsPlugin <: Plugin {
-    public BridgeFlagsPlugin(public let witness: BridgeFactoryWitness) {}
-    public prop name: String { get() { return "bridge-flags-only" } }
+private class BridgeOriginalPlugin <: Plugin {
+    public BridgeOriginalPlugin(public let witness: BridgeFactoryWitness) {}
+    public prop name: String { get() { return "bridge-original-inline" } }
     public prop version: String { get() { return "1" } }
     public func register(registrar: PluginRegistrar): Unit {
-        registrar.registerInlineParser(BridgeFlagsParser(witness))
-        registrar.registerState(SessionStateKey<BridgeLegacyState>("bridge-flags-only", "bridge-state"), { => witness.created += 1; BridgeLegacyState() })
+        registrar.registerInlineParser(BridgeOriginalInline(witness))
+        registrar.registerState(SessionStateKey<BridgeLegacyState>("bridge-original-inline", "bridge-state"), { => witness.created += 1; BridgeLegacyState() })
     }
 }
 private class BridgeLegacyParagraph <: ParagraphBlockParser {
@@ -207,19 +190,12 @@ private class BridgeLegacyParagraphPlugin <: Plugin {
 @Tag[InlineEditing, Task06InlineBridge]
 class Task06InlineBridgeTests {
     @TestCase
-    func strictRejectsGenericFlagsBeforeConstructionWithoutFreezingAndCompatPublishesFreshLegacy() {
+    func defaultHookUsesOriginalFullAndRetainsOldPublishedResult() {
         let witness = BridgeFactoryWitness()
-        let app = Markit(useStandard: false).use(BridgeFlagsPlugin(witness))
-        var rejected = false
-        try { app.createEditingSession("bridge-reject", "@body;", task06Codec(), policy: EditingPolicy.Strict) }
-        catch (_: IllegalArgumentException) { rejected = true }
-        @Expect(rejected, true)
-        @Expect(witness.created, 0)
-        @Expect(witness.calls, 0)
+        let app = Markit(useStandard: false).use(BridgeOriginalPlugin(witness))
         app.use(BridgeLegacyParagraphPlugin())
-        let session = app.createEditingSession("bridge-compat", "abc", task06Codec())
+        let session = app.createEditingSession("bridge-default", "abc", task06Codec())
         let old = session.snapshot()
-        @Expect(old.fallbackScope, EditingFallbackScope.Session)
         @Expect(old.legacySnapshot.getOrThrow().root.children[0].literal, "abc")
         session.applyEdits(0, [EditingTextEdit(EditingRange(1, 2), "Z")])
         @Expect(session.versions.sourceVersion, 1)
@@ -236,7 +212,7 @@ class Task06InlineBridgeTests {
     @TestCase
     func rawChildSplicePreservesSiblingEffectsAndPublishesSmallLogicalPatchWithSameIdNewEffect() {
         let plugin = BridgePlugin()
-        let session = Markit(useStandard: false).use(plugin).createEditingSession("bridge-splice", "abcDEFghi\n", bridgeCodec(), policy: EditingPolicy.Strict)
+        let session = Markit(useStandard: false).use(plugin).createEditingSession("bridge-splice", "abcDEFghi\n", bridgeCodec())
         let old = session.snapshot(); let oldParent = old.tree.raw(1).getOrThrow()
         let middle = oldParent.childAt(1).identity.nodeId
         session.applyEdits(0, [EditingTextEdit(EditingRange(4, 5), "x")])
@@ -267,7 +243,7 @@ class Task06InlineBridgeTests {
     @TestCase
     func actualInlineFacetIdentityDriftRejectsPublicationWithoutLosingAcknowledgedSource() {
         let plugin = BridgePlugin()
-        let session = Markit(useStandard: false).use(plugin).createEditingSession("bridge-identity", "abcDEFghi\n", bridgeCodec(), policy: EditingPolicy.Strict)
+        let session = Markit(useStandard: false).use(plugin).createEditingSession("bridge-identity", "abcDEFghi\n", bridgeCodec())
         session.applyEdits(0, [EditingTextEdit(EditingRange(4, 5), "x")])
         plugin.inline.drift = true
         let refused = session.flush()

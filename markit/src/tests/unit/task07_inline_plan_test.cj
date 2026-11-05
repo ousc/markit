@@ -139,4 +139,61 @@ class Task07InlinePlanTests {
         @Expect(tree.materializeLegacy().children[0].literal, raw)
         nextContext.effects.cancel()
     }
+    @TestCase
+    func distantEscapeUsesPersistentCoordinatesForRepeatedLocalTextPatches() {
+        let text = "a\\*" + InlineUtils.repeat("abcdefgh", 32768)
+        let store = EditableRopeStore("task07-distant-escape", text: text)
+        let session = ParseSession(SourceBuffer(editableSource: Some(store.current)), ParseOptions(),
+            SessionSymbolTableStore(checkpointEnabled: true))
+        let effects = OwnedEffectStore(); let codec = task06Codec()
+        let plan = StandardInlinePlan([SoftBreakParser()], codec); let engine = plan.create()
+        let first = BlockEditingContext(session, store.current, Option<PersistentDocumentVersion>.None,
+            effects.beginTransaction(), resolve: Some({ anchor: SourceAnchor => store.resolve(anchor, store.current.identity.version) }))
+        session.editingContext = Some(first)
+        session.root.sourceSpan = SourceSpan(0, text.size, 0, text.size)
+        var view = task07ParagraphView(store, 1)
+        var snapshot = engine.parseInitial(first, view, PersistentNodeCapture(codec).capture(session.root, store.current.identity).root)
+        let oldPayload = (snapshot.root.childAt(0).payload as PersistentTextPayload).getOrThrow()
+        let oldFirstSegment = oldPayload.segments(0, oldPayload.byteLength)[0]
+        let original = snapshot
+        first.effects.commit()
+        for (round in 0..3) {
+            let at: Int64 = 131075 + round
+            let tree = PersistentDocumentVersion(PersistentNodeBundle(snapshot.root), source: Some(store))
+            store.applyEdits(round, [EditingTextEdit(EditingRange(at, at + 1), "Z")])
+            session.source.bindEditableSource(store.current)
+            let block = BlockEditingContext(session, store.current, Some(tree), effects.beginTransaction(),
+                resolve: Some({ anchor: SourceAnchor => store.resolve(anchor, store.current.identity.version) }))
+            session.editingContext = Some(block)
+            let guard = Task07InlineWindowGuard(RopeInlineTextView(store.current, 0, store.current.byteLength))
+            let mapped = MappedInlineTextView([guard], store.current.identity, "task07-paragraph")
+            let change = InlineEditChange(at, at + 1, at + 1)
+            let current = view.updated(mapped, 1, change, block)
+            let next = engine.prepare(snapshot, block, current, change)
+            @Expect(guard.reads <= 64, true)
+            @Expect(next.root.childCount, 1)
+            @Expect(next.root.childAt(0).identity.nodeId, original.root.childAt(0).identity.nodeId)
+            @Expect(next.textPatches.size, 1)
+            @Expect(next.textPatches[0].inserted.size <= 4, true)
+            let payload = (next.root.childAt(0).payload as PersistentTextPayload).getOrThrow()
+            @Expect(PersistentInlineLiteralWindow(payload, at - 1, at).sliceBytes(), "Z")
+            @Expect(refEq(oldFirstSegment, payload.segments(0, payload.byteLength)[0]), true)
+            @Expect(payload.rawByteLength, store.current.byteLength)
+            @Expect(oldPayload.materializeNode(1, SourceSpan(0, text.size, 0, text.size)).rawContent() == text, true)
+            block.effects.commit(); snapshot = next; view = current
+        }
+        @Expect(PersistentInlineLiteralWindow(oldPayload, 131074, 131075).sliceBytes(), "a")
+    }
+
+    @TestCase
+    func normalizedRawRequiresMatchingSourceAndMappingProof() {
+        let store = EditableRopeStore("task07-proof", text: "x")
+        let mapped = MappedInlineTextView([RopeInlineTextView(store.current, 0, 1)], store.current.identity, "proof-view")
+        @Expect(StandardParagraphInlineView(mapped, 0, normalizedRaw: true).normalizedRaw, false)
+        @Expect(StandardParagraphInlineView(mapped, 0, normalizedRaw: true,
+            rawProof: Some(StandardParagraphRawProof(true, store.current.identity, "other-view"))).normalizedRaw, false)
+        @Expect(StandardParagraphInlineView(mapped, 0, normalizedRaw: true,
+            rawProof: Some(StandardParagraphRawProof(true, store.current.identity, "proof-view"))).normalizedRaw, true)
+    }
+
 }

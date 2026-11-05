@@ -21,10 +21,7 @@ public class BlockKernelCheckpoint {
         this.parser = parser; this.state = state; this.fingerprint = fingerprint
         this.parserIdentity = if (let Some(value) <- parser) { value as Object } else { None }
         this.grammarIdentity = if (let Some(value) <- parser) {
-            if (let Some(facet) <- value.incrementalFacet) {
-                if (let Some(block) <- (facet as BlockEditingFacet)) { block.owner + ":" + block.grammarVersion }
-                else { value.ownerPlugin + ":" + value.name }
-            } else { value.ownerPlugin + ":" + value.name }
+            value.ownerPlugin + ":" + value.name
         } else { "closed" }
     }
     public func syntaxEquivalent(other: BlockKernelCheckpoint): Bool {

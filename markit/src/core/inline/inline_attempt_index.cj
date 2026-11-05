@@ -479,7 +479,7 @@ public class InlineAttemptIndex {
     public func splice(windowStart: Int64, oldEnd: Int64, newEnd: Int64,
         replacements: Array<InlineAttemptRecord>, target: SourceVersionIdentity): InlineAttemptIndex {
         if (windowStart < 0 || oldEnd < windowStart || newEnd < windowStart ||
-            target.documentId != source.documentId || target.version <= source.version) {
+            target.documentId != source.documentId || target.version < source.version) {
             throw IllegalArgumentException("Invalid inline index splice version/range")
         }
         var root = attempts; var ownerRoot = owners

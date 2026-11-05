@@ -1,7 +1,7 @@
 <a id="math"></a>
 # 数学公式
 
-Markit 的数学公式由纯仓颉实现的 `mathtex` 提供。它在构建阶段解析 TeX 数学表达式，输出 KaTeX-compatible HTML、MathML 或 Typst，让网站不需要浏览器端 KaTeX JavaScript。HTML 输出遵循 KaTeX 的 DOM 结构、class 命名和 MathML 可访问性模型。
+Markit 的数学公式由纯仓颉实现的 `mathtex` 提供。它在构建阶段解析 TeX 数学表达式，输出 HTML、MathML 或 Typst。HTML 使用 KaTeX 的 DOM 结构、CSS class 和字体，并提供 MathML 可访问性信息。
 
 ## 引入 mathtex
 
@@ -86,7 +86,7 @@ $$
 
 | 输出 | 行为 |
 | --- | --- |
-| Website HTML | 输出 KaTeX-compatible DOM 和 MathML，可配合 KaTeX CSS 与字体显示 |
+| Website HTML | 输出使用 KaTeX CSS class 和字体的 DOM，以及 MathML |
 | Typst | 转换为 Typst math 表达 |
 | PDF | 通过 Typst 管线进入最终 PDF |
 | JSON / AST | 保留数学节点、源码和诊断信息 |
@@ -101,7 +101,7 @@ $$
 - `\left...\right`、`\middle`、`\limits`、`\nolimits`、常见 accent 和 extensible arrow。
 - 简单宏定义与扩展，包括 `\def`、`\newcommand`、`\renewcommand`、`\providecommand`。
 
-遇到不支持的长尾语法时，调用方可以按诊断结果选择显示错误、回退源码或切换兼容路径。
+遇到不支持的语法时，调用方可读取诊断信息，显示错误或公式源码。
 
 ## Cangjie API
 

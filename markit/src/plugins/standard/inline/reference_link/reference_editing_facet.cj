@@ -4,12 +4,14 @@ import std.collection.ArrayList
 import markit.core.block.BlockEditingContext
 import markit.core.editing.*
 import markit.core.inline.*
-import markit.core.nodes.{Node, TextNode, NodeCodec, PersistentNodeCapture, PersistentNodeBundle}
+import markit.core.nodes.{Node, TextNode, NodeCodec, PersistentNodeCapture, PersistentNodeBundle,
+    RawSyntaxNode, PersistentTextPayload}
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
 import markit.plugins.standard.inline.link.LinkNode
 import markit.plugins.standard.inline.image.ImageNode
-import markit.plugins.standard.editing.{StandardInlineChildConsumer, standardNormalizedRaw}
+import markit.plugins.standard.block.paragraph.ParagraphPayload
+import markit.plugins.standard.editing.{StandardInlineChildConsumer, standardRawSpellingProof}
 
 private class ReferenceGrammarPayload <: IncrementalStatePayload {
     public func clonePayload(): IncrementalStatePayload { return ReferenceGrammarPayload() }
@@ -47,8 +49,7 @@ public open class ReferenceParserBase <: InlineParser & InlineEditingFacet & Sta
         let codec = NodeCodec(); registerReferenceEditingCodecs(codec)
         childCodec = Some(codec); childFactory = Some(factory)
     }
-    public prop supportsIncremental: Bool { get() { return true } }
-    public prop incrementalFacet: ?IncrementalParserFacet { get() { return Some(this) } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
     public prop hasStateCodec: Bool { get() { return true } }
     public prop hasEffectRollback: Bool { get() { return true } }
     public prop hasReadEvidence: Bool { get() { return true } }
@@ -113,7 +114,11 @@ public open class ReferenceParserBase <: InlineParser & InlineEditingFacet & Sta
         let syntax = matched.getOrThrow()
         var definition: ?LinkDefinition = None
         if (let Some(effect) <- context.readSemantic(referenceSemanticKey(syntax.label))) {
-            if (let value: LinkDefinition <- effect.payload) { definition = Some(value) }
+            if (let value: LinkDefinition <- effect.payload) {
+                if (image || syntax.form != "shortcut" || shortcutDefinitionVisible(context, startByte, effect.ownerId, value)) {
+                    definition = Some(value)
+                }
+            }
         }
         if (!image && syntax.form == "shortcut" && definition.isNone()) { return None }
         let begin = context.block.resolve(context.view.mapByte(startByte, AnchorAffinity.Before).getOrThrow()).getOrThrow()
@@ -121,18 +126,37 @@ public open class ReferenceParserBase <: InlineParser & InlineEditingFacet & Sta
         let span = SourceSpan(begin, end, context.block.source.coordinateAtByte(begin).getOrThrow().runeOffset,
             context.block.source.coordinateAtByte(end).getOrThrow().runeOffset)
         let session = context.block.session
-        if (definition.isNone()) {
+        // This is the containing provider's scoped spelling proof. A mapped
+        // reference can cross physical quote prefixes or normalized CRLF;
+        // its new semantic view must retain the matcher spelling on every
+        // replay, including Image and missing-definition Text views.
+        let rawProof = standardRawSpellingProof(context.block)
+        let normalizedRaw = if (let Some(proof) <- rawProof) {
+            proof.normalized && proof.rawSource.documentId == context.view.source.documentId &&
+                proof.rawSource.version == context.view.source.version &&
+                proof.rawMappingIdentity == context.view.mappingIdentity
+        } else { false }
+        let node: Node = if (definition.isNone()) {
             let fallback = session.attachNode(TextNode(session.allocateNodeId(), span, InlineUtils.processEscapes(syntax.raw)))
             retainReferenceSyntax(fallback, syntax)
-            return Some(InlineParseResult(fallback, syntax.endByte - startByte, InlineUtils.countRunes(syntax.raw)))
-        }
-        let node = makeNode(session, syntax, span, definition)
+            fallback
+        } else { makeNode(session, syntax, span, definition) }
+        // Definition selection is a semantic view. Retain the real label
+        // syntax even while this spelling currently displays as literal Text,
+        // so a language-only request never invokes the inline parser.
+        if (normalizedRaw) { node.setRawContent(syntax.raw) }
         if (!image && childFactory.isSome()) {
             let child = childFactory.getOrThrow()()
-            let owner = PersistentNodeCapture(childCodec.getOrThrow()).capture(node, context.view.source).root
+            let owner = if (let text: TextNode <- node) {
+                // Literal Text already has the core lossless immutable
+                // payload; the label inventory need not register a Text codec.
+                RawSyntaxNode(SyntaxNodeIdentity(context.block.documentId, node.id), context.block.sourceVersion,
+                    SourceAnchor(context.view.source, begin, affinity: AnchorAffinity.Before),
+                    SourceAnchor(context.view.source, end, affinity: AnchorAffinity.After), PersistentTextPayload.fromNode(text))
+            } else { PersistentNodeCapture(childCodec.getOrThrow()).capture(node, context.view.source).root }
             let identity = "standard.reference.label:${node.id}"
             let body = referenceLabelView(context.view, syntax.textStart, syntax.textEnd, identity,
-                normalizedRaw: standardNormalizedRaw(context.block))
+                rawProof: rawProof)
             let snapshot = child.parseInitial(context.block, body, owner, semanticOwnerId: context.semanticOwner)
             return Some(EditingInlineParseResult(node, syntax.endByte - startByte, InlineUtils.countRunes(syntax.raw),
                 Some(PersistentNodeBundle(snapshot.root)), Some(InlineNestedOwner(child, snapshot, ReferenceLabelProjection(identity)))))
@@ -186,4 +210,43 @@ public open class ReferenceParserBase <: InlineParser & InlineEditingFacet & Sta
         if (start > oldEnd || oldEnd > context.previous.byteLength || newEnd > context.current.byteLength) { return None }
         return Some(InlineRecoveryWindow(start, oldEnd, newEnd, "reference actual bracket and EOF reads", grammarVersion))
     }
+}
+
+// Legacy shortcut recognition only sees definitions already encountered by
+// the real block dispatcher. Unlike full/collapsed references, an absent
+// shortcut is not queued by the original full parser for final resolution.
+private func shortcutDefinitionVisible(context: InlineAttemptContext, startByte: Int64,
+    definitionOwner: Int64, definition: LinkDefinition): Bool {
+    if (definition.anchor.isNone()) { return true }
+    let target = context.block.resolve(definition.anchor.getOrThrow()).getOrThrow()
+    let reader = context.block.resolve(context.view.mapByte(startByte, AnchorAffinity.Before).getOrThrow()).getOrThrow()
+    if (target <= reader) { return true }
+    // During the first dispatcher pass an effect can only exist if the real
+    // definition parser has actually run. This also preserves its pending
+    // paragraph flush order, without predicting grammar from source markers.
+    if (context.block.previous.isNone()) { return true }
+    // Structural source recovery can create a new paragraph owner before its
+    // persistent record exists. When the actual dispatcher has just parsed
+    // this definition and is now flushing that pending paragraph, it is
+    // already available under the original full rule. Semantic replay must
+    // use the immutable owner/gap check below, not a leftover active line.
+    let session = context.block.session
+    if (context.block.invalidatedKeys.isEmpty() && !session.pendingParagraphLines.isEmpty() &&
+        target == session.currentLineSpan().startByte) {
+        let pending = session.pendingParagraphSourceSpan()
+        if (reader >= pending.startByte && reader < pending.endByte) { return true }
+    }
+    let tree = context.block.previous.getOrThrow()
+    let owner = tree.raw(context.semanticOwner)
+    if (owner.isNone() || !(owner.getOrThrow().payload is ParagraphPayload)) { return false }
+    let parent = tree.parentOf(context.semanticOwner)
+    let definitionParent = tree.parentOf(definitionOwner)
+    if (parent.isNone() || definitionParent.isNone() ||
+        parent.getOrThrow().syntax.identity.nodeId != definitionParent.getOrThrow().syntax.identity.nodeId) { return false }
+    let end = context.block.resolve(owner.getOrThrow().endAnchor).getOrThrow()
+    // A definition on the immediately following physical line is attempted
+    // before the kernel flushes its pending paragraph. A blank line, heading,
+    // or an enclosing block's close makes that definition unavailable instead.
+    return context.block.source.coordinateAtByte(target).getOrThrow().line ==
+        context.block.source.coordinateAtByte(end).getOrThrow().line + 1
 }
