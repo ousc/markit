@@ -45,8 +45,6 @@
 
 任一 Summary 或配置文件发生变化时，`serve --watch` 重新构建全站导航。PDF、Markdown、Typst 按栏目顺序合并并去重页面，首页前置内容最多插入一次。未配置 `summary` 时默认使用首页项和 `markit.md` 栏目；默认 `markit.md` 不存在时仍可按文件系统收集文档。
 
-这是破坏性变更：不再接受旧 `summary` 对象、顶层 `nav`、`summary.label.home/documentation` 或 `i18n.home/documentation`。请迁移为 `summary[]` 和 `i18n.summary.<语言>`。
-
 ```json
 {
   "summary": [

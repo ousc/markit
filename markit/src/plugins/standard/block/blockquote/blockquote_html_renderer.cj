@@ -2,7 +2,7 @@ package markit.plugins.standard.block.blockquote
 
 import markit.core.nodes.Node
 import markit.core.render.{HtmlRenderer, HtmlWriter, RenderRegistry}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 
 public class BlockquoteHtmlRenderer <: HtmlRenderer {
     public prop ownerPlugin: String {

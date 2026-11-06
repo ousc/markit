@@ -4,11 +4,7 @@ import markit.core.nodes.Node
 import markit.core.render.{MarkdownRenderer, RenderRegistry, TextWriter}
 
 public class LinkMarkdownRenderer <: MarkdownRenderer {
-    private let resolver: SmartHeadingLinkResolver
-
-    public init(resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {
-        this.resolver = resolver
-    }
+    public LinkMarkdownRenderer(private let resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {}
 
     public prop ownerPlugin: String {
         get() {
@@ -18,7 +14,7 @@ public class LinkMarkdownRenderer <: MarkdownRenderer {
 
     public func writeMarkdown(node: Node, out: TextWriter, registry: RenderRegistry): Unit {
         if (let link: LinkNode <- node) {
-            let (resolvedUrl, _) = resolver.resolve(link.url, LinkRenderUtils.extractText(node))
+            let (resolvedUrl, _) = LinkRenderUtils.resolve(node, resolver)
             out.write("[")
             for (child in node.children) {
                 registry.writeMarkdown(child, out)

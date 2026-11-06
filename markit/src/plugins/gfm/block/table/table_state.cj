@@ -3,6 +3,7 @@ package markit.plugins.gfm.block.table
 import std.collection.ArrayList
 import markit.core.block.BlockState
 import markit.core.source.{SourceLine, SourceSpan}
+import markit.plugins.standard.editing.StandardBlockRecovery
 
 public class TableState <: BlockState {
     public let headerLine: SourceLine
@@ -10,8 +11,9 @@ public class TableState <: BlockState {
     public let alignments: ArrayList<TableAlignment>
     public let bodyLines = ArrayList<SourceLine>()
     public var sourceSpan: SourceSpan
+    public var editingRecovery: ?StandardBlockRecovery = None
 
-    public init(
+    public TableState(
         headerLine: SourceLine,
         alignmentLine: SourceLine,
         alignments: ArrayList<TableAlignment>

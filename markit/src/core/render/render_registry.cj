@@ -10,8 +10,9 @@ public class RenderRegistry <: NodeRenderHooks {
     private let markdownRenderers = HashMap<String, MarkdownRenderer>()
     private let typstRenderers = HashMap<String, TypstRenderer>()
     private let htmlConfig: HtmlConfig
+    private var mappedHtmlRegistries: ?HashMap<String, RenderRegistry> = None
 
-    public init(htmlConfig!: HtmlConfig = HtmlConfig()) {
+    public RenderRegistry(htmlConfig!: HtmlConfig = HtmlConfig()) {
         this.htmlConfig = htmlConfig
     }
 
@@ -20,6 +21,7 @@ public class RenderRegistry <: NodeRenderHooks {
             throw IllegalArgumentException("Duplicate html renderer for node kind: ${kind}")
         }
         htmlRenderers[kind] = renderer
+        mappedHtmlRegistries = None
     }
 
     public func registerMarkdownRenderer(kind: String, renderer: MarkdownRenderer): Unit {
@@ -27,6 +29,7 @@ public class RenderRegistry <: NodeRenderHooks {
             throw IllegalArgumentException("Duplicate markdown renderer for node kind: ${kind}")
         }
         markdownRenderers[kind] = renderer
+        mappedHtmlRegistries = None
     }
 
     public func registerTypstRenderer(kind: String, renderer: TypstRenderer): Unit {
@@ -34,6 +37,26 @@ public class RenderRegistry <: NodeRenderHooks {
             throw IllegalArgumentException("Duplicate typst renderer for node kind: ${kind}")
         }
         typstRenderers[kind] = renderer
+        mappedHtmlRegistries = None
+    }
+
+    public func hasHtmlRenderer(kind: String): Bool { return htmlRenderers.contains(kind) }
+
+    // Explicit template projection only. A stable caller-owned key reuses the
+    // mapping within this actual registry; a registration invalidates it.
+    // Ordinary rendering has no interception branch or copied dictionaries.
+    public func mapHtmlRenderers(key: String, factory: (String, HtmlRenderer) -> HtmlRenderer): RenderRegistry {
+        if (let Some(cache) <- mappedHtmlRegistries) {
+            if (let Some(mapped) <- cache.get(key)) { return mapped }
+        }
+        let result = RenderRegistry(htmlConfig: htmlConfig)
+        for ((kind, renderer) in htmlRenderers) { result.htmlRenderers[kind] = factory(kind, renderer) }
+        for ((kind, renderer) in markdownRenderers) { result.markdownRenderers[kind] = renderer }
+        for ((kind, renderer) in typstRenderers) { result.typstRenderers[kind] = renderer }
+        let cache = mappedHtmlRegistries ?? HashMap<String, RenderRegistry>()
+        cache[key] = result
+        mappedHtmlRegistries = Some(cache)
+        return result
     }
 
     public func writeHtml(node: Node, out: HtmlWriter): Unit {
@@ -198,7 +221,7 @@ public class HtmlRendererRegistration {
     public let kind: String
     public let renderer: HtmlRenderer
 
-    public init(kind: String, renderer: HtmlRenderer) {
+    public HtmlRendererRegistration(kind: String, renderer: HtmlRenderer) {
         this.kind = kind
         this.renderer = renderer
     }

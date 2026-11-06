@@ -58,6 +58,10 @@ let dark = renderer.renderFlowchartSvg(
 )
 ```
 
+`MermaidRenderer` uses a shared bounded `MermaidRenderCache` by default. The cache reuses prepared diagrams for matching source and stores SVG or HTML for matching cacheable output options. Pass `cache: Some(cache)` to use a caller-owned cache.
+
+`renderSvgIfCurrent` and `renderMarkitHtmlIfCurrent` check the caller's predicate before and after rendering. They return `None` when the request is obsolete. A change to the diagram source prepares a new diagram.
+
 ### SVG stream
 
 调用方已有 `OutputStream` 时可以直接写流。
@@ -194,7 +198,7 @@ html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-dark { display: no
 - edge labels: `-->|label|`, `-- label -->`, `-. label .->`
 - basic `classDef`, `class`, and `style` for `fill`, `stroke`, `color`
 - comments beginning with `%%`
-- pure SVG text labels for Typst/PDF compatibility
+- pure SVG text labels for Typst/PDF output
 - deterministic fallback SVG for unsupported diagrams
 
 ## Markit Integration

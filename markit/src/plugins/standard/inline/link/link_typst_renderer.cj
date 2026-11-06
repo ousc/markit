@@ -5,11 +5,7 @@ import markit.core.render.{RenderRegistry, TextWriter, TypstRenderer}
 import markit.utils.TypstEscaper
 
 public class LinkTypstRenderer <: TypstRenderer {
-    private let resolver: SmartHeadingLinkResolver
-
-    public init(resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {
-        this.resolver = resolver
-    }
+    public LinkTypstRenderer(private let resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {}
 
     public prop ownerPlugin: String {
         get() {
@@ -19,7 +15,7 @@ public class LinkTypstRenderer <: TypstRenderer {
 
     public func writeTypst(node: Node, out: TextWriter, registry: RenderRegistry): Unit {
         if (let link: LinkNode <- node) {
-            let (resolvedUrl, _) = resolver.resolve(link.url, LinkRenderUtils.extractText(node))
+            let (resolvedUrl, _) = LinkRenderUtils.resolve(node, resolver)
             if (resolvedUrl.startsWith("#") && resolvedUrl.size > 1 && !resolvedUrl.contains(".")) {
                 out.write("#link(<${resolvedUrl[1..]}>)[")
             } else {

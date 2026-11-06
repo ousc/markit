@@ -1,12 +1,40 @@
 package markit.plugins.commonmark.inline.html_inline
 
 import std.collection.HashMap
-import markit.core.inline.{InlineParseResult, InlineParser, InlineUtils}
+import markit.core.inline.*
+import markit.core.editing.*
+import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec, NodeExportProjection}
+import markit.core.document.PersistentDocumentVersion
+import markit.core.session.OwnedEffectSnapshot
+import markit.plugins.standard.editing.*
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
 import markit.plugins.commonmark.{HtmlAttributeUtils, asciiLower}
 
-public class HTMLInlineParser <: InlineParser {
+public class HTMLInlineParser <: StandardInlineFacetBase & InlineParser & StandardInlineChildConsumer {
+    private var childFactory: ?() -> InlineEditingSession = None
+    private let childCodec = NodeCodec()
+    public HTMLInlineParser(public let pairingEnabled!: Bool = true) {
+        super("HTMLInlinePlugin", "commonmark.html-inline.v1"); childCodec.register(HTMLInlineNodeCodec())
+    }
+    public prop hasEditingChildren: Bool { get() { return childFactory.isSome() } }
+    public func configureEditingChildren(factory: () -> InlineEditingSession): Unit {
+        if (childFactory.isSome()) { throw IllegalArgumentException("HTML inline children already configured") }
+        childFactory = Some(factory)
+    }
+    public func captureExportProjection(_: PersistentDocumentVersion, _: OwnedEffectSnapshot,
+        _: Array<String>, _: ?NodeExportProjection, changedNodeIds: Array<Int64>): ?NodeExportProjection {
+        return Some(HTMLInlineExportProjection(pairingEnabled))
+    }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
+    public override func isOpeningByte(byte: Byte): Bool { return byte == b'<' }
+    public override func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(HTMLInlineNode(0, SourceSpan.empty(), "", OpeningTag, ""))) { codec.register(HTMLInlineNodeCodec()) }
+    }
+    public override func probeEnd(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?Int64 {
+        if (standardInlineEscaped(read, start)) { return None }
+        return matchSyntax(read, slice, start).map({ value => value.end })
+    }
     public prop name: String {
         get() {
             return "HTMLInlineParser"
@@ -31,63 +59,137 @@ public class HTMLInlineParser <: InlineParser {
         }
     }
 
-    public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
-        if (endByte - startByte < 3 || input[startByte] != b'<') {
-            return None
-        }
-
-        let close = findTagEnd(input, startByte, endByte)
-        if (close < 0) {
-            return None
-        }
-
-        let content = input[startByte + 1..close]
-        let tagInfo = parseTag(content)
-        if (tagInfo.isNone()) {
-            return None
-        }
-        let info = tagInfo.getOrThrow()
-        if (!isSafeInlineTag(info.tagName)) {
-            return None
-        }
-
-        let raw = input[startByte..close + 1]
-        let rawRunes = InlineUtils.countRunes(input, startByte, close + 1)
-        let tagType = if (info.isClosing) {
-            ClosingTag
-        } else if (info.isSelfClosing || isImplicitSelfClosing(info.tagName)) {
-            SelfClosing
-        } else {
-            OpeningTag
-        }
-        let node = session.attachNode(HTMLInlineNode(
-            session.allocateNodeId(),
-            InlineUtils.spanWithRunes(baseSpan, 0, raw.size, 0, rawRunes),
-            info.tagName,
-            tagType,
-            raw,
-            isContentProtected: isContentProtectedTag(info.tagName),
-            attributes: info.attributes,
-            attributesStr: info.attributesStr
-        ))
-        return Some(InlineParseResult(node, raw.size, rawRunes))
-    }
-
-    private func findTagEnd(input: String, startByte: Int64, endByte: Int64): Int64 {
-        var cursor: Int64 = startByte + 1
-        while (cursor < endByte) {
-            if (input[cursor] == b'"' || input[cursor] == b'\'') {
-                let quoteByte = input[cursor]
+    private func matchSyntax(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?HTMLInlineSyntax {
+        if (read(start) != Some(b'<') || read(start + 2).isNone()) { return None }
+        var cursor = start + 1
+        while (let Some(byte) <- read(cursor)) {
+            if (byte == b'"' || byte == b'\'') {
+                let quoteByte = byte
                 cursor += 1
-                while (cursor < endByte && input[cursor] != quoteByte) {
-                    cursor += 1
-                }
-            } else if (input[cursor] == b'>') {
-                return cursor
+                while (read(cursor).isSome() && read(cursor) != Some(quoteByte)) { cursor += 1 }
+            } else if (byte == b'>') {
+                let info = parseTag(slice(start + 1, cursor))
+                if (info.isNone() || !isSafeInlineTag(info.getOrThrow().tagName)) { return None }
+                return Some(HTMLInlineSyntax(cursor + 1, info.getOrThrow()))
             }
             cursor += 1
         }
-        return -1
+        return None
+    }
+    private func createNode(id: Int64, span: SourceSpan, value: HTMLInlineSyntax, raw: String): HTMLInlineNode {
+        let info = value.info
+        let tagType = if (info.isClosing) { ClosingTag }
+            else if (info.isSelfClosing || isImplicitSelfClosing(info.tagName)) { SelfClosing }
+            else { OpeningTag }
+        return HTMLInlineNode(id, span, info.tagName, tagType, raw,
+            isContentProtected: isContentProtectedTag(info.tagName), attributes: info.attributes, attributesStr: info.attributesStr)
+    }
+    public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
+        let syntax = matchSyntax({ at: Int64 => if (at >= startByte && at < endByte) { Some(input[at]) } else { Option<Byte>.None } },
+            { first: Int64, last: Int64 => input[first..last] }, startByte)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let raw = input[startByte..value.end]
+        let runes = InlineUtils.countRunes(input, startByte, value.end)
+        let node = session.attachNode(createNode(session.allocateNodeId(), InlineUtils.spanWithRunes(baseSpan, 0, raw.size, 0, runes), value, raw))
+        return Some(InlineParseResult(node, raw.size, runes))
+    }
+    private func findClosing(context: InlineAttemptContext, opening: HTMLInlineSyntax): ?HTMLInlinePairBounds {
+        if (!pairingEnabled || opening.info.isClosing || opening.info.isSelfClosing || isImplicitSelfClosing(opening.info.tagName)) { return None }
+        if (let Some(state) <- context.block.readState("commonmark.html-inline.probe")) {
+            if (let active: HTMLInlinePairProbe <- state) { if (active.enabled) { return None } }
+        }
+        let previous = context.block.readState("commonmark.html-inline.probe") ?? HTMLInlinePairProbe(false)
+        let result = HTMLInlinePairBounds()
+        context.block.writeState("commonmark.html-inline.probe", HTMLInlinePairProbe(true))
+        try {
+            childFactory.getOrThrow()().probeUntil(context.block, context.view, opening.end, context.endByte, context.semanticOwner,
+                { candidate: Node, end: Int64 =>
+                    if (let tag: HTMLInlineNode <- candidate) {
+                        if (tag.tagName == opening.info.tagName) {
+                            if (tag.isOpeningTag()) { result.depth += 1 }
+                            else if (tag.isClosingTag()) {
+                                if (result.depth == 0) { result.start = end - tag.literal.size; result.end = end; return true }
+                                result.depth -= 1
+                            }
+                        }
+                    }
+                    return false
+                }, observeRead: Some({ key: String => context.readSemantic(key); () }))
+        } finally { context.block.writeState("commonmark.html-inline.probe", previous) }
+        return if (result.end >= 0) { Some(result) } else { None }
+    }
+    public override func parseAttempt(context: InlineAttemptContext, start: Int64): ?InlineParseResult {
+        let read = { at: Int64 => context.readByteOrEnd(at) }
+        if (standardInlineEscaped(read, start)) { return None }
+        let syntax = matchSyntax(read, { first: Int64, last: Int64 => context.view.sliceBytes(first, last) }, start)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let pair = findClosing(context, value)
+        if (let Some(bounds) <- pair) {
+            let info = value.info
+            let node = context.block.session.attachNode(HTMLInlineNode(context.block.session.allocateNodeId(),
+                standardInlineSpan(context, start, bounds.end), info.tagName, Container, context.view.sliceBytes(start, bounds.end),
+                isContentProtected: isContentProtectedTag(info.tagName), attributes: info.attributes, attributesStr: info.attributesStr))
+            standardInlineRaw(context, node, start, bounds.end)
+            if (node.isContentProtected) {
+                if (value.end < bounds.start) {
+                    let text = context.block.session.createTextNode("", standardInlineSpan(context, value.end, bounds.start))
+                    standardInlineRaw(context, text, value.end, bounds.start)
+                    text.literal = text.rawContent()
+                    node.addChild(text)
+                }
+                return Some(InlineParseResult(node, bounds.end - start,
+                    context.view.runeOffsetAtByte(bounds.end) - context.view.runeOffsetAtByte(start)))
+            }
+            return Some(standardInlineWithChildren(context, node, start, bounds.end, value.end, bounds.start, childFactory.getOrThrow(), childCodec))
+        }
+        let node = context.block.session.attachNode(createNode(context.block.session.allocateNodeId(),
+            standardInlineSpan(context, start, value.end), value, context.view.sliceBytes(start, value.end)))
+        standardInlineRaw(context, node, start, value.end)
+        return Some(InlineParseResult(node, value.end - start, context.view.runeOffsetAtByte(value.end) - context.view.runeOffsetAtByte(start)))
+    }
+
+    public override func recoverWindow(context: InlineRecoveryContext): ?InlineRecoveryWindow {
+        if (context.block.isNone()) { return None }
+        let block = context.block.getOrThrow()
+        var start = context.change.startByte; var oldEnd = context.change.oldEndByte
+        let delta = context.change.newEndByte - oldEnd
+        for (attempt in context.attempts) {
+            if (attempt.parserOwner != owner) { continue }
+            if (attempt.startByte < start) { start = attempt.startByte }
+            if (attempt.readStart < start) { start = attempt.readStart }
+            if (attempt.endByte > oldEnd) { oldEnd = attempt.endByte }
+            if (attempt.readEnd > oldEnd) { oldEnd = attempt.readEnd }
+        }
+        var newEnd = oldEnd + delta
+        var cursor = standardInlineWindowStart(context.current, start)
+        while (cursor < context.current.byteLength && (cursor < newEnd || cursor == context.change.newEndByte)) {
+            if (context.current.readByte(cursor) == b'<') {
+                let at = cursor
+                let attempt = InlineAttemptContext(context.current, at, block, 0, 0)
+                let finish = HTMLInlinePairBounds()
+                block.session.sandboxProbe({ =>
+                    let read = { offset: Int64 => attempt.readByteOrEnd(offset) }
+                    if (!standardInlineEscaped(read, at)) {
+                        if (let Some(tag) <- matchSyntax(read, { a: Int64, b: Int64 => attempt.view.sliceBytes(a, b) }, at)) {
+                            finish.end = tag.end
+                            if (let Some(pair) <- findClosing(attempt, tag)) { finish.end = pair.end }
+                        }
+                    }
+                    return true
+                })
+                let evidence = attempt.evidence()
+                if (evidence.readStart < start) { start = evidence.readStart }
+                if (evidence.readEnd > newEnd) { newEnd = evidence.readEnd }
+                if (finish.end > newEnd) { newEnd = finish.end }
+                if (finish.end > cursor) { cursor = finish.end; continue }
+            }
+            cursor += 1
+        }
+        start = standardInlineWindowStart(context.previous, start)
+        newEnd = standardInlineWindowEnd(context.current, newEnd)
+        if (newEnd - delta > oldEnd) { oldEnd = newEnd - delta }
+        if (oldEnd > context.previous.byteLength || newEnd > context.current.byteLength) { return None }
+        return Some(InlineRecoveryWindow(start, oldEnd, newEnd, "actual HTML sibling grammar and pairing reads", grammarVersion))
     }
 
     private func parseTag(content: String): ?ParsedInlineTag {
@@ -164,23 +266,42 @@ public class HTMLInlineParser <: InlineParser {
 }
 
 private class ParsedInlineTag {
-    public let tagName: String
-    public let isClosing: Bool
-    public let isSelfClosing: Bool
-    public let attributes: HashMap<String, String>
-    public let attributesStr: String
+    public ParsedInlineTag(
+        public let tagName: String,
+        public let isClosing: Bool,
+        public let isSelfClosing: Bool,
+        public let attributes: HashMap<String, String>,
+        public let attributesStr: String
+    ) {}
+}
 
-    public init(
-        tagName: String,
-        isClosing: Bool,
-        isSelfClosing: Bool,
-        attributes: HashMap<String, String>,
-        attributesStr: String
-    ) {
-        this.tagName = tagName
-        this.isClosing = isClosing
-        this.isSelfClosing = isSelfClosing
-        this.attributes = attributes
-        this.attributesStr = attributesStr
+private class HTMLInlineSyntax {
+    public HTMLInlineSyntax(public let end: Int64, public let info: ParsedInlineTag) {}
+}
+public class HTMLInlineNodeCodec <: TypedNodeCodec {
+    public prop codecName: String { get() { return "commonmark.html-inline" } }
+    public func accepts(node: Node): Bool { return node is HTMLInlineNode }
+    public func createShallow(node: Node): Node {
+        let value = (node as HTMLInlineNode).getOrThrow()
+        let attributes = HashMap<String, String>()
+        for ((key, item) in value.attributes) { attributes[key] = item }
+        return HTMLInlineNode(node.id, node.sourceSpan, value.tagName, value.tagType, node.rawContent(),
+            isContentProtected: value.isContentProtected, attributes: attributes, attributesStr: value.attributesStr)
     }
+}
+
+private class HTMLInlinePairProbe <: IncrementalStatePayload {
+    public HTMLInlinePairProbe(public let enabled: Bool) {}
+    public func clonePayload(): IncrementalStatePayload { return this }
+    public func fingerprint(): String { return "html-pair-probe:${enabled}" }
+}
+private class HTMLInlinePairBounds {
+    public var depth: Int64 = 0
+    public var start: Int64 = -1
+    public var end: Int64 = -1
+}
+private class HTMLInlineExportProjection <: NodeExportProjection {
+    public HTMLInlineExportProjection(private let pairingEnabled: Bool) {}
+    public prop owner: String { get() { return "HTMLInlinePlugin" } }
+    public func project(root: Node): Unit { HTMLInlineSemantics.apply(root, pairingEnabled) }
 }

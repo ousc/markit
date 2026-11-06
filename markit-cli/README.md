@@ -1,6 +1,6 @@
 # Markit CLI
 
-> 基于 Markit v2 的 Markdown 渲染命令行工具，支持文件转换、站点生成、PDF/Typst 输出和 HTTP 预览服务。
+> Build Markdown outputs, serve documentation locally, and run persistent editor previews.
 
 ## 🚀 功能特性
 
@@ -9,10 +9,9 @@
 - **文件监控/热重载**: 自动检测文件变化并实时渲染
 - **multi tab代码块，全网最好的 Cangjie 代码高亮支持**
 - **高性能，支持并行转换**
-- **新版解析内核**: 使用 Markit v2 session-based parser，不要求 core 兼容旧 CLI API
-- **AI Markdown 解析基础**: 底层 parser 支持 chunk feed、byte-safe UTF-8、HTML fragment 和 AST patch，适合后续 watch/serve 中做更细粒度增量预览
+- **Editor preview** runs a persistent worker that accepts versioned document edits and publishes render transactions.
 
-## Markit v2 集成方式
+## Parser integration
 
 CLI 侧通过配置构造 parser，不再伸进 `PluginRegistry` 修改插件实例状态：
 
@@ -34,34 +33,27 @@ let document = CliMarkitFactory.documentOf(output)
 
 [📖完整命令行选项和配置项文档](documentation.md)
 
-## 预构建二进制文件
+## Prebuilt binaries
 
-可以前往 release 页面进行下载不同平台的可执行文件。
+When a release provides prebuilt archives, download the one for your platform from the [official Markit releases](https://github.com/cangjielanguage-tpc/markit/releases). Keep the bundled `assets/` directory next to the executable.
 
-shell:
 ```bash
-export PATH=path/to/markit-cli:$PATH
-markit -v
+export PATH="/path/to/markit-cli:$PATH"
+markit help --command render
 ```
 
-## 构建 markit-cli
+## Build from source
 
-环境要求：
-
-1. Cangjie SDK 1.1.0+
-2. Nodejs 20+
+Use Cangjie SDK 1.1.0 or newer and Node.js 20 or newer with npm.
 
 ```bash
 git clone https://gitcode.com/Cangjie-TPC/markit.git
-cd markit-cli
-# 构建项目
+cd markit/markit-cli
 cjpm build
-
-cp ./target/release/bin/main ./markit
-
-./markit -v
+./target/release/bin/main help --command render
 ```
-> assets 和 scripts 脚本需要和 markit-cli 二进制放在同一目录
+
+On Windows the executable is `target/release/bin/main.exe`. If you move it, move its adjacent `assets/` directory with it. Install Typst for PDF output.
 
 ### 渲染 markit
 
@@ -109,6 +101,38 @@ cp ./target/release/bin/main ./markit
 - `-w, --watch`: 启用文件监控 (默认: true)
 - `serve` 仅用于 `website` 模式
 
+### Single-page output
+
+`render --page` accepts the absolute path of a Markdown page in a website project. It writes the requested page while keeping the project's Summary, heading, link, and numbering context. Use `render` without `--page` to build the full site.
+
+```bash
+markit render --input ./docs --output ./output --page /absolute/path/to/docs/chapter.md
+```
+
+### Persistent editor worker
+
+The [VS Code extension](../vscode-extension/README.md) starts `markit worker --client PORT` after opening a TCP listener on `127.0.0.1`. The worker connects with Cangjie's `std.net.TcpSocket`, keeps document sessions open, and accepts unsaved edits over that socket. Responses and render transactions use the same connection; stdout and stderr carry diagnostics. Use the worker for editor preview and `render --page` for a file output.
+
+Each request and response is a UTF-8 JSON payload preceded by `Content-Length: <byte count>\r\n\r\n`. The extension supplies a per-launch 64-character hexadecimal `MARKIT_WORKER_TOKEN` in the worker's environment. The worker first sends a framed `{"protocolVersion":1,"type":"worker-connect","token":"..."}` message. After checking the token, the extension closes its listener and sends `initialize` using protocol version 1 and an empty `workerEpoch`. Use the epoch returned by the worker on subsequent requests.
+
+```json
+{"protocolVersion":1,"requestId":"init-1","workerEpoch":"","method":"initialize"}
+```
+
+Document requests carry the `workspaceId` and `uri`. Use the returned `sessionId` for requests after open.
+
+| Request | Behavior |
+| --- | --- |
+| `workspace/open` | Discover projects under the supplied absolute `roots` and return a workspace ID. |
+| `document/open` | Open a Markdown URI at source version 0. Supply `text` for an unsaved buffer. The response returns document and session identities. Render output begins on flush. |
+| `document/change` | Submit edits against `baseVersion` with `newVersion = baseVersion + 1`. Each edit contains `startUtf16`, `endUtf16`, and `text`. An `OK` response acknowledges the source version. |
+| `document/flush` | Request parse and render for the accepted source `version`. `QUEUED` acknowledges admission. `COMMITTED` confirms the work completed. |
+| `workspace/language` | Change the target language of the selected project. Use the returned invalidated document IDs to refresh affected previews. |
+| `cancel`, `resync` | Cancel a pending open, flush, or resync, or request a fresh render using the accepted source version and the client's `lastRenderRevision`. |
+| `document/close`, `shutdown` | Release a document session or stop the worker. Reopening returns a new session ID. |
+
+A render transaction emits `begin`, one or more `patch` frames, and then `commit` or `abort`. Apply only a complete committed transaction with the expected document identity and render base revision. The first flush can publish several committed prefixes. Subsequent edits can update individual text or render records. If a request returns `E_VERSION_RESYNC`, reconcile the source version before sending more edits.
+
 ## 📄 许可证
 
 ## 顶部导航与侧边栏
@@ -122,8 +146,6 @@ cp ./target/release/bin/main ./markit
 栏目入口是其第一个实际参与构建的非草稿章节。页面按规范化后的完整路径匹配栏目；同一页面被多个栏目引用时只构建一次，归属配置中最先引用它的栏目并给出警告。所有配置的 Summary 文件均不作为正文渲染；目录文件缺失或不可解析时报告构建错误，不回退扫描整个输入目录。草稿父项下面的子树不参与构建。
 
 任一 Summary 或配置文件发生变化时，`serve --watch` 重新构建全站导航。PDF、Markdown、Typst 按栏目顺序合并并去重页面，首页前置内容最多插入一次。未配置 `summary` 时默认使用首页项和 `markit.md` 栏目；默认 `markit.md` 不存在时仍可按文件系统收集文档。
-
-这是破坏性变更：不再接受旧 `summary` 对象、顶层 `nav`、`summary.label.home/documentation` 或 `i18n.home/documentation`。请迁移为 `summary[]` 和 `i18n.summary.<语言>`。
 
 ```json
 {

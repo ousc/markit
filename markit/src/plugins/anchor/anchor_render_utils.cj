@@ -1,55 +1,25 @@
 package markit.plugins.anchor
 
 import markit.core.nodes.Node
-import markit.core.render.{HtmlEscaper, RenderRegistry}
+import markit.core.render.RenderRegistry
+import markit.plugins.anchor.render.AnchorRenderUtils as AnchorRenderImplementation
 
+// Preserve the public import/API. Internal renderers depend directly on the
+// leaf utility package, so postprocessing may consume their typed payloads.
 public class AnchorRenderUtils {
     public static func htmlAttributes(node: Node, registry: RenderRegistry): String {
-        if (let Some(id) <- node.string("anchor.id")) {
-            let escaped = HtmlEscaper.escape(id)
-            return " id=\"${escaped}\" data-anchor-id=\"${escaped}\"${htmlSourceAttributes(node)} class=\"markit-anchor-target${registry.htmlClassSuffix(node)}\""
-        }
-        return registry.htmlClassAttribute(node)
+        return AnchorRenderImplementation.htmlAttributes(node, registry)
     }
-
     public static func htmlClassAttribute(baseClass: String, node: Node, registry: RenderRegistry): String {
-        let anchorClass = if (node.string("anchor.id").isSome()) { " markit-anchor-target" } else { "" }
-        if (baseClass.isEmpty() && anchorClass.isEmpty()) {
-            return registry.htmlClassAttribute(node)
-        }
-        let idAttr = if (let Some(id) <- node.string("anchor.id")) {
-            let escaped = HtmlEscaper.escape(id)
-            " id=\"${escaped}\" data-anchor-id=\"${escaped}\"${htmlSourceAttributes(node)}"
-        } else {
-            ""
-        }
-        return "${idAttr} class=\"${HtmlEscaper.escape(baseClass)}${anchorClass}${registry.htmlClassSuffix(node)}\""
+        return AnchorRenderImplementation.htmlClassAttribute(baseClass, node, registry)
     }
-
     public static func htmlSourceAttributes(node: Node): String {
-        let startByte = node.int("anchor.sourceStartByte") ?? node.sourceSpan.startByte
-        let endByte = node.int("anchor.sourceEndByte") ?? node.sourceSpan.endByte
-        if (endByte <= startByte) {
-            return ""
-        }
-        return " data-source-start-byte=\"${startByte}\" data-source-end-byte=\"${endByte}\""
+        return AnchorRenderImplementation.htmlSourceAttributes(node)
     }
-
     public static func markdownLabel(node: Node): String {
-        // Auto anchors are website metadata and should not leak into normalized Markdown.
-        if (node.string("anchor.auto").isSome()) {
-            return ""
-        }
-        if (let Some(id) <- node.string("anchor.id")) {
-            return " {#${id}}"
-        }
-        return ""
+        return AnchorRenderImplementation.markdownLabel(node)
     }
-
     public static func typstLabel(node: Node): String {
-        if (let Some(id) <- node.string("anchor.id")) {
-            return " <${id}>"
-        }
-        return ""
+        return AnchorRenderImplementation.typstLabel(node)
     }
 }

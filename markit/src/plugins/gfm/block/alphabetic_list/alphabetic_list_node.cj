@@ -11,14 +11,15 @@ public class AlphabeticListNode <: Node {
     public let isUpperCase: Bool
     public let delimiter: Byte
 
-    public init(
+    public AlphabeticListNode(
         id: Int64,
         sourceSpan: SourceSpan,
         tight: Bool,
         baseIndent: Int64,
         startLetter: Byte,
         isUpperCase: Bool,
-        delimiter: Byte
+        delimiter: Byte,
+        public let editingData!: ?AlphabeticListEditingData = None
     ) {
         super("AlphabeticList", id: id, sourceSpan: sourceSpan)
         this.tight = tight
@@ -37,6 +38,11 @@ public class AlphabeticListNode <: Node {
         get() {
             return "AlphabeticListNode"
         }
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

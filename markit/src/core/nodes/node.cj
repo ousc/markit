@@ -7,6 +7,7 @@ import std.io.OutputStream
 import seajson.JsonWriter
 import markit.core.source.SourceBuffer
 import markit.core.source.SourceSpan
+import markit.core.editing.SourceVersionIdentity
 
 public open class Node {
     public let id: Int64
@@ -18,14 +19,15 @@ public open class Node {
     public var info: String
     public var parent: ?Node = None
     public let children = ArrayList<Node>()
-    private let stringMeta = HashMap<String, String>()
-    private let intMeta = HashMap<String, Int64>()
-    private let boolMeta = HashMap<String, Bool>()
+    private var stringMeta: ?HashMap<String, String> = None
+    private var intMeta: ?HashMap<String, Int64> = None
+    private var boolMeta: ?HashMap<String, Bool> = None
     private var sourceBuffer: ?SourceBuffer = None
     private var rawContentOverride: ?String = None
     private var renderHooks: ?NodeRenderHooks = None
+    public prop renderingHooks: ?NodeRenderHooks { get() { return resolvedRenderHooks() } }
 
-    public init(
+    public Node(
         kind: String,
         id!: Int64 = 0,
         sourceSpan!: SourceSpan = SourceSpan.empty(),
@@ -127,10 +129,10 @@ public open class Node {
         }
     }
 
-    public func attachRenderHooks(hooks: NodeRenderHooks): Unit {
+    public func attachRenderHooks(hooks: NodeRenderHooks, includeChildren!: Bool = true): Unit {
         renderHooks = Some(hooks)
-        for (child in children) {
-            child.attachRenderHooks(hooks)
+        if (includeChildren) {
+            for (child in children) { child.attachRenderHooks(hooks) }
         }
     }
 
@@ -138,36 +140,104 @@ public open class Node {
         rawContentOverride = Some(rawContent)
     }
 
+    protected func overriddenRawContent(): ?String { return rawContentOverride }
+
+    // Used only together with an explicit codec declaration about the virtual
+    // rawContent getter. A retained but unrelated/mapped buffer is not proof.
+    public func rawContentIsSourceDerived(identity: SourceVersionIdentity): Bool {
+        if (rawContentOverride.isSome()) { return false }
+        if (let Some(source) <- sourceBuffer) { return source.isBoundTo(identity) }
+        return false
+    }
+
+    // Explicit reconstruction hook. Batch parsing never calls this method.
+    // Typed codecs create the correct concrete class and immutable ID/kind;
+    // this method copies the base data that derived classes cannot enumerate.
+    public func copyBaseTo(target: Node): Unit {
+        if (refEq(this, target)) {
+            throw IllegalArgumentException("Node reconstruction must allocate a detached instance")
+        }
+        if (target.id != id || target.kind != kind) {
+            throw IllegalArgumentException("Node reconstruction changed immutable ID or kind")
+        }
+        copyBaseFieldsTo(target)
+    }
+
+    // A derived output view may represent the same syntax identity with a
+    // different concrete kind, such as an unresolved reference becoming a
+    // Link. This never changes the source node or relaxes codec reconstruction.
+    public func copyBaseToSemanticView(target: Node): Unit {
+        if (refEq(this, target) || target.id != id) {
+            throw IllegalArgumentException("Semantic view must detach the same node identity")
+        }
+        copyBaseFieldsTo(target)
+    }
+
+    private func copyBaseFieldsTo(target: Node): Unit {
+        target.sourceSpan = sourceSpan
+        target.literal = literal
+        target.level = level
+        target.slug = slug
+        target.info = info
+        target.stringMeta = copyMeta(stringMeta)
+        target.intMeta = copyMeta(intMeta)
+        target.boolMeta = copyMeta(boolMeta)
+        target.sourceBuffer = sourceBuffer
+        target.rawContentOverride = rawContentOverride
+        target.renderHooks = resolvedRenderHooks()
+    }
+
+    private func copyMeta<T>(meta: ?HashMap<String, T>): ?HashMap<String, T> {
+        if (let Some(values) <- meta) {
+            if (!values.isEmpty()) { return Some(values.clone()) }
+        }
+        return None
+    }
+
+    public func sharesSourceBinding(other: Node): Bool {
+        if (let Some(source) <- sourceBuffer) {
+            if (let Some(otherSource) <- other.sourceBuffer) { return refEq(source, otherSource) }
+            return false
+        }
+        return other.sourceBuffer.isNone()
+    }
+
     protected func source(): ?SourceBuffer {
         return sourceBuffer
     }
 
     public func setString(key: String, value: String): Unit {
-        stringMeta[key] = value
+        if (stringMeta.isNone()) { stringMeta = Some(HashMap<String, String>()) }
+        stringMeta.getOrThrow()[key] = value
     }
 
     public func string(key: String): ?String {
-        return stringMeta.get(key)
+        if (let Some(values) <- stringMeta) { return values.get(key) }
+        return None
     }
 
     public func removeString(key: String): Unit {
-        stringMeta.remove(key)
+        if (let Some(values) <- stringMeta) { values.remove(key) }
     }
 
     public func setInt(key: String, value: Int64): Unit {
-        intMeta[key] = value
+        if (intMeta.isNone()) { intMeta = Some(HashMap<String, Int64>()) }
+        intMeta.getOrThrow()[key] = value
     }
 
     public func int(key: String): ?Int64 {
-        return intMeta.get(key)
+        if (let Some(values) <- intMeta) { return values.get(key) }
+        return None
     }
 
     public func setBool(key: String, value: Bool): Unit {
-        boolMeta[key] = value
+        if (boolMeta.isNone()) { boolMeta = Some(HashMap<String, Bool>()) }
+        boolMeta.getOrThrow()[key] = value
     }
 
     public func bool(key: String): ?Bool {
-        return boolMeta.get(key)
+        if (let Some(values) <- boolMeta) { return values.get(key) }
+        return None
     }
 
     public open func toString(): String {
@@ -291,15 +361,15 @@ public open class Node {
         if (!keys.isEmpty()) {
             w.name("meta").beginObject()
             for (key in keys) {
-                if (let Some(value) <- stringMeta.get(key)) {
+                if (let Some(value) <- string(key)) {
                     w.name(key).value(value)
                     continue
                 }
-                if (let Some(value) <- intMeta.get(key)) {
+                if (let Some(value) <- int(key)) {
                     w.name(key).value(value)
                     continue
                 }
-                if (let Some(value) <- boolMeta.get(key)) {
+                if (let Some(value) <- bool(key)) {
                     w.name(key).value(value)
                 }
             }
@@ -355,15 +425,15 @@ public open class Node {
         let keys = metaKeys()
         for (key in keys) {
             h = mixString(h, key)
-            if (let Some(value) <- stringMeta.get(key)) {
+            if (let Some(value) <- string(key)) {
                 h = mixString(h, value)
                 continue
             }
-            if (let Some(value) <- intMeta.get(key)) {
+            if (let Some(value) <- int(key)) {
                 h = mixInt(h, value)
                 continue
             }
-            if (let Some(value) <- boolMeta.get(key)) {
+            if (let Some(value) <- bool(key)) {
                 h = mixInt(h, if (value) { 1 } else { 0 })
             }
         }
@@ -374,18 +444,18 @@ public open class Node {
     }
 
     private func metaKeys(): ArrayList<String> {
-        let keys = ArrayList<String>()
-        for ((key, _) in stringMeta) {
-            keys.add(key)
+        let keys = ArrayList<String>(0)
+        if (let Some(values) <- stringMeta) {
+            for ((key, _) in values) { keys.add(key) }
         }
-        for ((key, _) in intMeta) {
-            if (!keys.contains(key)) {
-                keys.add(key)
+        if (let Some(values) <- intMeta) {
+            for ((key, _) in values) {
+                if (!keys.contains(key)) { keys.add(key) }
             }
         }
-        for ((key, _) in boolMeta) {
-            if (!keys.contains(key)) {
-                keys.add(key)
+        if (let Some(values) <- boolMeta) {
+            for ((key, _) in values) {
+                if (!keys.contains(key)) { keys.add(key) }
             }
         }
 

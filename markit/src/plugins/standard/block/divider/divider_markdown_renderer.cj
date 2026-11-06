@@ -2,7 +2,7 @@ package markit.plugins.standard.block.divider
 
 import markit.core.nodes.Node
 import markit.core.render.{MarkdownRenderer, RenderRegistry, TextWriter}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 
 public class DividerMarkdownRenderer <: MarkdownRenderer {
     public prop ownerPlugin: String {

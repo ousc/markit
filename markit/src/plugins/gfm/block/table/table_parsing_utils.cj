@@ -38,11 +38,12 @@ public class TableParsingUtils {
         return pipeCount > 0
     }
 
-    public static func parseRow(line: String): ArrayList<String> {
+    public static func parseRow(line: String, spans!: ?ArrayList<(Int64, Int64)> = None): ArrayList<String> {
         let cells = ArrayList<String>()
         let current = StringBuilder()
         var escaped = false
         var index: Int64 = 0
+        var cellStart: Int64 = 0
         while (index < line.size) {
             let width = nextRuneByteSize(line, index)
             if (width == 0) {
@@ -80,6 +81,8 @@ public class TableParsingUtils {
                 continue
             } else if (byte == b'|') {
                 cells.add(current.toString())
+                if (let Some(positions) <- spans) { positions.add((cellStart, index)) }
+                cellStart = index + 1
                 current.reset()
             } else {
                 current.append(line[index..index + width])
@@ -87,12 +90,15 @@ public class TableParsingUtils {
             index += width
         }
         cells.add(current.toString())
+        if (let Some(positions) <- spans) { positions.add((cellStart, index)) }
 
         if (!cells.isEmpty() && cells[0].trimAscii().isEmpty()) {
             cells.remove(at: 0)
+            if (let Some(positions) <- spans) { positions.remove(at: 0) }
         }
         if (!cells.isEmpty() && cells[cells.size - 1].trimAscii().isEmpty()) {
             cells.remove(at: cells.size - 1)
+            if (let Some(positions) <- spans) { positions.remove(at: positions.size - 1) }
         }
         return cells
     }

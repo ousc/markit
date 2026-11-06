@@ -18,16 +18,20 @@ public class PluginRegistry {
     private let htmlRenderers = ArrayList<HtmlRendererRegistration>()
     private let markdownRenderers = ArrayList<MarkdownRendererRegistration>()
     private let typstRenderers = ArrayList<TypstRendererRegistration>()
-    private let sessionFinalizeProcessors = ArrayList<(ParseSession) -> Unit>()
-    private let postFinalizeProcessors = ArrayList<(Node, SessionSymbolTableStore) -> Unit>()
+    private let sessionFinalizeProcessors = ArrayList<SessionFinalizeProcessor>()
+    private let postFinalizeProcessors = ArrayList<PostFinalizeProcessor>()
     private var frozen: Bool = false
+    private let registeredPlugins = ArrayList<Plugin>()
+    private let registeredBundles = ArrayList<Bundle>()
 
     public func register(plugin: Plugin): Unit {
         if (frozen) {
             throw IllegalArgumentException("Cannot register plugin after registry freeze: ${plugin.name}")
         }
-        let registrar = PluginRegistrar()
+        let registrar = PluginRegistrar(precedingNodeEmissionFilterOwners:
+            nodeEmissionFilters.toArray().map({ filter => filter.ownerPlugin }))
         plugin.register(registrar)
+        registeredPlugins.add(plugin)
         for (registration in registrar.stateRegistrations) {
             stateRegistrations.add(registration)
         }
@@ -70,15 +74,17 @@ public class PluginRegistry {
         for (plugin in bundle.plugins) {
             register(plugin)
         }
+        // Empty bundles retain the legacy no-op behavior after freeze.
+        if (!frozen) { registeredBundles.add(bundle) }
     }
 
     public func freeze(): Unit {
         frozen = true
     }
 
-    public func createSymbolTables(): SessionSymbolTableStore {
+    public func createSymbolTables(checkpointEnabled!: Bool = false): SessionSymbolTableStore {
         freeze()
-        let store = SessionSymbolTableStore()
+        let store = SessionSymbolTableStore(checkpointEnabled: checkpointEnabled)
         for (registration in stateRegistrations) {
             store.registerErased(registration.dynamicName, { => registration.create() })
         }
@@ -108,9 +114,18 @@ public class PluginRegistry {
         return table
     }
 
+    public func getContinuationBlockParsers(): ArrayList<ContinuationBlockParser> {
+        freeze(); return continuationBlockParsers
+    }
+
     public func getParagraphBlockParsers(): ArrayList<ParagraphBlockParser> {
         freeze()
         return paragraphBlockParsers
+    }
+
+    // Editing uses the same actual registered parser instances.
+    public func inlineParsersForEditing(): Array<InlineParser> {
+        return inlineParsers.toArray()
     }
 
     public func createInlineDispatchTable(): InlineDispatchTable {
@@ -132,12 +147,12 @@ public class PluginRegistry {
         return nodeEmissionFilters
     }
 
-    public func getPostFinalizeProcessors(): ArrayList<(Node, SessionSymbolTableStore) -> Unit> {
+    public func getPostFinalizeProcessors(): ArrayList<PostFinalizeProcessor> {
         freeze()
         return postFinalizeProcessors
     }
 
-    public func getSessionFinalizeProcessors(): ArrayList<(ParseSession) -> Unit> {
+    public func getSessionFinalizeProcessors(): ArrayList<SessionFinalizeProcessor> {
         freeze()
         return sessionFinalizeProcessors
     }

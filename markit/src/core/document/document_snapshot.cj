@@ -1,16 +1,18 @@
 package markit.core.document
 
 import std.collection.{ArrayList, HashMap}
+import std.sync.{AtomicOptionReference, Mutex}
 import markit.core.nodes.Node
 import markit.core.source.{LineIndex, SourceLine}
 
 public class DocumentSnapshot {
     public let root: Node
     public let lineIndex: LineIndex
-    private let nodesById = HashMap<Int64, Node>()
+    private static let lookupMutex = Mutex()
+    private let nodesById = AtomicOptionReference<HashMap<Int64, Node>>()
     private let orderedNodes = ArrayList<Node>()
 
-    public init(root: Node, lineIndex!: LineIndex = LineIndex()) {
+    public DocumentSnapshot(root: Node, lineIndex!: LineIndex = LineIndex()) {
         this.root = root
         this.lineIndex = lineIndex
         index(root)
@@ -21,7 +23,16 @@ public class DocumentSnapshot {
     }
 
     public func nodeById(id: Int64): ?Node {
-        return nodesById.get(id)
+        if (let Some(index) <- nodesById.load()) { return index.get(id) }
+        synchronized(lookupMutex) {
+            if (let Some(index) <- nodesById.load()) { return index.get(id) }
+            // The ordered list captured membership at construction. The
+            // public, mutable root may have changed since that point.
+            let index = HashMap<Int64, Node>(orderedNodes.size)
+            for (node in orderedNodes) { index[node.id] = node }
+            nodesById.store(Some(index))
+            return index.get(id)
+        }
     }
 
     public func nodesInByteRange(startByte: Int64, endByte: Int64): ArrayList<Node> {
@@ -44,7 +55,6 @@ public class DocumentSnapshot {
     }
 
     private func index(node: Node): Unit {
-        nodesById[node.id] = node
         orderedNodes.add(node)
         for (child in node.children) {
             index(child)

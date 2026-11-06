@@ -6,12 +6,18 @@ import markit.core.nodes.Node
 import markit.core.session.ParseSession
 import markit.core.source.SourceLine
 import markit.plugins.commonmark.{HtmlAttributeUtils, asciiLower}
+import markit.core.editing.*
+import markit.core.block.BlockEditingContext
+import markit.core.session.ParagraphTermination
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardClosedKernelCheckpoint}
+import markit.plugins.standard.block.paragraph.paragraphEditingView
 
 public class HTMLBlockParser <: ContinuationBlockParser {
+    private let facet: HTMLBlockEditingFacet
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     private let config: HtmlBlockConfig
-
-    public init(config!: HtmlBlockConfig = HtmlBlockConfig()) {
-        this.config = config
+    public HTMLBlockParser(config!: HtmlBlockConfig = HtmlBlockConfig()) {
+        this.config = config; facet = HTMLBlockEditingFacet(config: config)
     }
 
     public prop name: String {
@@ -55,7 +61,7 @@ public class HTMLBlockParser <: ContinuationBlockParser {
         } else {
             start.endMarker.isEmpty() || trimmed.contains(start.endMarker)
         }
-        return Some(BlockFrame(HTMLBlockState(
+        let state = HTMLBlockState(
             SourceLine(line, session.currentLineSpan(), terminated: session.currentSourceLine().terminated),
             start.blockType,
             start.tagName,
@@ -65,7 +71,12 @@ public class HTMLBlockParser <: ContinuationBlockParser {
             start.endMarker,
             closed,
             nestingDepth: nestingDepth
-        )))
+        )
+        if (let Some(context) <- session.editingContext) {
+            let syntax = facet.checkpoint(context).getOrThrow(); let closed = standardClosedKernelCheckpoint(session)
+            state.recovery = Some(StandardBlockRecovery(session.checkpoint(), syntax, closed, syntax, closed))
+        }
+        return Some(BlockFrame(state))
     }
 
     public func continueBlock(session: ParseSession, frame: BlockFrame, line: String): ContinueResult {
@@ -91,7 +102,7 @@ public class HTMLBlockParser <: ContinuationBlockParser {
 
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
         let state = (frame.state as HTMLBlockState).getOrThrow()
-        let raw = joinRaw(state.lines)
+        let raw = if (state.recovery.isSome()) { "" } else { joinRaw(state.lines) }
         let node = session.attachNode(HTMLBlockNode(
             session.allocateNodeId(),
             state.sourceSpan,
@@ -102,6 +113,14 @@ public class HTMLBlockParser <: ContinuationBlockParser {
             isContentProtected: state.isContentProtected,
             attributes: state.attributes
         ))
+        if (let Some(saved) <- state.recovery) {
+            let context = (session.editingContext.getOrThrow() as BlockEditingContext).getOrThrow()
+            let termination = if (state.lines[state.lines.size - 1].terminated) { EndOfInputWithNewline } else { EndOfInput }
+            let view = paragraphEditingView(context, state.lines, termination, node.id)
+            node.editingData = Some(HTMLBlockEditingData(view.mapped,
+                StandardBlockRecovery(session.checkpoint(), saved.syntax, saved.kernel, saved.expectedExit, saved.expectedKernel),
+                state.endMarker, HTMLBodyLines(context.source.identity, state.lines), facet))
+        }
         if (config.enableInlineMarkdownParsing && !state.isContentProtected && state.blockType == SafeBlockTag && !state.isSelfClosing) {
             appendInnerMarkdown(session, node, state)
         }
@@ -275,6 +294,11 @@ public class HTMLBlockParser <: ContinuationBlockParser {
         return tagNestingDelta(line, start.tagName)
     }
 
+    // Editing proves only this existing continuation transition. Inline tags
+    // are still parsed by the registered inline grammar, never a second matcher.
+    public func sameNestingTransition(previous: String, current: String, tagName: String): Bool {
+        return tagNestingDelta(previous, tagName) == tagNestingDelta(current, tagName)
+    }
     private func tagNestingDelta(line: String, tagName: String): Int64 {
         if (tagName.isEmpty()) {
             return 0
@@ -401,40 +425,16 @@ public class HTMLBlockParser <: ContinuationBlockParser {
 }
 
 private class HTMLBlockStartInfo {
-    public let blockType: HTMLBlockType
-    public let tagName: String
-    public let isSelfClosing: Bool
-    public let isContentProtected: Bool
-    public let attributes: HashMap<String, String>
-    public let endMarker: String
-
-    public init(
-        blockType: HTMLBlockType,
-        tagName: String,
-        isSelfClosing: Bool,
-        isContentProtected: Bool,
-        attributes: HashMap<String, String>,
-        endMarker: String
-    ) {
-        this.blockType = blockType
-        this.tagName = tagName
-        this.isSelfClosing = isSelfClosing
-        this.isContentProtected = isContentProtected
-        this.attributes = attributes
-        this.endMarker = endMarker
-    }
+    public HTMLBlockStartInfo(
+        public let blockType: HTMLBlockType,
+        public let tagName: String,
+        public let isSelfClosing: Bool,
+        public let isContentProtected: Bool,
+        public let attributes: HashMap<String, String>,
+        public let endMarker: String
+    ) {}
 }
 
 private class ParsedBlockTag {
-    public let tagName: String
-    public let isSelfClosing: Bool
-    public let attributes: HashMap<String, String>
-    public let endPos: Int64
-
-    public init(tagName: String, isSelfClosing: Bool, attributes: HashMap<String, String>, endPos: Int64) {
-        this.tagName = tagName
-        this.isSelfClosing = isSelfClosing
-        this.attributes = attributes
-        this.endPos = endPos
-    }
+    public ParsedBlockTag(public let tagName: String, public let isSelfClosing: Bool, public let attributes: HashMap<String, String>, public let endPos: Int64) {}
 }

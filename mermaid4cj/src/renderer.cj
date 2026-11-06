@@ -2,6 +2,7 @@ package mermaid4cj
 
 import std.fs.{Directory, File, Path, exists}
 import std.io.OutputStream
+import std.collection.HashMap
 import mermaid4cj.core.{
     DiagramKind,
     MermaidHtmlOptions,
@@ -23,11 +24,14 @@ import mermaid4cj.core.{
     SequenceParseResult
 }
 import mermaid4cj.parser.{ClassDiagramParser, DiagramDetector, ErDiagramParser, FlowchartParser, GanttParser, GenericDiagramParser, MindmapParser, PieParser, SequenceParser, StateDiagramParser}
-import mermaid4cj.layout.{FlowchartLayout, FlowchartLayoutResult, MindmapLayout}
+import mermaid4cj.layout.{FlowchartLayout, FlowchartLayoutResult, MindmapLayout, MindmapLayoutResult}
 import mermaid4cj.svg.{ClassSvgWriter, ErSvgWriter, ErrorSvgWriter, FlowchartSvgWriter, GanttSvgWriter, GenericSvgWriter, MindmapSvgWriter, PieSvgWriter, SequenceSvgWriter, StateSvgWriter, SvgEscaper}
 
 public class MermaidRenderer {
-    public init() {}
+    private static let sharedCache = MermaidRenderCache()
+    private let cache: MermaidRenderCache
+    public MermaidRenderer(cache!: ?MermaidRenderCache = None) { this.cache = cache ?? sharedCache }
+    public static func sharedCacheStats(): MermaidRenderCacheStats { return sharedCache.stats }
 
     public func detectDiagramKind(source: String): DiagramKind {
         return DiagramDetector.detect(source)
@@ -48,34 +52,88 @@ public class MermaidRenderer {
     }
 
     public func renderSvg(source: String, options!: MermaidRenderOptions = MermaidRenderOptions()): MermaidRenderResult {
-        let kind = detectDiagramKind(source)
-        if (!supportsDiagramKind(kind)) {
-            return MermaidRenderResult(
-                ErrorSvgWriter().write("Unsupported Mermaid diagram", "This Mermaid diagram kind is not currently supported by mermaid4cj.", options),
-                kind: kind,
-                diagnostics: ["Unsupported Mermaid diagram kind"],
-                supported: false
-            )
+        synchronized(cache.mutex) {
+            let entry = prepared(source)
+            return cachedSvg(source, entry, options)
         }
+    }
 
+    public func renderSvgIfCurrent(source: String, options: MermaidRenderOptions,
+        isCurrent: () -> Bool): ?MermaidRenderResult {
+        if (!isCurrent()) { return None }
+        let result = renderSvg(source, options: options)
+        return if (isCurrent()) { Some(result) } else { None }
+    }
+    public func renderMarkitHtmlIfCurrent(source: String, options: MermaidHtmlOptions,
+        isCurrent: () -> Bool): ?MermaidHtmlRenderResult {
+        if (!isCurrent()) { return None }
+        let result = renderMarkitHtml(source, options: options)
+        return if (isCurrent()) { Some(result) } else { None }
+    }
+    private func prepared(source: String): MermaidPreparedRender {
+        if (let Some(entry) <- cache.find(source)) { return entry }
+        let entry = prepare(source); cache.remember(source, entry); return entry
+    }
+    private func cachedSvg(source: String, entry: MermaidPreparedRender, options: MermaidRenderOptions): MermaidRenderResult {
+        let key = mermaidSvgKey(options)
+        if (let Some(value) <- key) { if (let Some(result) <- entry.svg.get(value)) { return copyMermaidSvg(result) } }
+        let result = entry.writer(options)
+        if (let Some(value) <- key) { entry.svg[value] = copyMermaidSvg(result); cache.outputStored(source, entry, result.svg.size) }
+        return copyMermaidSvg(result)
+    }
+    private func prepare(source: String): MermaidPreparedRender {
+        let kind = detectDiagramKind(source)
         match (kind) {
             case DiagramKind.Sequence =>
-                return renderSequenceSvg(parseSequence(source), options: options)
+                cache.parsed(); let parsed = parseSequence(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderSequenceSvg(parsed, options: options) })
             case DiagramKind.Gantt =>
-                return renderGanttSvg(parseGantt(source), options: options)
+                cache.parsed(); let parsed = parseGantt(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderGanttSvg(parsed, options: options) })
             case DiagramKind.Class =>
-                return renderClassSvg(parseClassDiagram(source), options: options)
+                cache.parsed(); let parsed = parseClassDiagram(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderClassSvg(parsed, options: options) })
             case DiagramKind.Er =>
-                return renderErSvg(parseErDiagram(source), options: options)
-            case DiagramKind.Mindmap =>
-                return renderMindmapSvg(parseMindmap(source), options: options)
+                cache.parsed(); let parsed = parseErDiagram(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderErSvg(parsed, options: options) })
             case DiagramKind.Pie =>
-                return renderPieSvg(parsePie(source), options: options)
+                cache.parsed(); let parsed = parsePie(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderPieSvg(parsed, options: options) })
             case DiagramKind.State =>
-                return renderStateSvg(parseStateDiagram(source), options: options)
+                cache.parsed(); let parsed = parseStateDiagram(source)
+                return MermaidPreparedRender(kind, source.size, { options => cache.wrote(); renderStateSvg(parsed, options: options) })
+            case DiagramKind.Mindmap =>
+                cache.parsed(); let parsed = parseMindmap(source)
+                let layouts = HashMap<String, MindmapLayoutResult>()
+                return MermaidPreparedRender(kind, source.size, { options =>
+                    if (!parsed.diagnostics.isEmpty()) { cache.wrote(); return renderMindmapSvg(parsed, options: options) }
+                    let measurement = options.textMeasurer.cacheIdentity()
+                    let found = measurement.flatMap({ key => layouts.get(key) })
+                    let layout = if (let Some(value) <- found) { value } else {
+                        cache.laidOut(); let value = MindmapLayout().layout(parsed.diagram, options)
+                        if (let Some(key) <- measurement) { layouts.clear(); layouts[key] = value }; value
+                    }
+                    cache.wrote(); return MermaidRenderResult(MindmapSvgWriter().write(parsed.diagram, layout, options), kind: kind)
+                })
+            case DiagramKind.Flowchart =>
+                cache.parsed(); let parsed = parseFlowchart(source)
+                let layouts = HashMap<String, FlowchartLayoutResult>()
+                return MermaidPreparedRender(kind, source.size, { options =>
+                    if (!parsed.diagnostics.isEmpty()) { cache.wrote(); return renderFlowchartSvg(parsed, options: options) }
+                    let measurement = options.textMeasurer.cacheIdentity()
+                    let found = measurement.flatMap({ key => layouts.get(key) })
+                    let layout = if (let Some(value) <- found) { value } else {
+                        cache.laidOut(); let value = FlowchartLayout(textMeasurer: options.textMeasurer).layout(parsed.diagram)
+                        if (let Some(key) <- measurement) { layouts.clear(); layouts[key] = value }; value
+                    }
+                    cache.wrote(); return renderFlowchartSvgWithLayout(parsed.diagram, layout, options)
+                })
             case _ =>
-                let parsed = parseFlowchart(source)
-                return renderFlowchartSvg(parsed, options: options)
+                return MermaidPreparedRender(kind, source.size, { options =>
+                    cache.wrote(); MermaidRenderResult(ErrorSvgWriter().write("Unsupported Mermaid diagram",
+                        "This Mermaid diagram kind is not currently supported by mermaid4cj.", options),
+                        kind: kind, diagnostics: ["Unsupported Mermaid diagram kind"], supported: false)
+                })
         }
     }
 
@@ -292,84 +350,35 @@ public class MermaidRenderer {
     }
 
     public func renderMarkitHtml(source: String, options!: MermaidHtmlOptions = MermaidHtmlOptions()): MermaidHtmlRenderResult {
-        let kind = detectDiagramKind(source)
-        if (!supportsDiagramKind(kind)) {
-            let light = MermaidRenderResult(
-                ErrorSvgWriter().write("Unsupported Mermaid diagram", "This Mermaid diagram kind is not currently supported by mermaid4cj.", svgOptions(options, MermaidTheme.Default, "light")),
-                kind: kind,
-                diagnostics: ["Unsupported Mermaid diagram kind"],
-                supported: false
-            )
-            let dark = MermaidRenderResult(
-                ErrorSvgWriter().write("Unsupported Mermaid diagram", "This Mermaid diagram kind is not currently supported by mermaid4cj.", svgOptions(options, MermaidTheme.Dark, "dark")),
-                kind: kind,
-                diagnostics: ["Unsupported Mermaid diagram kind"],
-                supported: false
-            )
-            return MermaidHtmlRenderResult(
-                dualThemeHtml(source, light, dark, options),
-                light: Some(light),
-                dark: Some(dark),
-                diagnostics: ["Unsupported Mermaid diagram kind"],
-                supported: false
-            )
+        synchronized(cache.mutex) {
+            let entry = prepared(source); let key = mermaidHtmlKey(options)
+            if (let Some(value) <- key) { if (let Some(result) <- entry.html.get(value)) { return copyMermaidHtml(result) } }
+            let result = renderPreparedHtml(source, entry, options)
+            if (let Some(value) <- key) { entry.html[value] = copyMermaidHtml(result); cache.outputStored(source, entry, result.html.size) }
+            return copyMermaidHtml(result)
+        }
+    }
+    private func renderPreparedHtml(source: String, entry: MermaidPreparedRender, options: MermaidHtmlOptions): MermaidHtmlRenderResult {
+        if (!supportsDiagramKind(entry.kind)) {
+            let light = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Default, "light"))
+            let dark = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Dark, "dark"))
+            return MermaidHtmlRenderResult(dualThemeHtml(source, light, dark, options), light: Some(light), dark: Some(dark),
+                diagnostics: ["Unsupported Mermaid diagram kind"], supported: false)
         }
         match (options.themeMode) {
             case MermaidHtmlThemeMode.Light =>
-                let light = renderKindSvg(source, kind, svgOptions(options, MermaidTheme.Default, "light"))
-                return MermaidHtmlRenderResult(
-                    singleThemeHtml(source, light, options, "light"),
-                    light: Some(light),
-                    diagnostics: light.diagnostics,
-                    supported: light.supported
-                )
+                let light = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Default, "light"))
+                return MermaidHtmlRenderResult(singleThemeHtml(source, light, options, "light"),
+                    light: Some(light), diagnostics: light.diagnostics, supported: light.supported)
             case MermaidHtmlThemeMode.Dark =>
-                let dark = renderKindSvg(source, kind, svgOptions(options, MermaidTheme.Dark, "dark"))
-                return MermaidHtmlRenderResult(
-                    singleThemeHtml(source, dark, options, "dark"),
-                    dark: Some(dark),
-                    diagnostics: dark.diagnostics,
-                    supported: dark.supported
-                )
+                let dark = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Dark, "dark"))
+                return MermaidHtmlRenderResult(singleThemeHtml(source, dark, options, "dark"),
+                    dark: Some(dark), diagnostics: dark.diagnostics, supported: dark.supported)
             case MermaidHtmlThemeMode.Dual =>
-                match (kind) {
-                    case DiagramKind.Sequence | DiagramKind.Mindmap | DiagramKind.Class | DiagramKind.State | DiagramKind.Er | DiagramKind.Pie | DiagramKind.Gantt =>
-                        let light = renderKindSvg(source, kind, svgOptions(options, MermaidTheme.Default, "light"))
-                        let dark = renderKindSvg(source, kind, svgOptions(options, MermaidTheme.Dark, "dark"))
-                        let diagnostics = mergeDiagnostics(light, dark)
-                        return MermaidHtmlRenderResult(
-                            dualThemeHtml(source, light, dark, options),
-                            light: Some(light),
-                            dark: Some(dark),
-                            diagnostics: diagnostics,
-                            supported: light.supported && dark.supported
-                        )
-                    case _ => ()
-                }
-                let parsed = parseFlowchart(source)
-                if (!parsed.diagnostics.isEmpty()) {
-                    let light = renderFlowchartSvg(parsed, options: svgOptions(options, MermaidTheme.Default, "light"))
-                    let dark = renderFlowchartSvg(parsed, options: svgOptions(options, MermaidTheme.Dark, "dark"))
-                    let diagnostics = mergeDiagnostics(light, dark)
-                    return MermaidHtmlRenderResult(
-                        dualThemeHtml(source, light, dark, options),
-                        light: Some(light),
-                        dark: Some(dark),
-                        diagnostics: diagnostics,
-                        supported: false
-                    )
-                }
-                let layout = FlowchartLayout(textMeasurer: svgOptions(options, MermaidTheme.Default, "light").textMeasurer).layout(parsed.diagram)
-                let light = renderFlowchartSvgWithLayout(parsed.diagram, layout, svgOptions(options, MermaidTheme.Default, "light"))
-                let dark = renderFlowchartSvgWithLayout(parsed.diagram, layout, svgOptions(options, MermaidTheme.Dark, "dark"))
-                let diagnostics = mergeDiagnostics(light, dark)
-                return MermaidHtmlRenderResult(
-                    dualThemeHtml(source, light, dark, options),
-                    light: Some(light),
-                    dark: Some(dark),
-                    diagnostics: diagnostics,
-                    supported: light.supported && dark.supported
-                )
+                let light = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Default, "light"))
+                let dark = cachedSvg(source, entry, svgOptions(options, MermaidTheme.Dark, "dark"))
+                return MermaidHtmlRenderResult(dualThemeHtml(source, light, dark, options),
+                    light: Some(light), dark: Some(dark), diagnostics: mergeDiagnostics(light, dark), supported: light.supported && dark.supported)
         }
     }
 

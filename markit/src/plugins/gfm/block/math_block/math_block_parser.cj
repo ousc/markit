@@ -6,8 +6,13 @@ import markit.core.nodes.Node
 import markit.core.session.{ParagraphTermination, ParseSession}
 import markit.core.source.SourceLine
 import markit.plugins.gfm.block.BlockLineUtils
+import markit.core.editing.IncrementalParseRequest
+import markit.core.block.BlockEditingContext
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class MathBlockParser <: ContinuationBlockParser {
+    private let facet = MathBlockEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "MathBlockParser"
@@ -34,10 +39,16 @@ public class MathBlockParser <: ContinuationBlockParser {
 
     public func tryStart(session: ParseSession, line: String): ?BlockFrame {
         if (let Some(indent) <- openingIndent(session, line)) {
-            return Some(BlockFrame(MathBlockState(
+            let state = MathBlockState(
                 indent,
                 SourceLine(line, session.currentLineSpan(), terminated: session.currentSourceLine().terminated)
-            )))
+            )
+            if (let Some(context) <- session.editingContext) {
+                let saved = standardLeafSessionCheckpoint(session); let entry = facet.checkpoint(context).getOrThrow()
+                let closed = standardClosedKernelCheckpoint(session)
+                state.editingRecovery = Some(StandardBlockRecovery(saved, entry, closed, entry, closed))
+            }
+            return Some(BlockFrame(state))
         }
         return None
     }
@@ -61,6 +72,9 @@ public class MathBlockParser <: ContinuationBlockParser {
         let state = (frame.state as MathBlockState).getOrThrow()
         if (!state.closed) {
             return fallbackParagraph(session, state)
+        }
+        if (let Some(context) <- session.editingContext) {
+            return session.attachNode(editingMathNode(state, (context as BlockEditingContext).getOrThrow(), session.allocateNodeId()))
         }
 
         let contentLines = ArrayList<String>()

@@ -1,134 +1,54 @@
 package markit.plugins.standard.inline.image
 
-import markit.core.inline.{InlineParseResult, InlineParser, InlineUtils}
+import markit.core.inline.*
+import markit.core.editing.*
+import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec}
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
+import markit.plugins.standard.editing.*
+import markit.plugins.standard.inline.link.matchStandardInlineLink
 
-public class ImageParser <: InlineParser {
-    public prop name: String {
-        get() {
-            return "ImageParser"
-        }
+public class ImageParser <: StandardInlineFacetBase & InlineParser {
+    public ImageParser() { super("ImagePlugin", "standard.image.v1") }
+    public prop name: String { get() { return "ImageParser" } }
+    public prop ownerPlugin: String { get() { return "ImagePlugin" } }
+    public prop priority: Int64 { get() { return 500 } }
+    public prop startBytes: Array<Byte> { get() { return [b'!'] } }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
+    public override func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(ImageNode(0, SourceSpan.empty(), "", "", ""))) { codec.register(ImageNodeCodec()) }
     }
-
-    public prop ownerPlugin: String {
-        get() {
-            return "ImagePlugin"
-        }
+    public override func isOpeningByte(byte: Byte): Bool { return byte == b'!' }
+    public override func probeEnd(read: (Int64) -> ?Byte, slice: (Int64, Int64) -> String, start: Int64): ?Int64 {
+        if (standardInlineEscaped(read, start)) { return None }
+        return matchStandardInlineLink(read, slice, start, true).map({ syntax => syntax.end })
     }
-
-    public prop priority: Int64 {
-        get() {
-            return 500
-        }
-    }
-
-    public prop startBytes: Array<Byte> {
-        get() {
-            return [b'!']
-        }
-    }
-
     public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
-        if (endByte - startByte < 6 || input[startByte] != b'!' || input[startByte + 1] != b'[') {
-            return None
-        }
-
-        let altEnd = findClosingBracket(input, startByte + 2, endByte, startByte)
-        if (altEnd < 0 || altEnd + 1 >= endByte || input[altEnd + 1] != b'(') {
-            return None
-        }
-
-        let destination = parseDestination(input, altEnd + 2, endByte, startByte)
-        if (destination.isNone()) {
-            return None
-        }
-        let parsed = destination.getOrThrow()
-        let consumedBytes = parsed.closeParen + 1 - startByte
-        let rawRunes = InlineUtils.countRunes(input, startByte, startByte + consumedBytes)
-        let alt = InlineUtils.processEscapes(input, startByte + 2, altEnd)
-        let node = session.attachNode(ImageNode(
-            session.allocateNodeId(),
-            InlineUtils.spanWithRunes(baseSpan, 0, consumedBytes, 0, rawRunes),
-            alt,
-            parsed.url,
-            InlineUtils.processEscapes(parsed.title)
-        ))
-
-        return Some(InlineParseResult(node, consumedBytes, rawRunes))
+        let syntax = matchStandardInlineLink({ at: Int64 => if (at >= startByte && at < endByte) { Some(input[at]) } else { Option<Byte>.None } },
+            { a: Int64, b: Int64 => input[a..b] }, startByte, true)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let consumed = value.end - startByte; let runes = InlineUtils.countRunes(input, startByte, value.end)
+        let body = InlineUtils.processEscapes(input, value.bodyStart, value.bodyEnd)
+        let node = session.attachNode(ImageNode(session.allocateNodeId(), InlineUtils.spanWithRunes(baseSpan, 0, consumed, 0, runes), body, value.url, InlineUtils.processEscapes(value.title)))
+        return Some(InlineParseResult(node, consumed, runes))
     }
-
-    private func findClosingBracket(input: String, start: Int64, endByte: Int64, boundaryByte: Int64): Int64 {
-        var depth: Int64 = 0
-        var cursor = start
-        while (cursor < endByte) {
-            if (InlineUtils.isEscaped(input, cursor, boundaryByte)) {
-                cursor += 1
-                continue
-            }
-            if (input[cursor] == b'[') {
-                depth += 1
-            } else if (input[cursor] == b']') {
-                if (depth == 0) {
-                    return cursor
-                }
-                depth -= 1
-            }
-            cursor += 1
-        }
-        return -1
-    }
-
-    private func parseDestination(input: String, start: Int64, endByte: Int64, boundaryByte: Int64): ?ParsedImageDestination {
-        var cursor = start
-        var inQuotes = false
-        var quoteByte: Byte = b'"'
-        var titleStart: Int64 = -1
-        var titleEnd: Int64 = -1
-
-        while (cursor < endByte) {
-            if (InlineUtils.isEscaped(input, cursor, boundaryByte)) {
-                cursor += 1
-                continue
-            }
-            let byte = input[cursor]
-            if (!inQuotes && (byte == b'"' || byte == b'\'')) {
-                inQuotes = true
-                quoteByte = byte
-                titleStart = cursor + 1
-                cursor += 1
-                continue
-            }
-            if (inQuotes && byte == quoteByte) {
-                inQuotes = false
-                titleEnd = cursor
-                cursor += 1
-                continue
-            }
-            if (!inQuotes && byte == b')') {
-                let body = input[start..cursor].trimAscii()
-                var url = body
-                var title = ""
-                if (titleStart >= 0 && titleEnd >= titleStart) {
-                    url = input[start..titleStart - 1].trimAscii()
-                    title = input[titleStart..titleEnd]
-                }
-                return Some(ParsedImageDestination(url, title, cursor))
-            }
-            cursor += 1
-        }
-        return None
+    public override func parseAttempt(context: InlineAttemptContext, start: Int64): ?InlineParseResult {
+        let read = { at: Int64 => context.readByteOrEnd(at) }
+        if (standardInlineEscaped(read, start)) { return None }
+        let syntax = matchStandardInlineLink(read, { a: Int64, b: Int64 => context.view.sliceBytes(a, b) }, start, true)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let spelling = context.view.sliceBytes(value.bodyStart, value.bodyEnd)
+        let node = context.block.session.attachNode(ImageNode(context.block.session.allocateNodeId(), standardInlineSpan(context, start, value.end),
+            InlineUtils.processEscapes(spelling), value.url, InlineUtils.processEscapes(value.title)))
+        standardInlineRaw(context, node, start, value.end)
+        return Some(InlineParseResult(node, value.end - start, context.view.runeOffsetAtByte(value.end) - context.view.runeOffsetAtByte(start)))
     }
 }
-
-private class ParsedImageDestination {
-    public let url: String
-    public let title: String
-    public let closeParen: Int64
-
-    public init(url: String, title: String, closeParen: Int64) {
-        this.url = url
-        this.title = title
-        this.closeParen = closeParen
+public class ImageNodeCodec <: TypedNodeCodec {
+    public prop codecName: String { get() { return "standard.image" } }
+    public func accepts(node: Node): Bool { return node is ImageNode }
+    public func createShallow(node: Node): Node {
+        let value = (node as ImageNode).getOrThrow()
+        return ImageNode(node.id, node.sourceSpan, value.alt, value.src, value.title)
     }
 }

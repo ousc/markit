@@ -5,10 +5,15 @@ import markit.core.nodes.Node
 import markit.core.source.SourceSpan
 
 public class I18nBlockNode <: Node {
+    public var editingData: ?I18nBlockEditingData = None
+    // Initial codec handoff / detached legacy restore only. Published payloads
+    // retain IDs and immutable bundles, never this mutable node array.
+    public var editingFallbackNodes: Array<Node> = []
+    public var editingPrimaryNodes: Array<Node> = []
     public let languageId: String
     public let content: String
 
-    public init(
+    public I18nBlockNode(
         id: Int64,
         sourceSpan: SourceSpan,
         languageId: String,
@@ -32,6 +37,11 @@ public class I18nBlockNode <: Node {
 
     public func getContent(): String {
         return content
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

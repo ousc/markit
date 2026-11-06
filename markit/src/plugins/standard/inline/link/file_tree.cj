@@ -2,13 +2,12 @@ package markit.plugins.standard.inline.link
 
 import std.collection.{ArrayList, HashMap}
 
-public class FileTree {
-    private let files: Array<String>
+public open class FileTree {
     private let headingIndex = HashMap<String, ArrayList<HeadingInfo>>()
 
-    public init(files: Array<String>) {
-        this.files = files
-    }
+    public FileTree(private let files: Array<String>) {}
+
+    public open func observeLink(nodeId: Int64): Unit {}
 
     public func addHeading(heading: HeadingInfo): Unit {
         if (!headingIndex.contains(heading.slug)) {
@@ -19,25 +18,25 @@ public class FileTree {
         }
     }
 
-    public func findHeadingsBySlug(slug: String): Array<HeadingInfo> {
+    public open func findHeadingsBySlug(slug: String): Array<HeadingInfo> {
         if (let Some(list) <- headingIndex.get(slug)) {
             return list.toArray()
         }
         return []
     }
 
-    public func hasHeading(slug: String): Bool {
+    public open func hasHeading(slug: String): Bool {
         return headingIndex.contains(slug)
     }
 
-    public func getFiles(): Array<String> {
+    public open func getFiles(): Array<String> {
         return files
     }
 
-    public func matchPattern(pattern: String): Array<String> {
+    public open func matchPattern(pattern: String): Array<String> {
         let matches = ArrayList<String>()
         let normalizedPattern = pattern.replace("\\", "/")
-        for (file in files) {
+        for (file in getFiles()) {
             if (matchesWildcard(file.replace("\\", "/"), normalizedPattern)) {
                 matches.add(file)
             }

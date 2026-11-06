@@ -8,7 +8,7 @@ import markit.core.source.SourceSpan
 public class InlineParserEngine {
     private let dispatchTable: InlineDispatchTable
 
-    public init(dispatchTable: InlineDispatchTable) {
+    public InlineParserEngine(dispatchTable: InlineDispatchTable) {
         this.dispatchTable = dispatchTable
     }
 
@@ -16,9 +16,16 @@ public class InlineParserEngine {
         return parseRange(session, text, 0, text.size, baseSpan)
     }
 
-    public func parseRange(session: ParseSession, text: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ArrayList<Node> {
+    public func parseUntil(session: ParseSession, text: String, startByte: Int64, endByte: Int64,
+        baseSpan: SourceSpan, stop: (Node) -> Bool): ArrayList<Node> {
+        return parseRange(session, text, startByte, endByte, baseSpan, stop: Some(stop))
+    }
+
+    public func parseRange(session: ParseSession, text: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan,
+        stop!: ?(Node) -> Bool = None): ArrayList<Node> {
         let nodes = ArrayList<Node>()
-        let summary = dispatchTable.scanRange(text, startByte, endByte)
+        let input = dispatchTable.inputCounts(startByte, endByte, { at => text[at] })
+        let summary = dispatchTable.scanInput(text, startByte, endByte, input)
         let totalRunes = summary.runeCount
         if (startByte < endByte && !summary.mayHaveCandidates) {
             nodes.add(session.createTextNode(
@@ -51,6 +58,7 @@ public class InlineParserEngine {
             if (!candidates.isEmpty() && !InlineUtils.isEscaped(text, byteIndex, startByte)) {
                 let cursorSpan = InlineUtils.spanWithRunes(baseSpan, byteIndex - startByte, endByte - startByte, runeIndex, totalRunes)
                 for (parser in candidates) {
+                    if (!dispatchTable.allows(parser, input)) { continue }
                     if (let Some(result) <- parser.tryParse(
                         session,
                         text,
@@ -64,6 +72,7 @@ public class InlineParserEngine {
                         runeIndex += result.consumedRunes
                         textStartByte = byteIndex
                         textStartRune = runeIndex
+                        if (let Some(accepts) <- stop) { if (accepts(result.node)) { return nodes } }
                         parsed = true
                         break
                     }

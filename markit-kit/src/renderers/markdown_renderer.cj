@@ -22,47 +22,20 @@ import markit.utils.HeadingSlugScope
  * 解析后的文件信息（用于两阶段渲染）
  */
 class ParsedFileInfo {
-    public let inputFile: String
-    public let outputFile: String
-    public let content: String
-    public let title: String
-    public let relativePath: String
-    public let doc: DocumentNode
-    public let searchSections: Array<SearchIndexSection>
-
-    public init(inputFile: String, outputFile: String, content: String, title: String, relativePath: String,
-        doc: DocumentNode, searchSections: Array<SearchIndexSection>) {
-        this.inputFile = inputFile
-        this.outputFile = outputFile
-        this.content = content
-        this.title = title
-        this.relativePath = relativePath
-        this.doc = doc
-        this.searchSections = searchSections
-    }
+    public ParsedFileInfo(public let inputFile: String, public let outputFile: String, public let content: String,
+        public let title: String, public let relativePath: String, public let doc: DocumentNode,
+        public let searchSections: Array<SearchIndexSection>) {}
 }
 
 public class MergedTypstHeadingLabel {
-    public let slug: String
-    public let mergedLabel: String
-
-    public init(slug: String, mergedLabel: String) {
-        this.slug = slug
-        this.mergedLabel = mergedLabel
-    }
+    public MergedTypstHeadingLabel(public let slug: String, public let mergedLabel: String) {}
 }
 
 public class MergedTypstRewritePlan {
-    public let firstLabelByPathAndSlug: HashMap<String, String>
-    public let primaryLabelByPath: HashMap<String, String>
-
-    public init(
-        firstLabelByPathAndSlug: HashMap<String, String>,
-        primaryLabelByPath: HashMap<String, String>
-    ) {
-        this.firstLabelByPathAndSlug = firstLabelByPathAndSlug
-        this.primaryLabelByPath = primaryLabelByPath
-    }
+    public MergedTypstRewritePlan(
+        public let firstLabelByPathAndSlug: HashMap<String, String>,
+        public let primaryLabelByPath: HashMap<String, String>
+    ) {}
 }
 
 /**
@@ -784,9 +757,20 @@ public class MarkdownRenderer {
             processor
         )
 
+        // A preview still scans the complete project for heading links and numbering.
+        // Only its requested page runs the full rendering/highlighting pipeline.
+        let renderFiles = if (let Some(selected) <- GlobalContext.renderOnlyFile) {
+            let files = ArrayList<String>()
+            for (file in inputFiles) {
+                if (Path(file).normalize().toString() == selected) { files.add(file) }
+            }
+            if (files.isEmpty()) { throw IllegalArgumentException("Preview page is not referenced by the project's summaries: ${selected}") }
+            files.toArray()
+        } else { inputFiles }
+
         // ========== 阶段 2：并行处理 ==========
         let results = ParallelProcessor.processFiles(
-            inputFiles,
+            renderFiles,
             scanResult.initialStates,
             scanResult.headingsMap,
             processor,
@@ -804,6 +788,20 @@ public class MarkdownRenderer {
                     allSearchSections.add(section)
                 }
             }
+        }
+
+        if (GlobalContext.renderOnlyFile.isSome()) {
+            // A selected-page transport must not report successful completion
+            // after cancellation or a swallowed per-file renderer exception.
+            if (processedFiles.size != renderFiles.size) {
+                for (result in results) {
+                    if (!result.success) {
+                        throw IllegalArgumentException(result.errorMessage ?? "Preview page rendering failed")
+                    }
+                }
+                throw IllegalArgumentException("Preview page did not produce output")
+            }
+            return RenderResult(success: true, processedFiles: processedFiles.toArray())
         }
 
         // ========== 阶段 3：后处理 ==========

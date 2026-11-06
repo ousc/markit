@@ -3,7 +3,7 @@ package markit.plugins.gfm.block.task_list
 import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.render.{HtmlRenderer, HtmlWriter, MarkdownRenderer, RenderRegistry, TextWriter, TypstRenderer}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.utils.TextRenderUtils
 
 public class TaskListHtmlRenderer <: HtmlRenderer {
@@ -31,11 +31,7 @@ public class TaskListItemHtmlRenderer <: HtmlRenderer {
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (let item: TaskListItemNode <- node) {
-            out.raw("<li${AnchorRenderUtils.htmlClassAttribute("task-list-item", node, registry)}><input type=\"checkbox\"")
-            if (item.checked) {
-                out.raw(" checked=\"checked\"")
-            }
-            out.raw(" /> ")
+            writeOpen(item, out, registry)
             if (item.children.isEmpty()) {
                 out.text(item.content)
             } else {
@@ -47,9 +43,16 @@ public class TaskListItemHtmlRenderer <: HtmlRenderer {
                     }
                 }
             }
-            out.raw("</li>")
+            writeClose(out)
         }
     }
+    public func writeOpen(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
+        let item = (node as TaskListItemNode).getOrThrow()
+        out.raw("<li${AnchorRenderUtils.htmlClassAttribute("task-list-item", node, registry)}><input type=\"checkbox\"")
+        if (item.checked) { out.raw(" checked=\"checked\"") }
+        out.raw(" /> ")
+    }
+    public func writeClose(out: HtmlWriter): Unit { out.raw("</li>") }
 
     private func writeParagraphChildrenInline(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (node.children.isEmpty()) {

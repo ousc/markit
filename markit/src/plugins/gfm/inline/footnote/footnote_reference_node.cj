@@ -4,11 +4,21 @@ import seajson.JsonWriter
 import markit.core.nodes.Node
 import markit.core.source.SourceSpan
 
-public class FootnoteReferenceNode <: Node {
-    public let footnoteId: String
-    public let footnoteNumber: Int64
+public interface FootnoteDefinitionLookup {
+    func definitionFor(label: String): ?FootnoteDefinitionNode
+}
 
-    public init(
+public class FootnoteReferenceNode <: Node {
+    public var definitionLookup: ?FootnoteDefinitionLookup = None
+    public func definition(): ?FootnoteDefinitionNode {
+        return definitionLookup.flatMap({ lookup => lookup.definitionFor(footnoteId) })
+    }
+    public let footnoteId: String
+    private var projectedFootnoteNumber: Int64
+    public prop footnoteNumber: Int64 { get() { return projectedFootnoteNumber } }
+    public func applyFootnoteNumber(value: Int64): Unit { projectedFootnoteNumber = value }
+
+    public FootnoteReferenceNode(
         id: Int64,
         sourceSpan: SourceSpan,
         footnoteId: String,
@@ -17,7 +27,7 @@ public class FootnoteReferenceNode <: Node {
     ) {
         super("FootnoteReference", id: id, sourceSpan: sourceSpan, literal: raw)
         this.footnoteId = footnoteId
-        this.footnoteNumber = footnoteNumber
+        this.projectedFootnoteNumber = footnoteNumber
         setRawContent(raw)
     }
 

@@ -3,8 +3,12 @@ package markit.plugins.standard.block.divider
 import markit.core.block.LeafBlockParser
 import markit.core.nodes.Node
 import markit.core.session.ParseSession
+import markit.core.editing.IncrementalParseRequest
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class DividerBlockParser <: LeafBlockParser {
+    private let facet = DividerEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "DividerBlockParser"
@@ -56,6 +60,12 @@ public class DividerBlockParser <: LeafBlockParser {
 
         if (count < 3) {
             return None
+        }
+        if (let Some(context) <- session.editingContext) {
+            let saved = standardLeafSessionCheckpoint(session); let entry = facet.checkpoint(context).getOrThrow()
+            let closed = standardClosedKernelCheckpoint(session)
+            return Some(session.attachNode(DividerNode(session.allocateNodeId(), session.currentLineSpan(), marker: marker, markerCount: count,
+                editingRecovery: Some(StandardBlockRecovery(saved, entry, closed, entry, closed)))))
         }
         return Some(session.attachNode(DividerNode(
             session.allocateNodeId(),

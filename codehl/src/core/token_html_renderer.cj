@@ -11,7 +11,37 @@ public class TokenHtmlRenderer {
     private static let resolverCache = HashMap<String, ThemeResolver>()
     private static let resolverCacheMutex = Mutex()
 
-    public init() {}
+    public TokenHtmlRenderer() {}
+
+    // Reuse the full writer's exact outer markup around an opaque child slot.
+    public func renderShell(slot: String, prefix!: String = "codehl", lang!: String = ""): String {
+        let out = StringBuilder(slot.size + prefix.size * 2 + lang.size + 40)
+        appendPreOpen(out, prefix, lang); out.append(slot); out.append("</code></pre>")
+        return out.toString()
+    }
+
+    public func renderLineShell(slot: String, lineNumber: Int64, highlighted: Bool, visible!: Bool = true): String {
+        if (!visible) { return "" }
+        let out = StringBuilder(slot.size + 72)
+        appendLineOpen(out, "codehl", lineNumber, highlighted); out.append(slot); out.append("</span>")
+        return out.toString()
+    }
+
+    public func renderLineBody(line: CodeLine, prefix!: String = "codehl", theme!: ?Theme = None): String {
+        let out = StringBuilder(line.text.size + 64)
+        appendCodeSpans(out, line.text, line.spans, prefix, theme.map({ value => cachedResolver(value) }))
+        return out.toString()
+    }
+
+    // The block renderer and editing row service share this exact writer.
+    public func renderLine(line: CodeLine, prefix!: String = "codehl", theme!: ?Theme = None): String {
+        if (!line.visible) { return "" }
+        let resolver = theme.map({ value => cachedResolver(value) })
+        let out = StringBuilder(line.text.size + 96)
+        appendLineOpen(out, prefix, line.lineNumber, line.highlighted)
+        appendCodeSpans(out, line.text, line.spans, prefix, resolver); out.append("</span>")
+        return out.toString()
+    }
 
     public func renderBlock(block: CodeBlock): String {
         let out = StringBuilder(estimateBlockHtmlCapacity(block))
@@ -121,6 +151,7 @@ public class TokenHtmlRenderer {
                 case Some(resolver) => return resolver
                 case None =>
                     let resolver = ThemeResolver(theme)
+                    if (resolverCache.size >= 64) { resolverCache.clear() }
                     resolverCache[key] = resolver
                     return resolver
             }
@@ -128,10 +159,12 @@ public class TokenHtmlRenderer {
     }
 
     private static func themeCacheKey(theme: Theme): String {
-        if (!theme.name.isEmpty()) {
-            return theme.name
+        let out = StringBuilder()
+        out.append("${theme.name.size}:${theme.name}/${theme.foreground.size}:${theme.foreground}/${theme.background.size}:${theme.background}")
+        for (rule in theme.rules) {
+            out.append("/${rule.scope.size}:${rule.scope}/${rule.foreground.size}:${rule.foreground}/${rule.fontStyle.size}:${rule.fontStyle}/${rule.hasFontStyle}")
         }
-        return "${theme.foreground}|${theme.background}|${theme.rules.size}"
+        return out.toString()
     }
 
     private static func appendLineOpen(out: StringBuilder, prefix: String, lineNumber: Int64, highlighted: Bool): Unit {

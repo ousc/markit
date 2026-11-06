@@ -5,13 +5,14 @@ import markit.core.block.{BlockFrame, ContinuationBlockParser, ContinueResult}
 import markit.core.nodes.Node
 import markit.core.session.ParseSession
 import markit.core.source.SourceLine
+import markit.core.editing.IncrementalParseRequest
+import markit.core.block.BlockEditingContext
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class FencedCodeBlockParser <: ContinuationBlockParser {
-    private let config: FencedCodeBlockConfig
-
-    public init(config!: FencedCodeBlockConfig = FencedCodeBlockConfig()) {
-        this.config = config
-    }
+    private let facet = FencedCodeBlockEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
+    public FencedCodeBlockParser(private let config!: FencedCodeBlockConfig = FencedCodeBlockConfig()) {}
 
     public prop name: String {
         get() {
@@ -39,7 +40,7 @@ public class FencedCodeBlockParser <: ContinuationBlockParser {
 
     public func tryStart(session: ParseSession, line: String): ?BlockFrame {
         if (let Some(startInfo) <- FencedCodeBlockParsingUtils.detectOpeningFence(line)) {
-            return Some(BlockFrame(FencedCodeBlockState(
+            let state = FencedCodeBlockState(
                 startInfo.marker,
                 startInfo.fenceLength,
                 startInfo.indentWidth,
@@ -47,7 +48,13 @@ public class FencedCodeBlockParser <: ContinuationBlockParser {
                 startInfo.highlightLines,
                 startInfo.i18nLines,
                 SourceLine(line, session.currentLineSpan(), terminated: session.currentSourceLine().terminated)
-            )))
+            )
+            if (let Some(context) <- session.editingContext) {
+                let saved = standardLeafSessionCheckpoint(session); let entry = facet.checkpoint(context).getOrThrow()
+                let closed = standardClosedKernelCheckpoint(session)
+                state.editingRecovery = Some(StandardBlockRecovery(saved, entry, closed, entry, closed))
+            }
+            return Some(BlockFrame(state))
         }
         return None
     }
@@ -73,6 +80,10 @@ public class FencedCodeBlockParser <: ContinuationBlockParser {
 
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
         let state = (frame.state as FencedCodeBlockState).getOrThrow()
+        if (let Some(context) <- session.editingContext) {
+            let editing = (context as BlockEditingContext).getOrThrow()
+            return session.attachNode(editingFenceNode(state, editing, currentFenceConfiguration(editing, config), session.allocateNodeId()))
+        }
         let contentLines = ArrayList<String>()
         for (line in state.lines) {
             contentLines.add(line.text)
@@ -101,8 +112,8 @@ public class FencedCodeBlockParser <: ContinuationBlockParser {
             fileGroups: fileGroups
         )
         let attached = session.attachNode(node)
-        FencedCodeBlockMermaidRenderer.renderInto(node, config)
-        FencedCodeBlockCodehlRenderer.renderInto(node, config)
+        // Derived HTML is requested by the actual HTML renderer, not by
+        // syntax parsing or Markdown/Typst-only callers.
         return attached
     }
 }

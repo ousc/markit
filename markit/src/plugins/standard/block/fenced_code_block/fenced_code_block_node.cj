@@ -5,15 +5,16 @@ import seajson.JsonWriter
 import markit.core.nodes.Node
 import markit.core.source.SourceSpan
 
-public class FencedCodeBlockNode <: Node {
+public open class FencedCodeBlockNode <: Node {
     public let language: String
     public let fenceMarker: Byte
     public let fenceLength: Int64
     public let highlightLines: String
     public let i18nLines: String
     public let fileGroups: ArrayList<FencedCodeBlockFileGroup>
+    public let renderingConfig: ?FencedCodeBlockConfig
 
-    public init(
+    public FencedCodeBlockNode(
         id: Int64,
         sourceSpan: SourceSpan,
         literal: String,
@@ -22,7 +23,8 @@ public class FencedCodeBlockNode <: Node {
         fenceLength: Int64,
         highlightLines!: String = "",
         i18nLines!: String = "",
-        fileGroups!: ArrayList<FencedCodeBlockFileGroup> = ArrayList<FencedCodeBlockFileGroup>()
+        fileGroups!: ArrayList<FencedCodeBlockFileGroup> = ArrayList<FencedCodeBlockFileGroup>(),
+        renderingConfig!: ?FencedCodeBlockConfig = None
     ) {
         super(
             "FencedCodeBlock",
@@ -37,6 +39,7 @@ public class FencedCodeBlockNode <: Node {
         this.highlightLines = highlightLines
         this.i18nLines = i18nLines
         this.fileGroups = fileGroups
+        this.renderingConfig = renderingConfig
     }
 
     public func content(): String {

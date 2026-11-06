@@ -2,7 +2,7 @@ package markit.plugins.commonmark.block.html_block
 
 import markit.core.nodes.Node
 import markit.core.render.{HtmlEscaper, MarkdownRenderer, RenderRegistry, TextWriter, HtmlRenderer, HtmlWriter, TypstRenderer}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.plugins.commonmark.HtmlAttributeUtils
 import markit.utils.TypstRenderUtils
 

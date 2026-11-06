@@ -15,7 +15,7 @@ Markit is a Cangjie toolkit for parsing, rendering, and publishing Markdown. It 
 - Build-time Cangjie/TextMate code highlighting, TeX math, and Mermaid SVG rendering
 - `serve` command with `live-server`, file watching, and hot reload
 - Batch rendering, configurable navigation, themes, search indexes, and static assets
-- Incremental/session APIs for streaming and AI-generated Markdown
+- Append-only parsing sessions for streamed Markdown and editable document sessions for live previews
 
 ## Project Structure
 
@@ -31,10 +31,11 @@ Markit is a Cangjie toolkit for parsing, rendering, and publishing Markdown. It 
 | [`fswatch`](fswatch/) | Cross-platform file-system watching |
 | [`live-server`](live-server/) | Local static HTTP server used by `markit-cli serve` |
 | [`dochir`](dochir/) | Cangjie API documentation generator |
+| [`vscode-extension`](vscode-extension/) | VS Code Markdown preview using a persistent worker, with per-project language switching |
 
 ## Quick Start
 
-Install a Cangjie SDK (1.3.0-alpha or newer), then build the CLI from the repository root:
+Install a Cangjie SDK (1.1.0 or newer), then build the CLI from the repository root:
 
 ```bash
 cd markit-cli
@@ -53,13 +54,16 @@ See [`markit-cli/README.md`](markit-cli/README.md) and [`markit-cli/documentatio
 
 ## Prebuilt Binaries
 
-Tagged releases publish archives for Linux x64, macOS x64, macOS arm64, and Windows x64. Each archive contains the `markit` executable and the required `assets` directory. Download them from the [Releases page](https://github.com/zichexuelan/markit/releases).
+Tagged releases publish archives for Linux x64, macOS x64, macOS arm64, and Windows x64. Each archive contains the `markit` executable and the required `assets` directory. Download them from the [Releases page](https://github.com/cangjielanguage-tpc/markit/releases).
+
+The same release includes `markit-preview-0.1.0.vsix`. In VS Code, run **Extensions: Install from VSIX...**, select the file, and set `markit.executablePath` to the downloaded CLI. See the [extension guide](vscode-extension/README.md) for preview controls.
 
 ## Documentation
 
 - [User documentation](docs/markit.md)
 - [Library map](docs/libraries/project-map.md)
-- [API reference](docs/api-reference/README.md)
+- [Streaming and editable document sessions](docs/advanced/streaming-incremental.md)
+- [API reference](docs/api-reference/index.md)
 - [Chinese README](readme-zh_CN.md)
 
 ## License

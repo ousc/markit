@@ -2,8 +2,14 @@ package codehl.core
 
 import std.collection.ArrayList
 import codehl.html.HtmlEscaper
-import codehl.languages.{LanguageAlias, LanguageRegistration, LanguageRegistry, TokenizerState}
+import codehl.languages.{LanguageAlias, LanguageRegistration, LanguageRegistry, TokenizerState, CodeTokenizer, LineTokens}
 import codehl.themes.{Theme, ThemeRegistry}
+
+private class UnhighlightedLineTokenizer <: CodeTokenizer {
+    public prop name: String { get() { return "plain" } }
+    public prop languageIds: Array<String> { get() { return ["plain"] } }
+    public func tokenizeLine(_: String, _: TokenizerState): LineTokens { return LineTokens([], TokenizerState()) }
+}
 
 public class Highlighter {
     private let languages: LanguageRegistry
@@ -11,7 +17,7 @@ public class Highlighter {
     private let defaultTheme: ?Theme
     private let themes: ThemeRegistry
 
-    public init(
+    public Highlighter(
         theme!: ?Theme = None,
         grammarDir!: String = "assets/grammars",
         themeDir!: String = "assets/themes",
@@ -29,6 +35,34 @@ public class Highlighter {
         this.renderer = TokenHtmlRenderer()
         this.defaultTheme = theme
         this.themes = ThemeRegistry(themeDir: themeDir, themeDirs: themeDirs)
+    }
+
+    // Use the configured registry/aliases exactly as the existing full path.
+    public func lineTokenizer(lang: String): CodeTokenizer {
+        let normalized = languages.normalizeConfiguredLanguage(lang)
+        if (normalized != "plain") {
+            if (let Some(tokenizer) <- languages.findTokenizer(normalized)) { return tokenizer }
+        }
+        return UnhighlightedLineTokenizer()
+    }
+
+    // Theme/line metadata changes reuse existing tokens; this calls no parser.
+    public func renderTokenLine(line: CodeLine, options!: DualThemeOptions = DualThemeOptions()): DualThemeHtml {
+        let prefix = normalizeClassPrefix(options.base.classPrefix)
+        return DualThemeHtml(
+            renderer.renderLine(line, prefix: prefix, theme: effectiveDualTheme(options.lightThemeModel, options.lightTheme)),
+            renderer.renderLine(line, prefix: prefix, theme: effectiveDualTheme(options.darkThemeModel, options.darkTheme)))
+    }
+
+    public func renderTokenShell(slot: String, language: String): String {
+        return renderer.renderShell(slot, lang: languages.normalizeConfiguredLanguage(language))
+    }
+
+    public func renderTokenLineBody(line: CodeLine, options!: DualThemeOptions = DualThemeOptions()): DualThemeHtml {
+        let prefix = normalizeClassPrefix(options.base.classPrefix)
+        return DualThemeHtml(
+            renderer.renderLineBody(line, prefix: prefix, theme: effectiveDualTheme(options.lightThemeModel, options.lightTheme)),
+            renderer.renderLineBody(line, prefix: prefix, theme: effectiveDualTheme(options.darkThemeModel, options.darkTheme)))
     }
 
     public func supportsLanguage(lang: String): Bool {

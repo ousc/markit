@@ -3,7 +3,7 @@ package markit.plugins.gfm.block.table
 import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.render.{HtmlRenderer, HtmlWriter, MarkdownRenderer, RenderRegistry, TextWriter, TypstRenderer}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 import markit.utils.{TextRenderUtils, TypstRenderUtils}
 
 public class TableHtmlRenderer <: HtmlRenderer {

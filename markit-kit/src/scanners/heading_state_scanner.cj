@@ -26,16 +26,10 @@ import markit_kit.utils.CliMarkitFactory
  * 对应需求：1.1, 1.2, 1.3
  */
 public class ScanResult {
-    public let initialStates: HashMap<String, Array<Int64>>
-    public let headingsMap: HashMap<String, Array<HeadingInfo>>
-    
-    public init(
-        initialStates: HashMap<String, Array<Int64>>,
-        headingsMap: HashMap<String, Array<HeadingInfo>>
-    ) {
-        this.initialStates = initialStates
-        this.headingsMap = headingsMap
-    }
+    public ScanResult(
+        public let initialStates: HashMap<String, Array<Int64>>,
+        public let headingsMap: HashMap<String, Array<HeadingInfo>>
+    ) {}
 }
 
 /**
@@ -336,47 +330,29 @@ public class HeadingStateScanner {
      * 
      * 对应需求：1.4
      */
-    private static func updateState(
-        state: Array<Int64>,
-        level: Int,
-        config: RenderConfig
-    ): Unit {
-        // 确保 level 在有效范围内（1-6）
-        if (level < 1 || level > 6) {
-            return
-        }
-        
-        // 获取 maxDepth 配置
-        let maxDepth = if (let Some(numberingConfig) <- config.headingNumberingConfig) {
-            numberingConfig.maxDepth
-        } else {
-            6  // 默认最大深度
-        }
-        
-        // 如果级别超过 maxDepth，不更新状态
-        if (level > maxDepth) {
-            return
-        }
-        
-        // 获取 startFrom 配置
-        let startFrom = if (let Some(numberingConfig) <- config.headingNumberingConfig) {
-            numberingConfig.startFrom
-        } else {
-            Array<Int>(6) { i => 1 }  // 默认从 1 开始
-        }
-        
-        // 转换为 0-based 索引
-        let index = level - 1
-        
-        // 1. 递增当前级别的计数器
-        state[index] = state[index] + 1
-        
-        // 2. 重置更深层级的计数器（重置为 startFrom - 1）
-        for (i in (index + 1)..6) {
-            state[i] = Int64(startFrom[i] - 1)
-        }
+    private static func updateState(state: Array<Int64>, level: Int, config: RenderConfig): Unit {
+        updateVisibleHeadingState(state, level, config.headingNumberingConfig ?? HeadingNumberingConfig())
     }
-    
+
+    // The persistent workspace consumes the same legacy visible-TOC reducer.
+    // A raw Heading index includes other syntax contributions and is not a
+    // substitute for this ordered cross-file rule.
+    public static func reduceHeadingLevels(initial: Array<Int64>, levels: Array<Int64>,
+        numbering: HeadingNumberingConfig): Array<Int64> {
+        if (initial.size != 6) { throw IllegalArgumentException("Heading state requires six counters") }
+        let result = initial.clone()
+        for (level in levels) { updateVisibleHeadingState(result, level, numbering) }
+        return result
+    }
+
+    private static func updateVisibleHeadingState(state: Array<Int64>, level: Int64,
+        numbering: HeadingNumberingConfig): Unit {
+        if (level < 1 || level > 6 || level > numbering.maxDepth) { return }
+        let startFrom = numbering.startFrom; let index = level - 1
+        state[index] = state[index] + 1
+        for (i in (index + 1)..6) { state[i] = startFrom[i] - 1 }
+    }
+
     /**
      * 获取文件所在目录
      * 

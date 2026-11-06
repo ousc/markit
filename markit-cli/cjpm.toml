@@ -7,12 +7,14 @@
   target-dir = ""
   script-dir = ""
   output-type = "executable"
-  compile-option = "--debug-macro -Woff unused --static-std"
+  compile-option = "-O2 --debug-macro -Woff unused --static-std"
   override-compile-option = ""
   link-option = ""
   package-configuration = {}
 
 [dependencies]
+  markit = { path = "../markit", output-type = "static" }
+  seajson = { version = "1.5.0", output-type = "static" }
   markit_kit = { path = "../markit-kit", output-type = "static" }
   commandline = { path = "../commandline" }
   live_server = { path = "../live-server" }

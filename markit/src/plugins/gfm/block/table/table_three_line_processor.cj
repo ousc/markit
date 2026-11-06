@@ -3,10 +3,15 @@ package markit.plugins.gfm.block.table
 import std.collection.ArrayList
 import markit.core.nodes.Node
 import markit.core.plugin.NodeBatchProcessor
+import markit.core.editing.{IncrementalParser, IncrementalParseRequest}
 import markit.core.session.ParseSession
 import markit.plugins.standard.block.divider.DividerNode
 
 public class TableThreeLineProcessor <: NodeBatchProcessor {
+    public TableThreeLineProcessor(private let execution!: ?IncrementalParser = None, private let enabled!: Bool = true) {}
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T {
+        return if (let Some(parser) <- execution) { parser.parseIncremental(request) } else { request.parseFull() }
+    }
     public prop ownerPlugin: String {
         get() {
             return "TablePlugin"
@@ -14,6 +19,7 @@ public class TableThreeLineProcessor <: NodeBatchProcessor {
     }
 
     public func process(_: ParseSession, nodes: ArrayList<Node>): ArrayList<Node> {
+        if (!enabled) { return nodes }
         mark(nodes)
         return nodes
     }

@@ -2,7 +2,7 @@ package markit.plugins.standard.block.list
 
 import markit.core.nodes.Node
 import markit.core.render.{HtmlRenderer, HtmlWriter, RenderRegistry}
-import markit.plugins.anchor.AnchorRenderUtils
+import markit.plugins.anchor.render.AnchorRenderUtils
 
 public class ListHtmlRenderer <: HtmlRenderer {
     public prop ownerPlugin: String {
@@ -12,9 +12,18 @@ public class ListHtmlRenderer <: HtmlRenderer {
     }
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
-        let ordered = node.bool("ordered") ?? false
         let tight = node.bool("i18n_tight_override") ?? (node.bool("tight") ?? true)
+        writeOpen(node, out, registry)
+        for (child in node.children) {
+            out.raw("<li${AnchorRenderUtils.htmlAttributes(child, registry)}>")
+            writeItemContent(child, tight, out, registry)
+            out.raw("</li>")
+        }
+        writeClose(node, out)
+    }
 
+    public func writeOpen(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
+        let ordered = node.bool("ordered") ?? false
         if (ordered) {
             let startNumber = node.int("startNumber") ?? 1
             if (startNumber == 1) {
@@ -26,16 +35,13 @@ public class ListHtmlRenderer <: HtmlRenderer {
             out.raw("<ul${registry.htmlClassAttribute(node)}>")
         }
 
-        for (child in node.children) {
-            out.raw("<li${AnchorRenderUtils.htmlAttributes(child, registry)}>")
-            writeItem(child, tight, out, registry)
-            out.raw("</li>")
-        }
-
+    }
+    public func writeClose(node: Node, out: HtmlWriter): Unit {
+        let ordered = node.bool("ordered") ?? false
         out.raw(if (ordered) { "</ol>" } else { "</ul>" })
     }
 
-    private func writeItem(
+    public func writeItemContent(
         node: Node,
         tight: Bool,
         out: HtmlWriter,

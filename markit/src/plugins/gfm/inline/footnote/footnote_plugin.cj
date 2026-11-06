@@ -20,9 +20,10 @@ public class FootnotePlugin <: Plugin {
 
     public func register(registrar: PluginRegistrar): Unit {
         registrar.registerState(FootnotePlugin.stateKey, { => FootnoteRegistry() })
-        registrar.registerContinuationBlockParser(FootnoteDefinitionParser())
+        let definitionParser = FootnoteDefinitionParser()
+        registrar.registerContinuationBlockParser(definitionParser)
         registrar.registerInlineParser(FootnoteReferenceParser())
-        registrar.registerNodeEmissionFilter(FootnoteDefinitionEmissionFilter())
+        registrar.registerNodeEmissionFilter(FootnoteDefinitionEmissionFilter(execution: definitionParser))
         registrar.registerHtmlRenderer("FootnoteDefinition", FootnoteDefinitionHtmlRenderer())
         registrar.registerMarkdownRenderer("FootnoteDefinition", FootnoteDefinitionMarkdownRenderer())
         registrar.registerTypstRenderer("FootnoteDefinition", FootnoteDefinitionTypstRenderer())

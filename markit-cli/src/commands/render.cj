@@ -4,6 +4,7 @@ import commandline.interfaces.{Command, CLI}
 import commandline.macros.{Cmd, Err, Opt}
 import commandline.terminal.progressLogger
 import markit_kit.builders.BuildCoordinator
+import markit_kit.models.GlobalContext
 import markit_kit.utils.{ConfigPathParser, Optional, printBanner, CliUtils}
 import std.fs.{Path, exists}
 import std.collection.ArrayList
@@ -21,6 +22,9 @@ public class RenderCommand {
 
     @Opt[["--jobs", "-j"], help: "Number of parallel rendering jobs (default: 1, use 0 for auto-detect CPU cores)"]
     public var jobs: ?String = Some("1")
+
+    @Opt[["--page"], help: "Render one Markdown page with the full project's link context (website only)"]
+    public var page: ?String = None
 
     public func execute(): Int {
         // 打印横幅
@@ -46,6 +50,21 @@ public class RenderCommand {
         
         // 解析并发数
         let parallelJobs = CliUtils.parseJobs(jobs ?? "1")
+
+        if (let Some(file) <- page) {
+            if (!Path(file).isAbsolute() || !exists(Path(file))) {
+                @Err("--page requires an existing absolute Markdown file path")
+                return 1
+            }
+            let loaded = BuildCoordinator.loadConfig(configPaths, inputPath)
+            if (let Some((cfg, _)) <- loaded) {
+                if (cfg.outputType != "website") {
+                    @Err("--page supports website configurations only")
+                    return 1
+                }
+            } else { return 1 }
+            GlobalContext.renderOnlyFile = Some(Path(file).normalize().toString())
+        }
         
         // 使用 BuildCoordinator 执行构建
         return BuildCoordinator.build(

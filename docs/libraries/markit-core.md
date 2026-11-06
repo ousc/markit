@@ -1,7 +1,7 @@
 <a id="markit-core"></a>
 # markit 内核
 
-`markit` 是 Markdown 解析与渲染内核。它把 Markdown 输入解析为结构化 AST，并提供 HTML、Markdown、Typst、JSON 和调试树等输出。它可以一次性解析完整字符串，也可以持续接收来自文件、网络或 AI SDK 的分片输入。
+`markit` 是 Markdown 解析与渲染内核，提供 HTML、Markdown、Typst、JSON 和调试树输出。它支持完整输入解析、追加接收文件或网络分片，以及对已有文档提交版本化编辑。
 
 ## 引入
 
@@ -76,6 +76,12 @@ println(session.toHtml())
 ```
 
 如果输入来自字节流，使用 `feedBytes`，由 UTF-8 decoder 处理跨 chunk 的中文、emoji 和其他多字节字符。
+
+## 文档编辑会话
+
+调用 `createEditingSession(documentId, text, codec)` 载入完整文档。用 `applyEdits` 提交当前源码版本上的一批编辑，再用 `flush` 发布解析结果。一次 `flush` 完成后，会话仍可继续接收编辑。通过 `snapshot()` 保留一个已发布版本，使用完调用 `release()`，会话结束时调用 `close()`。
+
+[编辑示例与坐标约定](../advanced/streaming-incremental.md#editing-an-existing-document)包含 UTF-16 emoji 范围和旧快照读取示例。
 
 ## Bundle 与插件
 

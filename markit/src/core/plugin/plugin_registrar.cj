@@ -8,13 +8,7 @@ import markit.core.render.{HtmlRenderer, HtmlRendererRegistration, MarkdownRende
 import markit.core.session.{ParseSession, SessionState, SessionStateKey, SessionSymbolTableStore}
 
 public class SessionStateRegistration {
-    public let dynamicName: String
-    private let factory: () -> SessionState
-
-    public init(dynamicName: String, factory: () -> SessionState) {
-        this.dynamicName = dynamicName
-        this.factory = factory
-    }
+    public SessionStateRegistration(public let dynamicName: String, private let factory: () -> SessionState) {}
 
     public func create(): SessionState {
         return factory()
@@ -22,6 +16,14 @@ public class SessionStateRegistration {
 }
 
 public class PluginRegistrar {
+    private let precedingEmissionOwners: Array<String>
+    public PluginRegistrar(precedingNodeEmissionFilterOwners!: Array<String> = []) {
+        precedingEmissionOwners = precedingNodeEmissionFilterOwners.clone()
+    }
+    // The registry supplies only filters already registered before this plugin.
+    public prop precedingNodeEmissionFilterOwners: Array<String> {
+        get() { return precedingEmissionOwners.clone() }
+    }
     public let stateRegistrations = ArrayList<SessionStateRegistration>()
     public let leafBlockParsers = ArrayList<LeafBlockParser>()
     public let continuationBlockParsers = ArrayList<ContinuationBlockParser>()
@@ -32,9 +34,8 @@ public class PluginRegistrar {
     public let htmlRenderers = ArrayList<HtmlRendererRegistration>()
     public let markdownRenderers = ArrayList<MarkdownRendererRegistration>()
     public let typstRenderers = ArrayList<TypstRendererRegistration>()
-    public let sessionFinalizeProcessors = ArrayList<(ParseSession) -> Unit>()
-    public let postFinalizeProcessors = ArrayList<(Node, SessionSymbolTableStore) -> Unit>()
-
+    public let sessionFinalizeProcessors = ArrayList<SessionFinalizeProcessor>()
+    public let postFinalizeProcessors = ArrayList<PostFinalizeProcessor>()
     public func registerState<T>(
         key: SessionStateKey<T>,
         factory: () -> T
@@ -79,10 +80,12 @@ public class PluginRegistrar {
     }
 
     public func registerSessionFinalizeProcessor(processor: (ParseSession) -> Unit): Unit {
-        sessionFinalizeProcessors.add(processor)
+        sessionFinalizeProcessors.add(FunctionSessionFinalizeProcessor(processor))
     }
+    public func registerSessionFinalizeProcessor(processor: SessionFinalizeProcessor): Unit { sessionFinalizeProcessors.add(processor) }
 
     public func registerPostFinalizeProcessor(processor: (Node, SessionSymbolTableStore) -> Unit): Unit {
-        postFinalizeProcessors.add(processor)
+        postFinalizeProcessors.add(FunctionPostFinalizeProcessor(processor))
     }
+    public func registerPostFinalizeProcessor(processor: PostFinalizeProcessor): Unit { postFinalizeProcessors.add(processor) }
 }

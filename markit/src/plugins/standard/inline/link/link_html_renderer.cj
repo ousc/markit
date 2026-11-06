@@ -4,11 +4,7 @@ import markit.core.nodes.Node
 import markit.core.render.{HtmlEscaper, HtmlRenderer, HtmlWriter, RenderRegistry}
 
 public class LinkHtmlRenderer <: HtmlRenderer {
-    private let resolver: SmartHeadingLinkResolver
-
-    public init(resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {
-        this.resolver = resolver
-    }
+    public LinkHtmlRenderer(private let resolver!: SmartHeadingLinkResolver = SmartHeadingLinkResolver(LinkConfig())) {}
 
     public prop ownerPlugin: String {
         get() {
@@ -18,7 +14,7 @@ public class LinkHtmlRenderer <: HtmlRenderer {
 
     public func writeHtml(node: Node, out: HtmlWriter, registry: RenderRegistry): Unit {
         if (let link: LinkNode <- node) {
-            let (resolvedUrl, error) = resolver.resolve(link.url, LinkRenderUtils.extractText(node))
+            let (resolvedUrl, error) = LinkRenderUtils.resolve(node, resolver)
             out.raw("<a href=\"")
             out.raw(HtmlEscaper.escape(resolvedUrl))
             out.raw("\"")

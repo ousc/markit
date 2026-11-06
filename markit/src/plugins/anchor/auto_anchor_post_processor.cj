@@ -4,9 +4,8 @@ import std.collection.{ArrayList, HashMap, HashSet}
 import markit.core.nodes.Node
 
 public class AutoAnchorPostProcessor {
-    private let config: AutoAnchorConfig
     private let seen = HashSet<String>()
-    private let listCounters = HashMap<String, Int64>()
+    private var listCounters: ?AutoAnchorCounter = None
     private let sectionNumbers = Array<Int64>(6, repeat: 0)
     private var currentSectionPrefix: String = "0"
     private var codeIndex: Int64 = 0
@@ -14,11 +13,10 @@ public class AutoAnchorPostProcessor {
     private var tableIndex: Int64 = 0
     private var blockIndex: Int64 = 0
 
-    public init(config: AutoAnchorConfig) {
-        this.config = config
-    }
+    public AutoAnchorPostProcessor(private let config: AutoAnchorConfig) {}
 
     public func process(root: Node): Unit {
+        if (!config.anyEnabled()) { return }
         walkChildren(root, "")
     }
 
@@ -37,24 +35,51 @@ public class AutoAnchorPostProcessor {
                 continue
             }
 
-            if (config.code && child.kind == "FencedCodeBlock") {
-                codeIndex += 1
-                setAnchor(child, "${sectionPrefix()}-code-${codeIndex}")
-            } else if (config.math && child.kind == "MathBlock") {
-                mathIndex += 1
-                setAnchor(child, "${sectionPrefix()}-math-${mathIndex}")
-            } else if (config.table && child.kind == "Table") {
-                tableIndex += 1
-                setTableAnchor(child, "${sectionPrefix()}-table-${tableIndex}")
-            } else if (config.block && isGenericBlockNode(child, parent)) {
-                blockIndex += 1
-                setAnchor(child, "${sectionPrefix()}-block-${blockIndex}")
-            }
+            processBlock(child, parent.kind)
 
             if (!child.children.isEmpty()) {
                 walkChildren(child, listPath)
             }
         }
+    }
+
+
+    // The full traversal and editing replay execute this same metadata transfer.
+    internal func processBlock(node: Node, parentKind: String): Unit {
+            if (config.code && node.kind == "FencedCodeBlock") {
+                codeIndex += 1
+                setAnchor(node, "${sectionPrefix()}-code-${codeIndex}")
+            } else if (config.math && node.kind == "MathBlock") {
+                mathIndex += 1
+                setAnchor(node, "${sectionPrefix()}-math-${mathIndex}")
+            } else if (config.table && node.kind == "Table") {
+                tableIndex += 1
+                setTableAnchor(node, "${sectionPrefix()}-table-${tableIndex}")
+            } else if (config.block && isGenericBlockKind(node, parentKind)) {
+                blockIndex += 1
+                setAnchor(node, "${sectionPrefix()}-block-${blockIndex}")
+            } else if (config.block && node.kind == "Paragraph" &&
+                (parentKind == "I18nBlock" || parentKind == "UniversalBlock")) {
+                // Transparent language wrappers need source mapping, but must
+                // not allocate anchors or renumber existing document anchors.
+                setSourceRange(node, node)
+            }
+
+    }
+
+    internal func captureState(): AutoAnchorContinuation {
+        return AutoAnchorContinuation(sectionNumbers, currentSectionPrefix, codeIndex, mathIndex,
+            tableIndex, blockIndex, listCounters)
+    }
+    internal func restoreState(value: AutoAnchorContinuation): Unit {
+        let counters = value.sections
+        for (i in 0..6) { sectionNumbers[i] = counters[i] }
+        currentSectionPrefix = value.prefix; codeIndex = value.code; mathIndex = value.math
+        tableIndex = value.table; blockIndex = value.block; listCounters = value.lists
+    }
+    internal func isGenericBlockKind(node: Node, parentKind: String): Bool {
+        return (node.kind == "Paragraph" && parentKind == "Document") ||
+            node.kind == "Blockquote" || node.kind == "Divider" || node.kind == "HTMLBlock"
     }
 
     private func processList(list: Node, parentPath: String, kind: String, listIndex: Int64): Unit {
@@ -77,10 +102,10 @@ public class AutoAnchorPostProcessor {
         }
     }
 
-    private func nextListIndex(kind: String, parentPath: String): Int64 {
+    internal func nextListIndex(kind: String, parentPath: String): Int64 {
         let key = "${sectionPrefix()}|${parentPath}|${kind}"
-        let next = (listCounters.get(key) ?? 0) + 1
-        listCounters[key] = next
+        let next = autoAnchorCounterGet(listCounters, key) + 1
+        listCounters = autoAnchorCounterSet(listCounters, key, next)
         return next
     }
 
@@ -93,7 +118,7 @@ public class AutoAnchorPostProcessor {
         }
     }
 
-    private func setAnchor(node: Node, id: String, sourceNode!: ?Node = None): Unit {
+    internal func setAnchor(node: Node, id: String, sourceNode!: ?Node = None): Unit {
         if (seen.contains(id)) {
             throw IllegalArgumentException("Duplicate auto anchor id: ${id}")
         }
@@ -104,12 +129,12 @@ public class AutoAnchorPostProcessor {
         setSourceRange(node, sourceNode ?? node)
     }
 
-    private func setSourceRange(node: Node, spanNode: Node): Unit {
+    internal func setSourceRange(node: Node, spanNode: Node): Unit {
         node.setInt("anchor.sourceStartByte", spanNode.sourceSpan.startByte)
         node.setInt("anchor.sourceEndByte", spanNode.sourceSpan.endByte)
     }
 
-    private func enterHeading(node: Node): Unit {
+    internal func enterHeading(node: Node): Unit {
         let level = node.level
         if (level < 1 || level > 6) {
             return
@@ -124,10 +149,10 @@ public class AutoAnchorPostProcessor {
         mathIndex = 0
         tableIndex = 0
         blockIndex = 0
-        listCounters.clear()
+        listCounters = None
     }
 
-    private func sectionPrefix(): String {
+    internal func sectionPrefix(): String {
         return currentSectionPrefix
     }
 
@@ -144,18 +169,18 @@ public class AutoAnchorPostProcessor {
         return String.join(parts.toArray(), delimiter: ".")
     }
 
-    private func isListNode(node: Node): Bool {
+    internal func isListNode(node: Node): Bool {
         return node.kind == "List" || node.kind == "TaskList"
     }
 
-    private func listKind(node: Node): String {
+    internal func listKind(node: Node): String {
         if (node.kind == "TaskList") {
             return "tl"
         }
         return if (node.bool("ordered") == Some(true)) { "ol" } else { "ul" }
     }
 
-    private func isGenericBlockNode(node: Node, parent: Node): Bool {
+    internal func isGenericBlockNode(node: Node, parent: Node): Bool {
         return (node.kind == "Paragraph" && parent.kind == "Document") ||
             node.kind == "Blockquote" ||
             node.kind == "Divider" ||

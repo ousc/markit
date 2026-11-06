@@ -8,11 +8,12 @@ public class TaskListNode <: Node {
     public let tight: Bool
     public let baseIndent: Int64
 
-    public init(
+    public TaskListNode(
         id: Int64,
         sourceSpan: SourceSpan,
         tight: Bool,
-        baseIndent: Int64
+        baseIndent: Int64,
+        public let editingData!: ?TaskListEditingData = None
     ) {
         super("TaskList", id: id, sourceSpan: sourceSpan)
         this.tight = tight
@@ -25,6 +26,11 @@ public class TaskListNode <: Node {
         get() {
             return "TaskListNode"
         }
+    }
+
+    public override func rawContent(): String {
+        if (let Some(data) <- editingData) { return data.raw.sliceBytes(0, data.raw.byteLength) }
+        return super.rawContent()
     }
 
     public override func toString(): String {

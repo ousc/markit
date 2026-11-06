@@ -8,8 +8,16 @@ import markit.plugins.standard.block.fenced_code_block.FencedCodeBlockParsingUti
 import markit.core.session.{ParagraphTermination, ParseSession}
 import markit.core.source.{SourceLine, SourceSpan}
 import markit.utils.TextRenderUtils
+import markit.core.editing.*
+import markit.core.block.BlockEditingContext
+import markit.core.inline.{InlineTextView, MappedInlineTextView, RopeInlineTextView, InlineTextWindow}
+import markit.plugins.standard.editing.{StandardBlockRecovery, standardClosedKernelCheckpoint, standardProjectMappedRaw}
+import markit.plugins.standard.block.heading.{parseMappedHeadingContributions, rebaseHeadingContributions}
+import markit.plugins.standard.block.paragraph.{withMappedParagraphRaw, EditingParagraphNode}
 
 public class ListBlockParser <: ContinuationBlockParser {
+    private let facet = ListEditingFacet()
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {
         get() {
             return "ListBlockParser"
@@ -41,6 +49,10 @@ public class ListBlockParser <: ContinuationBlockParser {
     public func tryStart(session: ParseSession, line: String): ?BlockFrame {
         if (let Some(marker) <- parseMarker(line)) {
             let state = ListBlockState(marker, session.currentLineSpan())
+            if (let Some(context) <- session.editingContext) {
+                let syntax = facet.checkpoint(context).getOrThrow(); let closed = standardClosedKernelCheckpoint(session)
+                state.recovery = Some(StandardBlockRecovery(session.checkpoint(), syntax, closed, syntax, closed))
+            }
             state.addItem(marker, session.currentSourceLine())
             return Some(BlockFrame(state))
         }
@@ -98,9 +110,11 @@ public class ListBlockParser <: ContinuationBlockParser {
     }
 
     public func finalize(session: ParseSession, frame: BlockFrame): Node {
+        let closingLine = session.currentSourceLine()
         let state = (frame.state as ListBlockState).getOrThrow()
         flushPendingBlankLines(state)
-        let node = if (state.ordered) {
+        if (state.recovery.isSome()) { return finalizeEditing(session, state) }
+        let node: Node = if (state.ordered) {
             session.attachNode(OrderedListNode(
                 session.allocateNodeId(),
                 state.sourceSpan,
@@ -122,7 +136,7 @@ public class ListBlockParser <: ContinuationBlockParser {
         for (i in 0..state.items.size) {
             let item = state.items[i]
             let itemContent = item.leadingContent.trimAscii()
-            let itemNode = if (state.ordered) {
+            let itemNode: Node = if (state.ordered) {
                 session.attachNode(OrderedListItemNode(
                     session.allocateNodeId(),
                     item.sourceSpan,
@@ -150,10 +164,63 @@ public class ListBlockParser <: ContinuationBlockParser {
         if (!itemRawContents.isEmpty()) {
             node.setRawContent(String.join(itemRawContents.toArray(), delimiter: ""))
         }
-
+        // Nested legacy parsers may leave their last active line in session.
+        // The outer continuation kernel reprocesses this original closing line.
+        session.beginLine(closingLine)
         return node
     }
 
+    private func finalizeEditing(session: ParseSession, state: ListBlockState): Node {
+        let context = (session.editingContext.getOrThrow() as BlockEditingContext).getOrThrow()
+        let saved = state.recovery.getOrThrow()
+        let recovery = StandardBlockRecovery(session.checkpoint(), saved.syntax, saved.kernel, saved.expectedExit, saved.expectedKernel)
+        let listId = session.allocateNodeId()
+        let children = ArrayList<Node>(); let rawParts = ArrayList<InlineTextView>()
+        var looseItems: Int64 = 0
+        for (i in 0..state.items.size) {
+            let item = state.items[i]; let id = session.allocateNodeId()
+            let raw = listItemRawView(context, item, i == state.items.size - 1, id)
+            rawParts.add(raw)
+            let content = MappedInlineTextView([RopeInlineTextView(context.source,
+                item.firstLineContentSpan.startByte, item.firstLineContentSpan.endByte)], context.source.identity, "list.content:${id}")
+            let inlineOnly = item.continuationLines.isEmpty()
+            var loose: Int64 = 0
+            for (line in item.continuationLines) { if (line.text.trimAscii().isEmpty()) { loose = 1; break } }
+            looseItems += loose
+            let data = ListEditingData(raw, recovery, facet, inlineOnly: inlineOnly, content: Some(content), looseItems: loose,
+                contentStart: Some(SourceAnchor(context.source.identity, item.firstLineContentSpan.startByte, affinity: AnchorAffinity.Before)),
+                contentEnd: Some(SourceAnchor(context.source.identity, item.firstLineContentSpan.endByte, affinity: AnchorAffinity.Before)))
+            let child: Node = session.attachNode(if (state.ordered) {
+                OrderedListItemNode(id, item.sourceSpan, "", item.indent, item.number, item.delimiter)
+            } else { UnorderedListItemNode(id, item.sourceSpan, "", item.indent, item.marker) })
+            var itemCarrier = (child as EditingListCarrier).getOrThrow()
+            itemCarrier.listData = Some(data)
+            parseMappedHeadingContributions(session, { => withMappedParagraphRaw(context, { =>
+                buildItemChildren(session, state, item, child); return ArrayList<Node>()
+            }, mappingIdentity: raw.mappingIdentity) })
+            for (paragraph in child.children) {
+                if (let mapped: EditingParagraphNode <- paragraph) {
+                    let a = standardProjectMappedRaw(raw, SourceAnchor(context.source.identity,
+                        mapped.sourceSpan.startByte, affinity: AnchorAffinity.Before), context).getOrThrow()
+                    let b = standardProjectMappedRaw(raw, SourceAnchor(context.source.identity,
+                        mapped.sourceSpan.endByte, affinity: AnchorAffinity.After), context).getOrThrow()
+                    mapped.rawMappedView = Some(MappedInlineTextView([InlineTextWindow(raw, a, b)],
+                        context.source.identity, "list.paragraph.raw:${mapped.id}"))
+                }
+            }
+            children.add(child)
+        }
+        let raw = MappedInlineTextView(rawParts.toArray(), context.source.identity, "list.raw:${listId}")
+        let data = ListEditingData(raw, recovery, facet, looseItems: looseItems)
+        let node: Node = session.attachNode(if (state.ordered) {
+            OrderedListNode(listId, state.sourceSpan, state.tight, state.baseIndent, state.startNumber, state.delimiter)
+        } else { UnorderedListNode(listId, state.sourceSpan, state.tight, state.baseIndent) })
+        var listCarrier = (node as EditingListCarrier).getOrThrow()
+        listCarrier.listData = Some(data)
+        for (child in children) { node.addChild(child) }
+        rebaseHeadingContributions(session, children.toArray())
+        return node
+    }
     private func buildItemChildren(
         session: ParseSession,
         state: ListBlockState,
@@ -226,7 +293,7 @@ public class ListBlockParser <: ContinuationBlockParser {
             )
         }
 
-        let normalizedDetachedLines = normalizeDetachedLines(detachedLines)
+        let normalizedDetachedLines = normalizeDetachedLines(session, detachedLines)
         if (!normalizedDetachedLines.isEmpty()) {
             for (child in session.parseDetachedLines(normalizedDetachedLines)) {
                 itemNode.addChild(child)
@@ -235,6 +302,10 @@ public class ListBlockParser <: ContinuationBlockParser {
     }
 
     private func addSingleLineItemChildren(session: ParseSession, line: SourceLine, itemNode: Node): Unit {
+        if (session.editingContext.isSome()) {
+            let lines = ArrayList<SourceLine>(); lines.add(SourceLine(line.text, line.span, terminated: false))
+            itemNode.addChild(session.createParagraphNode(lines, line.span, EndOfInput)); return
+        }
         let inlineChildren = session.parseInline(line.text, line.span)
         if (inlineChildren.isEmpty()) {
             return
@@ -256,7 +327,7 @@ public class ListBlockParser <: ContinuationBlockParser {
         itemNode.addChild(paragraph)
     }
 
-    private func normalizeDetachedLines(lines: ArrayList<SourceLine>): ArrayList<SourceLine> {
+    private func normalizeDetachedLines(session: ParseSession, lines: ArrayList<SourceLine>): ArrayList<SourceLine> {
         let normalized = ArrayList<SourceLine>()
         if (lines.isEmpty()) {
             return normalized
@@ -279,11 +350,10 @@ public class ListBlockParser <: ContinuationBlockParser {
             if (line.text.trimAscii().isEmpty()) {
                 normalized.add(SourceLine("", line.span, terminated: line.terminated))
             } else {
-                normalized.add(SourceLine(
-                    removeLeadingIndent(line.text, indentToRemove),
-                    line.span,
-                    terminated: line.terminated
-                ))
+                let text = removeLeadingIndent(line.text, indentToRemove)
+                // The block owns the original indentation. Its inline content
+                // uses the separately derived physical content coordinates.
+                normalized.add(SourceLine(text, line.span, terminated: line.terminated))
             }
         }
         return normalized
@@ -298,10 +368,8 @@ public class ListBlockParser <: ContinuationBlockParser {
             return marker.indent > state.baseIndent
         }
 
-        return startsNestedFence(line) ||
-            startsNestedHeading(line) ||
-            startsNestedDivider(line) ||
-            session.startsRegisteredBlock(line)
+        if (session.editingContext.isSome()) { return session.startsRegisteredBlock(line) }
+        return startsNestedFence(line) || startsNestedHeading(line) || startsNestedDivider(line) || session.startsRegisteredBlock(line)
     }
 
     private func isSiblingItem(state: ListBlockState, marker: ListMarker): Bool {
@@ -317,7 +385,7 @@ public class ListBlockParser <: ContinuationBlockParser {
         return true
     }
 
-    private func parseMarker(line: String): ?ListMarker {
+    public func parseMarker(line: String): ?ListMarker {
         let indent = indentOf(line)
         if (indent >= line.size) {
             return None
@@ -507,23 +575,11 @@ public class ListBlockParser <: ContinuationBlockParser {
 }
 
 private class ListMarkerContent {
-    public let text: String
-    public let startByte: Int64
-    public let endByte: Int64
-    public let startRune: Int64
-    public let endRune: Int64
-
-    public init(
-        text: String,
-        startByte: Int64,
-        endByte: Int64,
-        startRune: Int64,
-        endRune: Int64
-    ) {
-        this.text = text
-        this.startByte = startByte
-        this.endByte = endByte
-        this.startRune = startRune
-        this.endRune = endRune
-    }
+    public ListMarkerContent(
+        public let text: String,
+        public let startByte: Int64,
+        public let endByte: Int64,
+        public let startRune: Int64,
+        public let endRune: Int64
+    ) {}
 }

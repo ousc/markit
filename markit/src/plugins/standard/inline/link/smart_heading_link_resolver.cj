@@ -7,7 +7,7 @@ public class SmartHeadingLinkResolver {
     public var config: LinkConfig
     private var currentFilePath: String = ""
 
-    public init(config: LinkConfig) {
+    public SmartHeadingLinkResolver(config: LinkConfig) {
         this.config = config
         this.currentFilePath = normalizePath(config.currentFilePath)
     }
@@ -21,7 +21,10 @@ public class SmartHeadingLinkResolver {
         currentFilePath = normalizePath(path)
     }
 
-    public func resolve(url: String, linkText: String): (String, ?String) {
+    public func resolve(url: String, linkText: String, nodeId!: Int64 = -1): (String, ?String) {
+        if (let Some(fileTree) <- config.fileTree) {
+            fileTree.observeLink(nodeId)
+        }
         if (isExternalUrl(url)) {
             return (url, None)
         }

@@ -179,7 +179,7 @@ Text
             { result: ParseModeResult =>
                 @Expect(
                     result.html,
-                    "<h1 id=\"a\" data-source-start-byte=\"0\" data-source-end-byte=\"3\">A</h1><ul><li id=\"1-ul-1.1\" data-anchor-id=\"1-ul-1.1\" data-source-start-byte=\"5\" data-source-end-byte=\"12\" class=\"markit-anchor-target\"><p><code>One</code></p></li><li id=\"1-ul-1.2\" data-anchor-id=\"1-ul-1.2\" data-source-start-byte=\"13\" data-source-end-byte=\"19\" class=\"markit-anchor-target\"><p>Two</p></li></ul><blockquote id=\"1-block-1\" data-anchor-id=\"1-block-1\" class=\"markit-anchor-target\"><p>Quote</p></blockquote>"
+                    "<h1 id=\"a\" data-source-start-byte=\"0\" data-source-end-byte=\"3\">A</h1><ul><li id=\"1-ul-1.1\" data-anchor-id=\"1-ul-1.1\" data-source-start-byte=\"5\" data-source-end-byte=\"12\" class=\"markit-anchor-target\"><p><code>One</code></p></li><li id=\"1-ul-1.2\" data-anchor-id=\"1-ul-1.2\" data-source-start-byte=\"13\" data-source-end-byte=\"19\" class=\"markit-anchor-target\"><p>Two</p></li></ul><blockquote id=\"1-block-1\" data-anchor-id=\"1-block-1\" data-source-start-byte=\"20\" data-source-end-byte=\"27\" class=\"markit-anchor-target\"><p>Quote</p></blockquote>"
                 )
                 @Expect(
                     result.markdown,

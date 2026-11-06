@@ -1,91 +1,66 @@
 package markit.plugins.standard.inline.bold
 
-import markit.core.inline.{InlineParseResult, InlineParser, InlineUtils}
+import markit.core.inline.*
+import markit.core.editing.*
+import markit.core.nodes.{Node, NodeCodec, TypedNodeCodec}
 import markit.core.session.ParseSession
 import markit.core.source.SourceSpan
+import markit.plugins.standard.editing.*
 
-public class BoldParser <: InlineParser {
-    public prop name: String {
-        get() {
-            return "BoldParser"
-        }
+public class BoldParser <: StandardInlineFacetBase & InlineParser & StandardInlineChildConsumer {
+    private var childFactory: ?() -> InlineEditingSession = None
+    private let childCodec = NodeCodec()
+    public BoldParser() { super("BoldPlugin", "standard.bold.v1"); childCodec.register(BoldNodeCodec()) }
+    public prop name: String { get() { return "BoldParser" } }
+    public prop ownerPlugin: String { get() { return "BoldPlugin" } }
+    public prop priority: Int64 { get() { return 900 } }
+    public prop startBytes: Array<Byte> { get() { return [b'*', b'_'] } }
+    public prop hasEditingChildren: Bool { get() { return childFactory.isSome() } }
+    public func configureEditingChildren(factory: () -> InlineEditingSession): Unit {
+        if (childFactory.isSome()) { throw IllegalArgumentException("Bold editing children already configured") }
+        childFactory = Some(factory)
     }
-
-    public prop ownerPlugin: String {
-        get() {
-            return "BoldPlugin"
-        }
+    public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(this) }
+    public override func registerEditingCodecs(codec: NodeCodec): Unit {
+        if (!codec.supports(BoldNode(0, SourceSpan.empty(), "", "*"))) { codec.register(BoldNodeCodec()) }
     }
-
-    public prop priority: Int64 {
-        get() {
-            return 900
-        }
+    public override func isOpeningByte(byte: Byte): Bool { return byte == b'*' || byte == b'_' }
+    public override func probeEnd(read: (Int64) -> ?Byte, _: (Int64, Int64) -> String, start: Int64): ?Int64 {
+        if (standardInlineEscaped(read, start)) { return None }
+        return matchStandardEmphasis(read, start, 2).map({ syntax => syntax.end })
     }
-
-    public prop startBytes: Array<Byte> {
-        get() {
-            return [b'*', b'_']
-        }
-    }
-
     public func tryParse(session: ParseSession, input: String, startByte: Int64, endByte: Int64, baseSpan: SourceSpan): ?InlineParseResult {
-        if (endByte - startByte < 4) {
-            return None
-        }
-        let delimiterByte = input[startByte]
-        if (!((delimiterByte == b'*' && input[startByte + 1] == b'*') || (delimiterByte == b'_' && input[startByte + 1] == b'_'))) {
-            return None
-        }
-        if (endByte - startByte > 2 && InlineUtils.isWhitespace(input[startByte + 2])) {
-            return None
-        }
-
-        var contentEnd: Int64 = -1
-        var cursor: Int64 = startByte + 2
-        while (cursor < endByte - 1) {
-            if (!InlineUtils.isEscaped(input, cursor, startByte) &&
-                input[cursor] == delimiterByte &&
-                input[cursor + 1] == delimiterByte &&
-                isValidClosing(input, cursor, delimiterByte, startByte, endByte)) {
-                contentEnd = cursor
-                break
-            }
-            cursor += 1
-        }
-
-        if (contentEnd <= startByte + 2) {
-            return None
-        }
-
-        let consumedBytes = contentEnd + 2 - startByte
-        let rawRunes = InlineUtils.countRunes(input, startByte, startByte + consumedBytes)
-        let contentStart = startByte + 2
-        let contentRuneCount = InlineUtils.countRunes(input, contentStart, contentEnd)
-        let node = session.attachNode(BoldNode(
-            session.allocateNodeId(),
-            InlineUtils.spanWithRunes(baseSpan, 0, consumedBytes, 0, rawRunes),
-            InlineUtils.processEscapes(input, contentStart, contentEnd),
-            input[startByte..startByte + 2]
-        ))
-        session.appendInlineChildrenRange(
-            node,
-            input,
-            contentStart,
-            contentEnd,
-            InlineUtils.spanWithRunes(baseSpan, 2, contentEnd - startByte, 2, 2 + contentRuneCount)
-        )
-
-        return Some(InlineParseResult(node, consumedBytes, rawRunes))
+        let syntax = matchStandardEmphasis({ at: Int64 => if (at >= startByte && at < endByte) { Some(input[at]) } else { Option<Byte>.None } }, startByte, 2)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let consumed = value.end - startByte; let runes = InlineUtils.countRunes(input, startByte, value.end)
+        let bodyRunes = InlineUtils.countRunes(input, value.bodyStart, value.bodyEnd)
+        let node = session.attachNode(BoldNode(session.allocateNodeId(), InlineUtils.spanWithRunes(baseSpan, 0, consumed, 0, runes),
+            InlineUtils.processEscapes(input, value.bodyStart, value.bodyEnd), input[startByte..startByte + 2]))
+        session.appendInlineChildrenRange(node, input, value.bodyStart, value.bodyEnd,
+            InlineUtils.spanWithRunes(baseSpan, 2, value.bodyEnd - startByte, 2, 2 + bodyRunes))
+        return Some(InlineParseResult(node, consumed, runes))
     }
-
-    private func isValidClosing(input: String, pos: Int64, delimiterByte: Byte, startByte: Int64, endByte: Int64): Bool {
-        if (pos == startByte || InlineUtils.isWhitespace(input[pos - 1])) {
-            return false
+    public override func parseAttempt(context: InlineAttemptContext, start: Int64): ?InlineParseResult {
+        let read = { at: Int64 => context.readByteOrEnd(at) }
+        if (standardInlineEscaped(read, start)) { return None }
+        let syntax = matchStandardEmphasis(read, start, 2)
+        if (syntax.isNone()) { return None }; let value = syntax.getOrThrow()
+        let spelling = context.view.sliceBytes(value.bodyStart, value.bodyEnd)
+        let node = context.block.session.attachNode(BoldNode(context.block.session.allocateNodeId(), standardInlineSpan(context, start, value.end),
+            InlineUtils.processEscapes(spelling), context.view.sliceBytes(start, start + 2)))
+        standardInlineRaw(context, node, start, value.end)
+        if (let Some(factory) <- childFactory) {
+            return Some(standardInlineWithChildren(context, node, start, value.end, value.bodyStart, value.bodyEnd, factory, childCodec))
         }
-        if (delimiterByte == b'_' && pos + 2 < endByte && InlineUtils.isAsciiAlphaNumeric(input[pos + 2])) {
-            return false
-        }
-        return true
+        context.block.session.appendInlineChildren(node, spelling, standardInlineSpan(context, value.bodyStart, value.bodyEnd))
+        return Some(InlineParseResult(node, value.end - start, context.view.runeOffsetAtByte(value.end) - context.view.runeOffsetAtByte(start)))
+    }
+}
+public class BoldNodeCodec <: TypedNodeCodec {
+    public prop codecName: String { get() { return "standard.bold" } }
+    public func accepts(node: Node): Bool { return node is BoldNode }
+    public func createShallow(node: Node): Node {
+        let value = (node as BoldNode).getOrThrow()
+        return BoldNode(node.id, node.sourceSpan, value.content, value.delimiter)
     }
 }

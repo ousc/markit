@@ -26,11 +26,6 @@ import std.fs.{Path, exists, Directory, File}
  *            16.1, 16.2, 16.3, 16.4
  */
 public class MultiLanguageBuilder {
-    private let configs: Array<MarkitConfig>
-    private let inputPath: String
-    private let outputPath: String
-    private let devMode: Bool
-    private let parallelJobs: Int64
     
     /**
      * 构造函数
@@ -43,13 +38,8 @@ public class MultiLanguageBuilder {
      * 
      * Validates: Requirements 4.1, 4.2, 13.1
      */
-    public init(configs: Array<MarkitConfig>, inputPath: String, outputPath: String, devMode!: Bool = false, parallelJobs!: Int64 = 1) {
-        this.configs = configs
-        this.inputPath = inputPath
-        this.outputPath = outputPath
-        this.devMode = devMode
-        this.parallelJobs = parallelJobs
-    }
+    public MultiLanguageBuilder(private let configs: Array<MarkitConfig>, private let inputPath: String,
+        private let outputPath: String, private let devMode!: Bool = false, private let parallelJobs!: Int64 = 1) {}
     
     /**
      * 执行多语言构建
@@ -101,6 +91,13 @@ public class MultiLanguageBuilder {
             "website"
         }
         
+        // Preview publishes HTML before build completion; its shell must already
+        // have usable styles/scripts. Normal builds retain their existing order.
+        if (GlobalContext.previewStream && outputFormat == "website" && !isIncremental) {
+            copySharedThemeAssets()
+            copyPublicAssets()
+        }
+
         // 2. 为每个语言构建文档（Req 9.2）
         for (i in 0..configs.size) {
             let config = configs[i]
@@ -148,11 +145,11 @@ public class MultiLanguageBuilder {
                 
                 // 4. 将共享主题资源复制到根 assets 目录（Req 10.1）
                 KitHooks.info("Copying shared theme assets...")
-                copySharedThemeAssets()
+                if (!GlobalContext.previewStream) { copySharedThemeAssets() }
                 
                 // 5. 将 public/ 文件夹复制到根目录（如果存在）（Req 10.2）
                 KitHooks.info("Copying public assets...")
-                copyPublicAssets()
+                if (!GlobalContext.previewStream) { copyPublicAssets() }
                 
                 // 记录完成统计信息（Req 9.3）
                 KitHooks.newLine()

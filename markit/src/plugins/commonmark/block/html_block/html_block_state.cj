@@ -1,10 +1,12 @@
 package markit.plugins.commonmark.block.html_block
 
 import std.collection.{ArrayList, HashMap}
-import markit.core.block.BlockState
+import markit.core.block.{BlockState, RestorableBlockState}
+import markit.plugins.standard.editing.StandardBlockRecovery
 import markit.core.source.{SourceLine, SourceSpan}
 
-public class HTMLBlockState <: BlockState {
+public class HTMLBlockState <: RestorableBlockState {
+    public var recovery: ?StandardBlockRecovery = None
     public let blockType: HTMLBlockType
     public let tagName: String
     public let isSelfClosing: Bool
@@ -16,7 +18,7 @@ public class HTMLBlockState <: BlockState {
     public var nestingDepth: Int64
     public var sourceSpan: SourceSpan
 
-    public init(
+    public HTMLBlockState(
         firstLine: SourceLine,
         blockType: HTMLBlockType,
         tagName: String,
@@ -39,6 +41,20 @@ public class HTMLBlockState <: BlockState {
         lines.add(firstLine)
     }
 
+    public func copyBlockState(): BlockState {
+        let copy = HTMLBlockState(lines[0], blockType, tagName, isSelfClosing, isContentProtected,
+            attributes.clone(), endMarker, closed, nestingDepth: nestingDepth)
+        copy.lines.clear(); for (line in lines) { copy.lines.add(line) }
+        copy.sourceSpan = sourceSpan; copy.recovery = recovery; return copy
+    }
+    public prop blockStateFingerprint: String {
+        get() {
+            let out = StringBuilder()
+            out.append("${blockType}:${tagName}:${isSelfClosing}:${isContentProtected}:${endMarker}:${closed}:${nestingDepth};")
+            for (line in lines) { out.append("${line.text.size}:${line.text}:${line.terminated};") }
+            return out.toString()
+        }
+    }
     public func add(line: SourceLine): Unit {
         lines.add(line)
         sourceSpan = sourceSpan.merge(line.span)

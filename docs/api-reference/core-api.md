@@ -3,11 +3,12 @@
 
 `Markit` 是解析入口，也是插件、bundle、session state 与渲染注册表的组合器。日常使用可以把它理解为一个“解析器配置”：先组合需要的 Markdown 能力，再对每份文档创建独立解析会话。
 
-最常见的路径有三种：
+常用入口：
 
 - 一次性解析完整字符串：`parse(markdown: String)`。
 - 从 `InputStream` 读取 byte stream：`parse(input: InputStream)`。
 - 手动创建 `IncrementalSession`，持续 `feed`/`feedBytes`，最后 `finalize()`。
+- 创建 `DocumentEditingSession`，对已有文档提交 `applyEdits`，再通过 `flush()` 发布结果。
 
 ```cangjie
 import markit.Markit
@@ -32,6 +33,8 @@ public class Markit {
     public func use(bundle: Bundle): Markit
 
     public func createSession(options!: ParseOptions = ParseOptions()): IncrementalSession
+    public func createEditingSession(documentId: String, text: String, codec: NodeCodec): DocumentEditingSession
+    public func createEditingSession(documentId: String, source: EditableRopeStore, codec: NodeCodec): DocumentEditingSession
 
     public func parse(markdown: String): ParseOutput
     public func parse(input: InputStream): ParseOutput
