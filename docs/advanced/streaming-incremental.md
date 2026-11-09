@@ -380,6 +380,8 @@ let out = Markit().parseWithCallbacks("# 标题\n\n段落", callbacks)
 
 ## AI streaming 集成
 
+[单步演示流式解析与增量编辑](ai-streaming.md)
+
 AI 输出通常具备这些特点：chunk 不固定、可能切开 UTF-8 字符、代码围栏或表格可能尚未闭合、reference/footnote/i18n 等信息可能需要回补先前节点。推荐把稳定内容和预览内容分区处理。
 
 ```text

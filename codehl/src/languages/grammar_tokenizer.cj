@@ -9,7 +9,7 @@ public class GrammarTokenizer <: CodeTokenizer {
     private static let diagnostics = TokenizerDiagnostics()
     private let grammar: Grammar
     private let ids: Array<String>
-    private let externalGrammars: HashMap<String, Grammar>
+    private let resolveExternalGrammar: (String) -> ?Grammar
     private let expandedPatternCache: HashMap<String, Array<ExpandedPattern>>
     private let ruleScannerCache: HashMap<String, RuleScanner>
     private var rootRuleScanner: ?RuleScanner
@@ -17,20 +17,17 @@ public class GrammarTokenizer <: CodeTokenizer {
     private let scopeStackCache: HashMap<String, Array<String>>
 
     public init(grammar: Grammar, languageIds: Array<String>) {
-        this.grammar = grammar
-        this.ids = languageIds
-        this.externalGrammars = HashMap<String, Grammar>()
-        this.expandedPatternCache = HashMap<String, Array<ExpandedPattern>>()
-        this.ruleScannerCache = HashMap<String, RuleScanner>()
-        this.rootRuleScanner = None<RuleScanner>
-        this.scopeClassCache = HashMap<String, String>()
-        this.scopeStackCache = HashMap<String, Array<String>>()
+        this(grammar, languageIds, { _ => None<Grammar> })
     }
 
-    public GrammarTokenizer(grammar: Grammar, languageIds: Array<String>, externalGrammars: HashMap<String, Grammar>) {
+    public init(grammar: Grammar, languageIds: Array<String>, externalGrammars: HashMap<String, Grammar>) {
+        this(grammar, languageIds, { scope => externalGrammars.get(scope) })
+    }
+
+    internal init(grammar: Grammar, languageIds: Array<String>, resolveExternalGrammar: (String) -> ?Grammar) {
         this.grammar = grammar
         this.ids = languageIds
-        this.externalGrammars = externalGrammars
+        this.resolveExternalGrammar = resolveExternalGrammar
         this.expandedPatternCache = HashMap<String, Array<ExpandedPattern>>()
         this.ruleScannerCache = HashMap<String, RuleScanner>()
         this.rootRuleScanner = None<RuleScanner>
@@ -757,7 +754,7 @@ public class GrammarTokenizer <: CodeTokenizer {
         } else {
             normalized
         }
-        return externalGrammars.get(scope)
+        return resolveExternalGrammar(scope)
     }
 
     private static func stripIncludeSelector(include: String): String {
@@ -784,7 +781,7 @@ public class GrammarTokenizer <: CodeTokenizer {
         if (scopeName.isEmpty() || scopeName == grammar.scopeName) {
             return grammar
         }
-        match (externalGrammars.get(scopeName)) {
+        match (resolveExternalGrammar(scopeName)) {
             case Some(external) => return external
             case None => return grammar
         }

@@ -78,6 +78,37 @@ class Task07FenceEditingTests {
         @Expect(before.tree.materializeLegacy().toHtml(), app.parse(source).html())
         before.release(); middle.release(); restored.release(); after.release(); editing.close()
     }
+
+    @TestCase
+    func openingFenceDeletionWithFinalLineEndingReparsesToEof() {
+        let app = fenceDividerApp()
+        for (ending in ["\n", "\r\n"]) {
+            let prefix = "before" + ending + ending
+            let suffix = "``text" + ending + "alpha" + ending + "```" + ending + ending + "tail" + ending
+            let source = prefix + "`" + suffix
+            let editing = app.createEditingSession("opening-fence-eof", source, fenceDividerCodec())
+            let before = editing.snapshot()
+            editing.applyEdits(0, [EditingTextEdit(EditingRange(prefix.size, prefix.size + 1), "")])
+            let result = editing.flush()
+            @Expect(result.reason, "")
+            @Assert(result.committed)
+
+            let after = editing.snapshot()
+            let root = after.tree.materializeLegacy()
+            @Assert(root.children.size == 3)
+            @Expect(root.children[1].kind, "Paragraph")
+            @Expect(root.children[2].kind, "FencedCodeBlock")
+            @Expect(root.children[2].literal, "\ntail")
+            @Expect(root.toHtml(), app.parse(prefix + suffix).html())
+            @Expect(after.patches[0].deleteCount, 2)
+            let oldTree = (before.tree.root as RawSyntaxNode).getOrThrow()
+            let newTree = (after.tree.root as RawSyntaxNode).getOrThrow()
+            @Expect(refEq(oldTree.childAt(0), newTree.childAt(0)), true)
+            before.release()
+            after.release()
+            editing.close()
+        }
+    }
 }
 
 @Test

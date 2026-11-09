@@ -2,7 +2,8 @@ package codehl.tests
 
 import std.unittest.*
 import std.unittest.testmacro.*
-import std.fs.{Path, canonicalize, exists}
+import std.env.getTempDirectory
+import std.fs.{Directory, File, Path, canonicalize, exists, remove}
 import codehl.languages.LanguageRegistry
 import codehl.languages.TokenizerState
 import codehl.{Highlighter, HighlightOptions, LanguageRegistration}
@@ -141,6 +142,31 @@ class LanguageRegistryTests {
         let html = highlighter.highlight("override", options: HighlightOptions(lang: "host"))
 
         @Expect(html.contains("codehl-keyword-control-user-json"), true)
+    }
+
+    @TestCase
+    func embeddedGrammarLoadsRulesWhenFirstUsed() {
+        let directory = Directory.createTemp(getTempDirectory())
+        let host = directory.join("host.tmLanguage.json")
+        let embedded = directory.join("embedded.tmLanguage.json")
+        let grammar = "{\"name\":\"Embedded\",\"scopeName\":\"source.embedded\",\"patterns\":[{\"match\":\"before\",\"name\":\"keyword.embedded\"}]}"
+        try {
+            File.writeTo(host, "{\"name\":\"Host\",\"scopeName\":\"text.host\",\"patterns\":[{\"include\":\"source.embedded\"}]}".toArray())
+            File.writeTo(embedded, grammar.toArray())
+            let registry = LanguageRegistry(grammarDir: directory.toString())
+            let tokenizer = registry.findTokenizer("host").getOrThrow()
+            remove(embedded)
+            let updated = grammar.replace("before", "update")
+            File.writeTo(embedded, updated.toArray())
+
+            let tokens = tokenizer.tokenizeLine("update", TokenizerState()).tokens
+            @Assert(tokens.size == 1)
+            @Expect(tokens[0].scope, "keyword-embedded")
+        } finally {
+            if (exists(embedded)) { remove(embedded) }
+            if (exists(host)) { remove(host) }
+            remove(directory)
+        }
     }
 
     @TestCase
