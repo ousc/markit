@@ -211,8 +211,11 @@ public class FencedCodeBlockEditingFacet <: BlockEditingFacet {
             var consumed = start
             if (start < limit) {
                 var lineIndex = context.source.coordinateAtByte(start).getOrThrow().line
-                while (lineIndex < context.source.lineCount) {
-                    let line = context.session.lineIndex.lineAt(lineIndex)
+                let lines = context.session.lineIndex
+                // A final line ending adds an editor position, not a parser line.
+                let lineCount = lines.size
+                while (lineIndex < lineCount) {
+                    let line = lines.lineAt(lineIndex)
                     kernel.feed(line); consumed = line.span.endByte; lineIndex += 1
                     // If the new grammar consumes part of a following old
                     // owner, regenerate that owner's full actual boundary too.

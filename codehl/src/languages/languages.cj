@@ -1,8 +1,9 @@
 package codehl.languages
 
-import std.collection.{ArrayList, HashMap}
+import std.collection.{ArrayList, HashMap, HashSet}
 import std.fs.*
 import std.sort.sort
+import std.sync.Mutex
 import codehl.grammar.{Grammar, GrammarLoader}
 import seajson.*
 
@@ -21,7 +22,7 @@ public class LanguageRegistry {
     private let userGrammarDirs: Array<String>
     private let grammarCache: HashMap<String, Grammar>
     private let tokenizerCache: HashMap<String, CodeTokenizer>
-    private let externalGrammarCache: HashMap<String, HashMap<String, Grammar>>
+    private let registryLock = Mutex()
     private let customGrammars: HashMap<String, String>
     private let customAliases: HashMap<String, String>
     private let customLanguageIds: HashMap<String, Array<String>>
@@ -39,7 +40,6 @@ public class LanguageRegistry {
         this.userGrammarDirs = grammarDirs
         this.grammarCache = HashMap<String, Grammar>()
         this.tokenizerCache = HashMap<String, CodeTokenizer>()
-        this.externalGrammarCache = HashMap<String, HashMap<String, Grammar>>()
         this.customGrammars = HashMap<String, String>()
         this.customAliases = HashMap<String, String>()
         this.customLanguageIds = HashMap<String, Array<String>>()
@@ -77,28 +77,27 @@ public class LanguageRegistry {
     }
 
     public func findTokenizer(lang: String): ?CodeTokenizer {
+        synchronized(registryLock) {
+            return findTokenizerLocked(lang)
+        }
+    }
+
+    private func findTokenizerLocked(lang: String): ?CodeTokenizer {
         let normalized = normalizeConfiguredLanguage(lang)
         match (tokenizerCache.get(normalized)) {
             case Some(tokenizer) => return Some(tokenizer)
             case None => ()
         }
-        let grammarFile = match (customGrammars.get(normalized)) {
-            case Some(fileName) => Some(fileName)
-            case None => discoverGrammarFile(normalized)
+        let path = match (customGrammars.get(normalized)) {
+            case Some(fileName) => resolveGrammarPath(fileName)
+            case None => discoverGrammarFile(normalized) ?? ""
         }
-        match (grammarFile) {
-            case Some(fileName) =>
-                match (loadGrammar(fileName)) {
-                    case Some(grammar) =>
-                        let tokenizer = GrammarTokenizer(grammar, languageIdsForConfigured(normalized), loadExternalGrammars(grammar.scopeName))
-                        tokenizerCache[normalized] = tokenizer
-                        return Some(tokenizer)
-                    case None =>
-                        return None
-                }
-            case None =>
-                return None
+        if (let Some(grammar) <- loadGrammarAt(path, grammarCache)) {
+            let tokenizer = GrammarTokenizer(grammar, languageIdsForConfigured(normalized), externalLookup(grammar.scopeName))
+            tokenizerCache[normalized] = tokenizer
+            return Some(tokenizer)
         }
+        return None
     }
 
     public func normalizeConfiguredLanguage(lang: String): String {
@@ -171,57 +170,56 @@ public class LanguageRegistry {
         return lang.trimAscii().toAsciiLower()
     }
 
-    private func loadGrammar(fileName: String): ?Grammar {
-        match (grammarCache.get(fileName)) {
-            case Some(grammar) => return Some(grammar)
-            case None => ()
-        }
-        let path = resolveGrammarPath(fileName)
+    private static func loadGrammarAt(path: String, cache: HashMap<String, Grammar>): ?Grammar {
         if (path.isEmpty()) {
             return None
         }
+        if (let Some(grammar) <- cache.get(path)) { return Some(grammar) }
         try {
             let json = String.fromUtf8(File.readFrom(Path(path)))
             let grammar = GrammarLoader().loadFromJson(json)
-            grammarCache[fileName] = grammar
+            cache[path] = grammar
             return Some(grammar)
         } catch (_: Exception) {
             return None
         }
     }
 
-    private func loadExternalGrammars(rootScope: String): HashMap<String, Grammar> {
-        match (externalGrammarCache.get(rootScope)) {
-            case Some(cached) => return cached
-            case None => ()
-        }
-        let out = HashMap<String, Grammar>()
+    private func externalLookup(rootScope: String): (String) -> ?Grammar {
         ensureGrammarDiscovery()
-        for ((scopeName, fileName) in discoveredScopes) {
-            if (scopeName == rootScope) {
-                continue
-            }
-            match (loadGrammar(fileName)) {
-                case Some(grammar) =>
-                    out[scopeName] = grammar
-                    out[grammar.scopeName] = grammar
-                case None => ()
+        let paths = discoveredScopes
+        let rules = grammarCache
+        let lock = registryLock
+        let resolved = HashMap<String, ?Grammar>()
+        return { scope =>
+            if (scope == rootScope) { return None }
+            if (let Some(cached) <- resolved.get(scope)) { return cached }
+            let grammar = LanguageRegistry.resolveExternalGrammar(scope, paths, rules, lock)
+            resolved[scope] = grammar
+            return grammar
+        }
+    }
+
+    private static func resolveExternalGrammar(scope: String, paths: HashMap<String, String>,
+        rules: HashMap<String, Grammar>, lock: Mutex): ?Grammar {
+        if (let Some(path) <- paths.get(scope)) {
+            synchronized(lock) {
+                return loadGrammarAt(path, rules)
             }
         }
-        externalGrammarCache[rootScope] = out
-        return out
+        return None
     }
 
     private func resolveGrammarPath(fileName: String): String {
         let direct = Path(fileName)
         if (isAbsolutePath(fileName) && exists(direct)) {
-            return direct.normalize().toString()
+            return resolvedPath(direct)
         }
         for (grammarDir in userGrammarDirs) {
             for (base in grammarDirCandidateBases(grammarDir)) {
                 let candidate = base.join(fileName).normalize().toString()
                 if (exists(Path(candidate))) {
-                    return candidate
+                    return resolvedPath(Path(candidate))
                 }
             }
         }
@@ -229,7 +227,7 @@ public class LanguageRegistry {
             for (base in grammarDirCandidateBases(grammarDir)) {
                 let candidate = base.join(fileName).normalize().toString()
                 if (exists(Path(candidate))) {
-                    return candidate
+                    return resolvedPath(Path(candidate))
                 }
             }
         }
@@ -238,10 +236,7 @@ public class LanguageRegistry {
 
     private func discoverGrammarFile(lang: String): ?String {
         ensureGrammarDiscovery()
-        match (discoveredGrammars.get(lang)) {
-            case Some(fileName) => return Some(fileName)
-            case None => return None
-        }
+        return discoveredGrammars.get(lang)
     }
 
     private func ensureGrammarDiscovery(): Unit {
@@ -249,16 +244,19 @@ public class LanguageRegistry {
             return
         }
         grammarDiscoveryScanned = true
-        scanGrammarDirs(userGrammarDirs)
-        scanGrammarDirs(builtInGrammarDirs)
+        let scanned = HashSet<String>()
+        scanGrammarDirs(userGrammarDirs, scanned)
+        scanGrammarDirs(builtInGrammarDirs, scanned)
     }
 
-    private func scanGrammarDirs(dirs: Array<String>): Unit {
+    private func scanGrammarDirs(dirs: Array<String>, scanned: HashSet<String>): Unit {
         for (grammarDir in dirs) {
             for (base in grammarDirCandidateBases(grammarDir)) {
                 if (exists(base)) {
+                    let root = resolvedPath(base)
+                    if (!scanned.add(root)) { continue }
                     let paths = ArrayList<String>()
-                    collectGrammarFiles(base.normalize(), paths)
+                    collectGrammarFiles(Path(root), paths)
                     sort(paths)
                     // Reserve exact file-name IDs before indexing broader metadata aliases.
                     // Each search root keeps its priority over later user/built-in roots.
@@ -271,6 +269,11 @@ public class LanguageRegistry {
                 }
             }
         }
+    }
+
+    private static func resolvedPath(path: Path): String {
+        let resolved = try { canonicalize(path) } catch (_: Exception) { path.normalize() }
+        return resolved.toString()
     }
 
     private static func grammarDirCandidateBases(grammarDir: String): Array<Path> {
@@ -321,26 +324,26 @@ public class LanguageRegistry {
     }
 
     private func indexDiscoveredGrammar(path: Path): Unit {
-        let fileName = path.fileName
         let normalizedPath = path.toString()
-        addDiscoveredGrammarId(grammarIdFromFileName(fileName), normalizedPath)
         try {
-            let root = parseJson(String.fromUtf8(File.readFrom(path)))
-            addDiscoveredGrammarId(jsonFieldString(root, "name") ?? "", normalizedPath)
-            if (let Some(scopeName) <- jsonFieldString(root, "scopeName")) {
-                if (!scopeName.trimAscii().isEmpty()) {
-                    let scope = scopeName.trimAscii()
+            let root = parseJsonView(String.fromUtf8(File.readFrom(path)))
+            addDiscoveredGrammarId(jsonFieldStringView(root, "name").map({ value => value.toString() }) ?? "", normalizedPath)
+            if (let Some(scopeName) <- jsonFieldStringView(root, "scopeName")) {
+                let value = scopeName.toString().trimAscii()
+                if (!value.isEmpty()) {
+                    // Detach the stored key from the grammar file's backing string.
+                    let scope = String.fromUtf8(value.toArray())
                     if (!discoveredScopes.contains(scope)) {
                         discoveredScopes[scope] = normalizedPath
                     }
+                    addScopeGrammarIds(scope, normalizedPath)
                 }
-                addScopeGrammarIds(scopeName, normalizedPath)
             }
-            match (jsonField(root, "fileTypes")) {
-                case Some(JsonArrVal(items)) =>
+            match (jsonFieldView(root, "fileTypes")) {
+                case Some(JsonArrViewVal(items)) =>
                     for (item in items) {
                         match (item) {
-                            case JsonStrVal(fileType) => addDiscoveredGrammarId(fileType, normalizedPath)
+                            case JsonStrViewVal(fileType) => addDiscoveredGrammarId(fileType.toString(), normalizedPath)
                             case _ => ()
                         }
                     }

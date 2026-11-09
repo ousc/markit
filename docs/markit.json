@@ -51,15 +51,21 @@
       "file": "markit.md",
       "showDrafts": true,
       "label": "文档"
+    },
+    {
+      "file": "demos.md",
+      "label": "演示"
     }
   ],
   "website": {
     "assets": {
       "styles": [
-        "assets/ai-stream-demo.css"
+        "assets/ai-stream-demo.css",
+        "assets/ast-walkthrough.css"
       ],
       "scripts": [
-        "assets/ai-stream-demo.js"
+        "assets/ai-stream-demo.js",
+        "assets/ast-walkthrough.js"
       ]
     },
     "git": {
