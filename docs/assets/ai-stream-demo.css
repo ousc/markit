@@ -189,11 +189,10 @@
 
 .ai-demo-answer {
     display: block;
-    height: 316px;
     margin: 0;
     padding: 10px 0 0;
-    overflow: hidden;
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
     color: var(--ai-demo-ink);
     font-size: 14px;
     line-height: 1.72;
@@ -580,10 +579,6 @@
 
     .ai-demo-message.is-assistant {
         min-height: 286px;
-    }
-
-    .ai-demo-answer {
-        height: 236px;
     }
 
     .ai-demo-engine-grid,
