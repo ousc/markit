@@ -11,7 +11,6 @@ Markit 是一套使用仓颉编写的 Markdown 解析、渲染与发布工具。
 ## 功能特性
 
 - 支持 CommonMark、GFM、国际化、表格、脚注、引用和目录
-- 支持四列缩进代码块和 `:smile:` 等 Unicode 表情短码
 - 支持 Website、Markdown、Typst 和 PDF 输出
 - 构建期完成仓颉/TextMate 代码高亮、TeX 数学公式和 Mermaid SVG 渲染
 - `serve` 集成 `live-server`，支持文件监听和热重载

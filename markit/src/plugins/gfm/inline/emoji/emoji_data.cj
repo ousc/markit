@@ -25,1936 +25,1918 @@ import std.collection.HashMap
 // WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 // OTHER DEALINGS IN THE SOFTWARE.
-private let rows = """
-grinning 😀
-smiley 😃
-smile 😄
-grin 😁
-laughing 😆
-satisfied 😆
-sweat_smile 😅
-rofl 🤣
-joy 😂
-slightly_smiling_face 🙂
-upside_down_face 🙃
-melting_face 🫠
-wink 😉
-blush 😊
-innocent 😇
-smiling_face_with_three_hearts 🥰
-heart_eyes 😍
-star_struck 🤩
-kissing_heart 😘
-kissing 😗
-relaxed ☺️
-kissing_closed_eyes 😚
-kissing_smiling_eyes 😙
-smiling_face_with_tear 🥲
-yum 😋
-stuck_out_tongue 😛
-stuck_out_tongue_winking_eye 😜
-zany_face 🤪
-stuck_out_tongue_closed_eyes 😝
-money_mouth_face 🤑
-hugs 🤗
-hand_over_mouth 🤭
-face_with_open_eyes_and_hand_over_mouth 🫢
-face_with_peeking_eye 🫣
-shushing_face 🤫
-thinking 🤔
-saluting_face 🫡
-zipper_mouth_face 🤐
-raised_eyebrow 🤨
-neutral_face 😐
-expressionless 😑
-no_mouth 😶
-dotted_line_face 🫥
-smirk 😏
-unamused 😒
-roll_eyes 🙄
-grimacing 😬
-lying_face 🤥
-shaking_face 🫨
-relieved 😌
-pensive 😔
-sleepy 😪
-drooling_face 🤤
-sleeping 😴
-mask 😷
-face_with_thermometer 🤒
-face_with_head_bandage 🤕
-nauseated_face 🤢
-vomiting_face 🤮
-sneezing_face 🤧
-hot_face 🥵
-cold_face 🥶
-woozy_face 🥴
-dizzy_face 😵
-exploding_head 🤯
-cowboy_hat_face 🤠
-partying_face 🥳
-disguised_face 🥸
-sunglasses 😎
-nerd_face 🤓
-monocle_face 🧐
-confused 😕
-face_with_diagonal_mouth 🫤
-worried 😟
-slightly_frowning_face 🙁
-frowning_face ☹️
-open_mouth 😮
-hushed 😯
-astonished 😲
-flushed 😳
-pleading_face 🥺
-face_holding_back_tears 🥹
-frowning 😦
-anguished 😧
-fearful 😨
-cold_sweat 😰
-disappointed_relieved 😥
-cry 😢
-sob 😭
-scream 😱
-confounded 😖
-persevere 😣
-disappointed 😞
-sweat 😓
-weary 😩
-tired_face 😫
-yawning_face 🥱
-triumph 😤
-rage 😡
-pout 😡
-angry 😠
-cursing_face 🤬
-smiling_imp 😈
-imp 👿
-skull 💀
-skull_and_crossbones ☠️
-hankey 💩
-poop 💩
-shit 💩
-clown_face 🤡
-japanese_ogre 👹
-japanese_goblin 👺
-ghost 👻
-alien 👽
-space_invader 👾
-robot 🤖
-smiley_cat 😺
-smile_cat 😸
-joy_cat 😹
-heart_eyes_cat 😻
-smirk_cat 😼
-kissing_cat 😽
-scream_cat 🙀
-crying_cat_face 😿
-pouting_cat 😾
-see_no_evil 🙈
-hear_no_evil 🙉
-speak_no_evil 🙊
-love_letter 💌
-cupid 💘
-gift_heart 💝
-sparkling_heart 💖
-heartpulse 💗
-heartbeat 💓
-revolving_hearts 💞
-two_hearts 💕
-heart_decoration 💟
-heavy_heart_exclamation ❣️
-broken_heart 💔
-heart ❤️
-pink_heart 🩷
-orange_heart 🧡
-yellow_heart 💛
-green_heart 💚
-blue_heart 💙
-light_blue_heart 🩵
-purple_heart 💜
-brown_heart 🤎
-black_heart 🖤
-grey_heart 🩶
-white_heart 🤍
-kiss 💋
-100 💯
-anger 💢
-boom 💥
-collision 💥
-dizzy 💫
-sweat_drops 💦
-dash 💨
-hole 🕳️
-speech_balloon 💬
-left_speech_bubble 🗨️
-right_anger_bubble 🗯️
-thought_balloon 💭
-zzz 💤
-wave 👋
-raised_back_of_hand 🤚
-raised_hand_with_fingers_splayed 🖐️
-hand ✋
-raised_hand ✋
-vulcan_salute 🖖
-rightwards_hand 🫱
-leftwards_hand 🫲
-palm_down_hand 🫳
-palm_up_hand 🫴
-leftwards_pushing_hand 🫷
-rightwards_pushing_hand 🫸
-ok_hand 👌
-pinched_fingers 🤌
-pinching_hand 🤏
-v ✌️
-crossed_fingers 🤞
-hand_with_index_finger_and_thumb_crossed 🫰
-love_you_gesture 🤟
-metal 🤘
-call_me_hand 🤙
-point_left 👈
-point_right 👉
-point_up_2 👆
-middle_finger 🖕
-fu 🖕
-point_down 👇
-point_up ☝️
-index_pointing_at_the_viewer 🫵
-+1 👍
-thumbsup 👍
--1 👎
-thumbsdown 👎
-fist_raised ✊
-fist ✊
-fist_oncoming 👊
-facepunch 👊
-punch 👊
-fist_left 🤛
-fist_right 🤜
-clap 👏
-raised_hands 🙌
-heart_hands 🫶
-open_hands 👐
-palms_up_together 🤲
-handshake 🤝
-pray 🙏
-writing_hand ✍️
-nail_care 💅
-selfie 🤳
-muscle 💪
-mechanical_arm 🦾
-mechanical_leg 🦿
-leg 🦵
-foot 🦶
-ear 👂
-ear_with_hearing_aid 🦻
-nose 👃
-brain 🧠
-anatomical_heart 🫀
-lungs 🫁
-tooth 🦷
-bone 🦴
-eyes 👀
-eye 👁️
-tongue 👅
-lips 👄
-biting_lip 🫦
-baby 👶
-child 🧒
-boy 👦
-girl 👧
-adult 🧑
-blond_haired_person 👱
-man 👨
-bearded_person 🧔
-woman 👩
-older_adult 🧓
-older_man 👴
-older_woman 👵
-frowning_person 🙍
-pouting_face 🙎
-no_good 🙅
-ok_person 🙆
-tipping_hand_person 💁
-information_desk_person 💁
-raising_hand 🙋
-deaf_person 🧏
-bow 🙇
-facepalm 🤦
-shrug 🤷
-police_officer 👮
-cop 👮
-detective 🕵️
-guard 💂
-ninja 🥷
-construction_worker 👷
-person_with_crown 🫅
-prince 🤴
-princess 👸
-person_with_turban 👳
-man_with_gua_pi_mao 👲
-woman_with_headscarf 🧕
-person_in_tuxedo 🤵
-person_with_veil 👰
-pregnant_woman 🤰
-pregnant_man 🫃
-pregnant_person 🫄
-breast_feeding 🤱
-angel 👼
-santa 🎅
-mrs_claus 🤶
-superhero 🦸
-supervillain 🦹
-mage 🧙
-fairy 🧚
-vampire 🧛
-merperson 🧜
-elf 🧝
-genie 🧞
-zombie 🧟
-troll 🧌
-massage 💆
-haircut 💇
-walking 🚶
-standing_person 🧍
-kneeling_person 🧎
-runner 🏃
-running 🏃
-woman_dancing 💃
-dancer 💃
-man_dancing 🕺
-business_suit_levitating 🕴️
-dancers 👯
-sauna_person 🧖
-climbing 🧗
-person_fencing 🤺
-horse_racing 🏇
-skier ⛷️
-snowboarder 🏂
-golfing 🏌️
-surfer 🏄
-rowboat 🚣
-swimmer 🏊
-bouncing_ball_person ⛹️
-weight_lifting 🏋️
-bicyclist 🚴
-mountain_bicyclist 🚵
-cartwheeling 🤸
-wrestling 🤼
-water_polo 🤽
-handball_person 🤾
-juggling_person 🤹
-lotus_position 🧘
-bath 🛀
-sleeping_bed 🛌
-two_women_holding_hands 👭
-couple 👫
-two_men_holding_hands 👬
-couplekiss 💏
-couple_with_heart 💑
-family 👪
-speaking_head 🗣️
-bust_in_silhouette 👤
-busts_in_silhouette 👥
-people_hugging 🫂
-footprints 👣
-monkey_face 🐵
-monkey 🐒
-gorilla 🦍
-orangutan 🦧
-dog 🐶
-dog2 🐕
-guide_dog 🦮
-poodle 🐩
-wolf 🐺
-fox_face 🦊
-raccoon 🦝
-cat 🐱
-cat2 🐈
-lion 🦁
-tiger 🐯
-tiger2 🐅
-leopard 🐆
-horse 🐴
-moose 🫎
-donkey 🫏
-racehorse 🐎
-unicorn 🦄
-zebra 🦓
-deer 🦌
-bison 🦬
-cow 🐮
-ox 🐂
-water_buffalo 🐃
-cow2 🐄
-pig 🐷
-pig2 🐖
-boar 🐗
-pig_nose 🐽
-ram 🐏
-sheep 🐑
-goat 🐐
-dromedary_camel 🐪
-camel 🐫
-llama 🦙
-giraffe 🦒
-elephant 🐘
-mammoth 🦣
-rhinoceros 🦏
-hippopotamus 🦛
-mouse 🐭
-mouse2 🐁
-rat 🐀
-hamster 🐹
-rabbit 🐰
-rabbit2 🐇
-chipmunk 🐿️
-beaver 🦫
-hedgehog 🦔
-bat 🦇
-bear 🐻
-koala 🐨
-panda_face 🐼
-sloth 🦥
-otter 🦦
-skunk 🦨
-kangaroo 🦘
-badger 🦡
-feet 🐾
-paw_prints 🐾
-turkey 🦃
-chicken 🐔
-rooster 🐓
-hatching_chick 🐣
-baby_chick 🐤
-hatched_chick 🐥
-bird 🐦
-penguin 🐧
-dove 🕊️
-eagle 🦅
-duck 🦆
-swan 🦢
-owl 🦉
-dodo 🦤
-feather 🪶
-flamingo 🦩
-peacock 🦚
-parrot 🦜
-wing 🪽
-goose 🪿
-frog 🐸
-crocodile 🐊
-turtle 🐢
-lizard 🦎
-snake 🐍
-dragon_face 🐲
-dragon 🐉
-sauropod 🦕
-t-rex 🦖
-whale 🐳
-whale2 🐋
-dolphin 🐬
-flipper 🐬
-seal 🦭
-fish 🐟
-tropical_fish 🐠
-blowfish 🐡
-shark 🦈
-octopus 🐙
-shell 🐚
-coral 🪸
-jellyfish 🪼
-snail 🐌
-butterfly 🦋
-bug 🐛
-ant 🐜
-bee 🐝
-honeybee 🐝
-beetle 🪲
-lady_beetle 🐞
-cricket 🦗
-cockroach 🪳
-spider 🕷️
-spider_web 🕸️
-scorpion 🦂
-mosquito 🦟
-fly 🪰
-worm 🪱
-microbe 🦠
-bouquet 💐
-cherry_blossom 🌸
-white_flower 💮
-lotus 🪷
-rosette 🏵️
-rose 🌹
-wilted_flower 🥀
-hibiscus 🌺
-sunflower 🌻
-blossom 🌼
-tulip 🌷
-hyacinth 🪻
-seedling 🌱
-potted_plant 🪴
-evergreen_tree 🌲
-deciduous_tree 🌳
-palm_tree 🌴
-cactus 🌵
-ear_of_rice 🌾
-herb 🌿
-shamrock ☘️
-four_leaf_clover 🍀
-maple_leaf 🍁
-fallen_leaf 🍂
-leaves 🍃
-empty_nest 🪹
-nest_with_eggs 🪺
-mushroom 🍄
-grapes 🍇
-melon 🍈
-watermelon 🍉
-tangerine 🍊
-orange 🍊
-mandarin 🍊
-lemon 🍋
-banana 🍌
-pineapple 🍍
-mango 🥭
-apple 🍎
-green_apple 🍏
-pear 🍐
-peach 🍑
-cherries 🍒
-strawberry 🍓
-blueberries 🫐
-kiwi_fruit 🥝
-tomato 🍅
-olive 🫒
-coconut 🥥
-avocado 🥑
-eggplant 🍆
-potato 🥔
-carrot 🥕
-corn 🌽
-hot_pepper 🌶️
-bell_pepper 🫑
-cucumber 🥒
-leafy_green 🥬
-broccoli 🥦
-garlic 🧄
-onion 🧅
-peanuts 🥜
-beans 🫘
-chestnut 🌰
-ginger_root 🫚
-pea_pod 🫛
-bread 🍞
-croissant 🥐
-baguette_bread 🥖
-flatbread 🫓
-pretzel 🥨
-bagel 🥯
-pancakes 🥞
-waffle 🧇
-cheese 🧀
-meat_on_bone 🍖
-poultry_leg 🍗
-cut_of_meat 🥩
-bacon 🥓
-hamburger 🍔
-fries 🍟
-pizza 🍕
-hotdog 🌭
-sandwich 🥪
-taco 🌮
-burrito 🌯
-tamale 🫔
-stuffed_flatbread 🥙
-falafel 🧆
-egg 🥚
-fried_egg 🍳
-shallow_pan_of_food 🥘
-stew 🍲
-fondue 🫕
-bowl_with_spoon 🥣
-green_salad 🥗
-popcorn 🍿
-butter 🧈
-salt 🧂
-canned_food 🥫
-bento 🍱
-rice_cracker 🍘
-rice_ball 🍙
-rice 🍚
-curry 🍛
-ramen 🍜
-spaghetti 🍝
-sweet_potato 🍠
-oden 🍢
-sushi 🍣
-fried_shrimp 🍤
-fish_cake 🍥
-moon_cake 🥮
-dango 🍡
-dumpling 🥟
-fortune_cookie 🥠
-takeout_box 🥡
-crab 🦀
-lobster 🦞
-shrimp 🦐
-squid 🦑
-oyster 🦪
-icecream 🍦
-shaved_ice 🍧
-ice_cream 🍨
-doughnut 🍩
-cookie 🍪
-birthday 🎂
-cake 🍰
-cupcake 🧁
-pie 🥧
-chocolate_bar 🍫
-candy 🍬
-lollipop 🍭
-custard 🍮
-honey_pot 🍯
-baby_bottle 🍼
-milk_glass 🥛
-coffee ☕
-teapot 🫖
-tea 🍵
-sake 🍶
-champagne 🍾
-wine_glass 🍷
-cocktail 🍸
-tropical_drink 🍹
-beer 🍺
-beers 🍻
-clinking_glasses 🥂
-tumbler_glass 🥃
-pouring_liquid 🫗
-cup_with_straw 🥤
-bubble_tea 🧋
-beverage_box 🧃
-mate 🧉
-ice_cube 🧊
-chopsticks 🥢
-plate_with_cutlery 🍽️
-fork_and_knife 🍴
-spoon 🥄
-hocho 🔪
-knife 🔪
-jar 🫙
-amphora 🏺
-earth_africa 🌍
-earth_americas 🌎
-earth_asia 🌏
-globe_with_meridians 🌐
-world_map 🗺️
-japan 🗾
-compass 🧭
-mountain_snow 🏔️
-mountain ⛰️
-volcano 🌋
-mount_fuji 🗻
-camping 🏕️
-beach_umbrella 🏖️
-desert 🏜️
-desert_island 🏝️
-national_park 🏞️
-stadium 🏟️
-classical_building 🏛️
-building_construction 🏗️
-bricks 🧱
-rock 🪨
-wood 🪵
-hut 🛖
-houses 🏘️
-derelict_house 🏚️
-house 🏠
-house_with_garden 🏡
-office 🏢
-post_office 🏣
-european_post_office 🏤
-hospital 🏥
-bank 🏦
-hotel 🏨
-love_hotel 🏩
-convenience_store 🏪
-school 🏫
-department_store 🏬
-factory 🏭
-japanese_castle 🏯
-european_castle 🏰
-wedding 💒
-tokyo_tower 🗼
-statue_of_liberty 🗽
-church ⛪
-mosque 🕌
-hindu_temple 🛕
-synagogue 🕍
-shinto_shrine ⛩️
-kaaba 🕋
-fountain ⛲
-tent ⛺
-foggy 🌁
-night_with_stars 🌃
-cityscape 🏙️
-sunrise_over_mountains 🌄
-sunrise 🌅
-city_sunset 🌆
-city_sunrise 🌇
-bridge_at_night 🌉
-hotsprings ♨️
-carousel_horse 🎠
-playground_slide 🛝
-ferris_wheel 🎡
-roller_coaster 🎢
-barber 💈
-circus_tent 🎪
-steam_locomotive 🚂
-railway_car 🚃
-bullettrain_side 🚄
-bullettrain_front 🚅
-train2 🚆
-metro 🚇
-light_rail 🚈
-station 🚉
-tram 🚊
-monorail 🚝
-mountain_railway 🚞
-train 🚋
-bus 🚌
-oncoming_bus 🚍
-trolleybus 🚎
-minibus 🚐
-ambulance 🚑
-fire_engine 🚒
-police_car 🚓
-oncoming_police_car 🚔
-taxi 🚕
-oncoming_taxi 🚖
-car 🚗
-red_car 🚗
-oncoming_automobile 🚘
-blue_car 🚙
-pickup_truck 🛻
-truck 🚚
-articulated_lorry 🚛
-tractor 🚜
-racing_car 🏎️
-motorcycle 🏍️
-motor_scooter 🛵
-manual_wheelchair 🦽
-motorized_wheelchair 🦼
-auto_rickshaw 🛺
-bike 🚲
-kick_scooter 🛴
-skateboard 🛹
-roller_skate 🛼
-busstop 🚏
-motorway 🛣️
-railway_track 🛤️
-oil_drum 🛢️
-fuelpump ⛽
-wheel 🛞
-rotating_light 🚨
-traffic_light 🚥
-vertical_traffic_light 🚦
-stop_sign 🛑
-construction 🚧
-anchor ⚓
-ring_buoy 🛟
-boat ⛵
-sailboat ⛵
-canoe 🛶
-speedboat 🚤
-passenger_ship 🛳️
-ferry ⛴️
-motor_boat 🛥️
-ship 🚢
-airplane ✈️
-small_airplane 🛩️
-flight_departure 🛫
-flight_arrival 🛬
-parachute 🪂
-seat 💺
-helicopter 🚁
-suspension_railway 🚟
-mountain_cableway 🚠
-aerial_tramway 🚡
-artificial_satellite 🛰️
-rocket 🚀
-flying_saucer 🛸
-bellhop_bell 🛎️
-luggage 🧳
-hourglass ⌛
-hourglass_flowing_sand ⏳
-watch ⌚
-alarm_clock ⏰
-stopwatch ⏱️
-timer_clock ⏲️
-mantelpiece_clock 🕰️
-clock12 🕛
-clock1230 🕧
-clock1 🕐
-clock130 🕜
-clock2 🕑
-clock230 🕝
-clock3 🕒
-clock330 🕞
-clock4 🕓
-clock430 🕟
-clock5 🕔
-clock530 🕠
-clock6 🕕
-clock630 🕡
-clock7 🕖
-clock730 🕢
-clock8 🕗
-clock830 🕣
-clock9 🕘
-clock930 🕤
-clock10 🕙
-clock1030 🕥
-clock11 🕚
-clock1130 🕦
-new_moon 🌑
-waxing_crescent_moon 🌒
-first_quarter_moon 🌓
-moon 🌔
-waxing_gibbous_moon 🌔
-full_moon 🌕
-waning_gibbous_moon 🌖
-last_quarter_moon 🌗
-waning_crescent_moon 🌘
-crescent_moon 🌙
-new_moon_with_face 🌚
-first_quarter_moon_with_face 🌛
-last_quarter_moon_with_face 🌜
-thermometer 🌡️
-sunny ☀️
-full_moon_with_face 🌝
-sun_with_face 🌞
-ringed_planet 🪐
-star ⭐
-star2 🌟
-stars 🌠
-milky_way 🌌
-cloud ☁️
-partly_sunny ⛅
-cloud_with_lightning_and_rain ⛈️
-sun_behind_small_cloud 🌤️
-sun_behind_large_cloud 🌥️
-sun_behind_rain_cloud 🌦️
-cloud_with_rain 🌧️
-cloud_with_snow 🌨️
-cloud_with_lightning 🌩️
-tornado 🌪️
-fog 🌫️
-wind_face 🌬️
-cyclone 🌀
-rainbow 🌈
-closed_umbrella 🌂
-open_umbrella ☂️
-umbrella ☔
-parasol_on_ground ⛱️
-zap ⚡
-snowflake ❄️
-snowman_with_snow ☃️
-snowman ⛄
-comet ☄️
-fire 🔥
-droplet 💧
-ocean 🌊
-jack_o_lantern 🎃
-christmas_tree 🎄
-fireworks 🎆
-sparkler 🎇
-firecracker 🧨
-sparkles ✨
-balloon 🎈
-tada 🎉
-confetti_ball 🎊
-tanabata_tree 🎋
-bamboo 🎍
-dolls 🎎
-flags 🎏
-wind_chime 🎐
-rice_scene 🎑
-red_envelope 🧧
-ribbon 🎀
-gift 🎁
-reminder_ribbon 🎗️
-tickets 🎟️
-ticket 🎫
-medal_military 🎖️
-trophy 🏆
-medal_sports 🏅
-1st_place_medal 🥇
-2nd_place_medal 🥈
-3rd_place_medal 🥉
-soccer ⚽
-baseball ⚾
-softball 🥎
-basketball 🏀
-volleyball 🏐
-football 🏈
-rugby_football 🏉
-tennis 🎾
-flying_disc 🥏
-bowling 🎳
-cricket_game 🏏
-field_hockey 🏑
-ice_hockey 🏒
-lacrosse 🥍
-ping_pong 🏓
-badminton 🏸
-boxing_glove 🥊
-martial_arts_uniform 🥋
-goal_net 🥅
-golf ⛳
-ice_skate ⛸️
-fishing_pole_and_fish 🎣
-diving_mask 🤿
-running_shirt_with_sash 🎽
-ski 🎿
-sled 🛷
-curling_stone 🥌
-dart 🎯
-yo_yo 🪀
-kite 🪁
-gun 🔫
-8ball 🎱
-crystal_ball 🔮
-magic_wand 🪄
-video_game 🎮
-joystick 🕹️
-slot_machine 🎰
-game_die 🎲
-jigsaw 🧩
-teddy_bear 🧸
-pinata 🪅
-mirror_ball 🪩
-nesting_dolls 🪆
-spades ♠️
-hearts ♥️
-diamonds ♦️
-clubs ♣️
-chess_pawn ♟️
-black_joker 🃏
-mahjong 🀄
-flower_playing_cards 🎴
-performing_arts 🎭
-framed_picture 🖼️
-art 🎨
-thread 🧵
-sewing_needle 🪡
-yarn 🧶
-knot 🪢
-eyeglasses 👓
-dark_sunglasses 🕶️
-goggles 🥽
-lab_coat 🥼
-safety_vest 🦺
-necktie 👔
-shirt 👕
-tshirt 👕
-jeans 👖
-scarf 🧣
-gloves 🧤
-coat 🧥
-socks 🧦
-dress 👗
-kimono 👘
-sari 🥻
-one_piece_swimsuit 🩱
-swim_brief 🩲
-shorts 🩳
-bikini 👙
-womans_clothes 👚
-folding_hand_fan 🪭
-purse 👛
-handbag 👜
-pouch 👝
-shopping 🛍️
-school_satchel 🎒
-thong_sandal 🩴
-mans_shoe 👞
-shoe 👞
-athletic_shoe 👟
-hiking_boot 🥾
-flat_shoe 🥿
-high_heel 👠
-sandal 👡
-ballet_shoes 🩰
-boot 👢
-hair_pick 🪮
-crown 👑
-womans_hat 👒
-tophat 🎩
-mortar_board 🎓
-billed_cap 🧢
-military_helmet 🪖
-rescue_worker_helmet ⛑️
-prayer_beads 📿
-lipstick 💄
-ring 💍
-gem 💎
-mute 🔇
-speaker 🔈
-sound 🔉
-loud_sound 🔊
-loudspeaker 📢
-mega 📣
-postal_horn 📯
-bell 🔔
-no_bell 🔕
-musical_score 🎼
-musical_note 🎵
-notes 🎶
-studio_microphone 🎙️
-level_slider 🎚️
-control_knobs 🎛️
-microphone 🎤
-headphones 🎧
-radio 📻
-saxophone 🎷
-accordion 🪗
-guitar 🎸
-musical_keyboard 🎹
-trumpet 🎺
-violin 🎻
-banjo 🪕
-drum 🥁
-long_drum 🪘
-maracas 🪇
-flute 🪈
-iphone 📱
-calling 📲
-phone ☎️
-telephone ☎️
-telephone_receiver 📞
-pager 📟
-fax 📠
-battery 🔋
-low_battery 🪫
-electric_plug 🔌
-computer 💻
-desktop_computer 🖥️
-printer 🖨️
-keyboard ⌨️
-computer_mouse 🖱️
-trackball 🖲️
-minidisc 💽
-floppy_disk 💾
-cd 💿
-dvd 📀
-abacus 🧮
-movie_camera 🎥
-film_strip 🎞️
-film_projector 📽️
-clapper 🎬
-tv 📺
-camera 📷
-camera_flash 📸
-video_camera 📹
-vhs 📼
-mag 🔍
-mag_right 🔎
-candle 🕯️
-bulb 💡
-flashlight 🔦
-izakaya_lantern 🏮
-lantern 🏮
-diya_lamp 🪔
-notebook_with_decorative_cover 📔
-closed_book 📕
-book 📖
-open_book 📖
-green_book 📗
-blue_book 📘
-orange_book 📙
-books 📚
-notebook 📓
-ledger 📒
-page_with_curl 📃
-scroll 📜
-page_facing_up 📄
-newspaper 📰
-newspaper_roll 🗞️
-bookmark_tabs 📑
-bookmark 🔖
-label 🏷️
-moneybag 💰
-coin 🪙
-yen 💴
-dollar 💵
-euro 💶
-pound 💷
-money_with_wings 💸
-credit_card 💳
-receipt 🧾
-chart 💹
-envelope ✉️
-email 📧
-e-mail 📧
-incoming_envelope 📨
-envelope_with_arrow 📩
-outbox_tray 📤
-inbox_tray 📥
-package 📦
-mailbox 📫
-mailbox_closed 📪
-mailbox_with_mail 📬
-mailbox_with_no_mail 📭
-postbox 📮
-ballot_box 🗳️
-pencil2 ✏️
-black_nib ✒️
-fountain_pen 🖋️
-pen 🖊️
-paintbrush 🖌️
-crayon 🖍️
-memo 📝
-pencil 📝
-briefcase 💼
-file_folder 📁
-open_file_folder 📂
-card_index_dividers 🗂️
-date 📅
-calendar 📆
-spiral_notepad 🗒️
-spiral_calendar 🗓️
-card_index 📇
-chart_with_upwards_trend 📈
-chart_with_downwards_trend 📉
-bar_chart 📊
-clipboard 📋
-pushpin 📌
-round_pushpin 📍
-paperclip 📎
-paperclips 🖇️
-straight_ruler 📏
-triangular_ruler 📐
-scissors ✂️
-card_file_box 🗃️
-file_cabinet 🗄️
-wastebasket 🗑️
-lock 🔒
-unlock 🔓
-lock_with_ink_pen 🔏
-closed_lock_with_key 🔐
-key 🔑
-old_key 🗝️
-hammer 🔨
-axe 🪓
-pick ⛏️
-hammer_and_pick ⚒️
-hammer_and_wrench 🛠️
-dagger 🗡️
-crossed_swords ⚔️
-bomb 💣
-boomerang 🪃
-bow_and_arrow 🏹
-shield 🛡️
-carpentry_saw 🪚
-wrench 🔧
-screwdriver 🪛
-nut_and_bolt 🔩
-gear ⚙️
-clamp 🗜️
-balance_scale ⚖️
-probing_cane 🦯
-link 🔗
-chains ⛓️
-hook 🪝
-toolbox 🧰
-magnet 🧲
-ladder 🪜
-alembic ⚗️
-test_tube 🧪
-petri_dish 🧫
-dna 🧬
-microscope 🔬
-telescope 🔭
-satellite 📡
-syringe 💉
-drop_of_blood 🩸
-pill 💊
-adhesive_bandage 🩹
-crutch 🩼
-stethoscope 🩺
-x_ray 🩻
-door 🚪
-elevator 🛗
-mirror 🪞
-window 🪟
-bed 🛏️
-couch_and_lamp 🛋️
-chair 🪑
-toilet 🚽
-plunger 🪠
-shower 🚿
-bathtub 🛁
-mouse_trap 🪤
-razor 🪒
-lotion_bottle 🧴
-safety_pin 🧷
-broom 🧹
-basket 🧺
-roll_of_paper 🧻
-bucket 🪣
-soap 🧼
-bubbles 🫧
-toothbrush 🪥
-sponge 🧽
-fire_extinguisher 🧯
-shopping_cart 🛒
-smoking 🚬
-coffin ⚰️
-headstone 🪦
-funeral_urn ⚱️
-nazar_amulet 🧿
-hamsa 🪬
-moyai 🗿
-placard 🪧
-identification_card 🪪
-atm 🏧
-put_litter_in_its_place 🚮
-potable_water 🚰
-wheelchair ♿
-mens 🚹
-womens 🚺
-restroom 🚻
-baby_symbol 🚼
-wc 🚾
-passport_control 🛂
-customs 🛃
-baggage_claim 🛄
-left_luggage 🛅
-warning ⚠️
-children_crossing 🚸
-no_entry ⛔
-no_entry_sign 🚫
-no_bicycles 🚳
-no_smoking 🚭
-do_not_litter 🚯
-non-potable_water 🚱
-no_pedestrians 🚷
-no_mobile_phones 📵
-underage 🔞
-radioactive ☢️
-biohazard ☣️
-arrow_up ⬆️
-arrow_upper_right ↗️
-arrow_right ➡️
-arrow_lower_right ↘️
-arrow_down ⬇️
-arrow_lower_left ↙️
-arrow_left ⬅️
-arrow_upper_left ↖️
-arrow_up_down ↕️
-left_right_arrow ↔️
-leftwards_arrow_with_hook ↩️
-arrow_right_hook ↪️
-arrow_heading_up ⤴️
-arrow_heading_down ⤵️
-arrows_clockwise 🔃
-arrows_counterclockwise 🔄
-back 🔙
-end 🔚
-on 🔛
-soon 🔜
-top 🔝
-place_of_worship 🛐
-atom_symbol ⚛️
-om 🕉️
-star_of_david ✡️
-wheel_of_dharma ☸️
-yin_yang ☯️
-latin_cross ✝️
-orthodox_cross ☦️
-star_and_crescent ☪️
-peace_symbol ☮️
-menorah 🕎
-six_pointed_star 🔯
-khanda 🪯
-aries ♈
-taurus ♉
-gemini ♊
-cancer ♋
-leo ♌
-virgo ♍
-libra ♎
-scorpius ♏
-sagittarius ♐
-capricorn ♑
-aquarius ♒
-pisces ♓
-ophiuchus ⛎
-twisted_rightwards_arrows 🔀
-repeat 🔁
-repeat_one 🔂
-arrow_forward ▶️
-fast_forward ⏩
-next_track_button ⏭️
-play_or_pause_button ⏯️
-arrow_backward ◀️
-rewind ⏪
-previous_track_button ⏮️
-arrow_up_small 🔼
-arrow_double_up ⏫
-arrow_down_small 🔽
-arrow_double_down ⏬
-pause_button ⏸️
-stop_button ⏹️
-record_button ⏺️
-eject_button ⏏️
-cinema 🎦
-low_brightness 🔅
-high_brightness 🔆
-signal_strength 📶
-wireless 🛜
-vibration_mode 📳
-mobile_phone_off 📴
-female_sign ♀️
-male_sign ♂️
-transgender_symbol ⚧️
-heavy_multiplication_x ✖️
-heavy_plus_sign ➕
-heavy_minus_sign ➖
-heavy_division_sign ➗
-heavy_equals_sign 🟰
-infinity ♾️
-bangbang ‼️
-interrobang ⁉️
-question ❓
-grey_question ❔
-grey_exclamation ❕
-exclamation ❗
-heavy_exclamation_mark ❗
-wavy_dash 〰️
-currency_exchange 💱
-heavy_dollar_sign 💲
-medical_symbol ⚕️
-recycle ♻️
-fleur_de_lis ⚜️
-trident 🔱
-name_badge 📛
-beginner 🔰
-o ⭕
-white_check_mark ✅
-ballot_box_with_check ☑️
-heavy_check_mark ✔️
-x ❌
-negative_squared_cross_mark ❎
-curly_loop ➰
-loop ➿
-part_alternation_mark 〽️
-eight_spoked_asterisk ✳️
-eight_pointed_black_star ✴️
-sparkle ❇️
-copyright ©️
-registered ®️
-tm ™️
-hash #️⃣
-asterisk *️⃣
-zero 0️⃣
-one 1️⃣
-two 2️⃣
-three 3️⃣
-four 4️⃣
-five 5️⃣
-six 6️⃣
-seven 7️⃣
-eight 8️⃣
-nine 9️⃣
-keycap_ten 🔟
-capital_abcd 🔠
-abcd 🔡
-1234 🔢
-symbols 🔣
-abc 🔤
-a 🅰️
-ab 🆎
-b 🅱️
-cl 🆑
-cool 🆒
-free 🆓
-information_source ℹ️
-id 🆔
-m Ⓜ️
-new 🆕
-ng 🆖
-o2 🅾️
-ok 🆗
-parking 🅿️
-sos 🆘
-up 🆙
-vs 🆚
-koko 🈁
-sa 🈂️
-u6708 🈷️
-u6709 🈶
-u6307 🈯
-ideograph_advantage 🉐
-u5272 🈹
-u7121 🈚
-u7981 🈲
-accept 🉑
-u7533 🈸
-u5408 🈴
-u7a7a 🈳
-congratulations ㊗️
-secret ㊙️
-u55b6 🈺
-u6e80 🈵
-red_circle 🔴
-orange_circle 🟠
-yellow_circle 🟡
-green_circle 🟢
-large_blue_circle 🔵
-purple_circle 🟣
-brown_circle 🟤
-black_circle ⚫
-white_circle ⚪
-red_square 🟥
-orange_square 🟧
-yellow_square 🟨
-green_square 🟩
-blue_square 🟦
-purple_square 🟪
-brown_square 🟫
-black_large_square ⬛
-white_large_square ⬜
-black_medium_square ◼️
-white_medium_square ◻️
-black_medium_small_square ◾
-white_medium_small_square ◽
-black_small_square ▪️
-white_small_square ▫️
-large_orange_diamond 🔶
-large_blue_diamond 🔷
-small_orange_diamond 🔸
-small_blue_diamond 🔹
-small_red_triangle 🔺
-small_red_triangle_down 🔻
-diamond_shape_with_a_dot_inside 💠
-radio_button 🔘
-white_square_button 🔳
-black_square_button 🔲
-checkered_flag 🏁
-triangular_flag_on_post 🚩
-crossed_flags 🎌
-black_flag 🏴
-white_flag 🏳️
-ascension_island 🇦🇨
-andorra 🇦🇩
-united_arab_emirates 🇦🇪
-afghanistan 🇦🇫
-antigua_barbuda 🇦🇬
-anguilla 🇦🇮
-albania 🇦🇱
-armenia 🇦🇲
-angola 🇦🇴
-antarctica 🇦🇶
-argentina 🇦🇷
-american_samoa 🇦🇸
-austria 🇦🇹
-australia 🇦🇺
-aruba 🇦🇼
-aland_islands 🇦🇽
-azerbaijan 🇦🇿
-bosnia_herzegovina 🇧🇦
-barbados 🇧🇧
-bangladesh 🇧🇩
-belgium 🇧🇪
-burkina_faso 🇧🇫
-bulgaria 🇧🇬
-bahrain 🇧🇭
-burundi 🇧🇮
-benin 🇧🇯
-st_barthelemy 🇧🇱
-bermuda 🇧🇲
-brunei 🇧🇳
-bolivia 🇧🇴
-caribbean_netherlands 🇧🇶
-brazil 🇧🇷
-bahamas 🇧🇸
-bhutan 🇧🇹
-bouvet_island 🇧🇻
-botswana 🇧🇼
-belarus 🇧🇾
-belize 🇧🇿
-canada 🇨🇦
-cocos_islands 🇨🇨
-congo_kinshasa 🇨🇩
-central_african_republic 🇨🇫
-congo_brazzaville 🇨🇬
-switzerland 🇨🇭
-cote_divoire 🇨🇮
-cook_islands 🇨🇰
-chile 🇨🇱
-cameroon 🇨🇲
-cn 🇨🇳
-colombia 🇨🇴
-clipperton_island 🇨🇵
-costa_rica 🇨🇷
-cuba 🇨🇺
-cape_verde 🇨🇻
-curacao 🇨🇼
-christmas_island 🇨🇽
-cyprus 🇨🇾
-czech_republic 🇨🇿
-de 🇩🇪
-diego_garcia 🇩🇬
-djibouti 🇩🇯
-denmark 🇩🇰
-dominica 🇩🇲
-dominican_republic 🇩🇴
-algeria 🇩🇿
-ceuta_melilla 🇪🇦
-ecuador 🇪🇨
-estonia 🇪🇪
-egypt 🇪🇬
-western_sahara 🇪🇭
-eritrea 🇪🇷
-es 🇪🇸
-ethiopia 🇪🇹
-eu 🇪🇺
-european_union 🇪🇺
-finland 🇫🇮
-fiji 🇫🇯
-falkland_islands 🇫🇰
-micronesia 🇫🇲
-faroe_islands 🇫🇴
-fr 🇫🇷
-gabon 🇬🇦
-gb 🇬🇧
-uk 🇬🇧
-grenada 🇬🇩
-georgia 🇬🇪
-french_guiana 🇬🇫
-guernsey 🇬🇬
-ghana 🇬🇭
-gibraltar 🇬🇮
-greenland 🇬🇱
-gambia 🇬🇲
-guinea 🇬🇳
-guadeloupe 🇬🇵
-equatorial_guinea 🇬🇶
-greece 🇬🇷
-south_georgia_south_sandwich_islands 🇬🇸
-guatemala 🇬🇹
-guam 🇬🇺
-guinea_bissau 🇬🇼
-guyana 🇬🇾
-hong_kong 🇭🇰
-heard_mcdonald_islands 🇭🇲
-honduras 🇭🇳
-croatia 🇭🇷
-haiti 🇭🇹
-hungary 🇭🇺
-canary_islands 🇮🇨
-indonesia 🇮🇩
-ireland 🇮🇪
-israel 🇮🇱
-isle_of_man 🇮🇲
-india 🇮🇳
-british_indian_ocean_territory 🇮🇴
-iraq 🇮🇶
-iran 🇮🇷
-iceland 🇮🇸
-it 🇮🇹
-jersey 🇯🇪
-jamaica 🇯🇲
-jordan 🇯🇴
-jp 🇯🇵
-kenya 🇰🇪
-kyrgyzstan 🇰🇬
-cambodia 🇰🇭
-kiribati 🇰🇮
-comoros 🇰🇲
-st_kitts_nevis 🇰🇳
-north_korea 🇰🇵
-kr 🇰🇷
-kuwait 🇰🇼
-cayman_islands 🇰🇾
-kazakhstan 🇰🇿
-laos 🇱🇦
-lebanon 🇱🇧
-st_lucia 🇱🇨
-liechtenstein 🇱🇮
-sri_lanka 🇱🇰
-liberia 🇱🇷
-lesotho 🇱🇸
-lithuania 🇱🇹
-luxembourg 🇱🇺
-latvia 🇱🇻
-libya 🇱🇾
-morocco 🇲🇦
-monaco 🇲🇨
-moldova 🇲🇩
-montenegro 🇲🇪
-st_martin 🇲🇫
-madagascar 🇲🇬
-marshall_islands 🇲🇭
-macedonia 🇲🇰
-mali 🇲🇱
-myanmar 🇲🇲
-mongolia 🇲🇳
-macau 🇲🇴
-northern_mariana_islands 🇲🇵
-martinique 🇲🇶
-mauritania 🇲🇷
-montserrat 🇲🇸
-malta 🇲🇹
-mauritius 🇲🇺
-maldives 🇲🇻
-malawi 🇲🇼
-mexico 🇲🇽
-malaysia 🇲🇾
-mozambique 🇲🇿
-namibia 🇳🇦
-new_caledonia 🇳🇨
-niger 🇳🇪
-norfolk_island 🇳🇫
-nigeria 🇳🇬
-nicaragua 🇳🇮
-netherlands 🇳🇱
-norway 🇳🇴
-nepal 🇳🇵
-nauru 🇳🇷
-niue 🇳🇺
-new_zealand 🇳🇿
-oman 🇴🇲
-panama 🇵🇦
-peru 🇵🇪
-french_polynesia 🇵🇫
-papua_new_guinea 🇵🇬
-philippines 🇵🇭
-pakistan 🇵🇰
-poland 🇵🇱
-st_pierre_miquelon 🇵🇲
-pitcairn_islands 🇵🇳
-puerto_rico 🇵🇷
-palestinian_territories 🇵🇸
-portugal 🇵🇹
-palau 🇵🇼
-paraguay 🇵🇾
-qatar 🇶🇦
-reunion 🇷🇪
-romania 🇷🇴
-serbia 🇷🇸
-ru 🇷🇺
-rwanda 🇷🇼
-saudi_arabia 🇸🇦
-solomon_islands 🇸🇧
-seychelles 🇸🇨
-sudan 🇸🇩
-sweden 🇸🇪
-singapore 🇸🇬
-st_helena 🇸🇭
-slovenia 🇸🇮
-svalbard_jan_mayen 🇸🇯
-slovakia 🇸🇰
-sierra_leone 🇸🇱
-san_marino 🇸🇲
-senegal 🇸🇳
-somalia 🇸🇴
-suriname 🇸🇷
-south_sudan 🇸🇸
-sao_tome_principe 🇸🇹
-el_salvador 🇸🇻
-sint_maarten 🇸🇽
-syria 🇸🇾
-swaziland 🇸🇿
-tristan_da_cunha 🇹🇦
-turks_caicos_islands 🇹🇨
-chad 🇹🇩
-french_southern_territories 🇹🇫
-togo 🇹🇬
-thailand 🇹🇭
-tajikistan 🇹🇯
-tokelau 🇹🇰
-timor_leste 🇹🇱
-turkmenistan 🇹🇲
-tunisia 🇹🇳
-tonga 🇹🇴
-tr 🇹🇷
-trinidad_tobago 🇹🇹
-tuvalu 🇹🇻
-taiwan 🇹🇼
-tanzania 🇹🇿
-ukraine 🇺🇦
-uganda 🇺🇬
-us_outlying_islands 🇺🇲
-united_nations 🇺🇳
-us 🇺🇸
-uruguay 🇺🇾
-uzbekistan 🇺🇿
-vatican_city 🇻🇦
-st_vincent_grenadines 🇻🇨
-venezuela 🇻🇪
-british_virgin_islands 🇻🇬
-us_virgin_islands 🇻🇮
-vietnam 🇻🇳
-vanuatu 🇻🇺
-wallis_futuna 🇼🇫
-samoa 🇼🇸
-kosovo 🇽🇰
-yemen 🇾🇪
-mayotte 🇾🇹
-south_africa 🇿🇦
-zambia 🇿🇲
-zimbabwe 🇿🇼
-"""
-
-private let joinedSequences = [
-    "face_in_clouds 😶\u{200d}🌫️",
-    "face_exhaling 😮\u{200d}💨",
-    "face_with_spiral_eyes 😵\u{200d}💫",
-    "heart_on_fire ❤️\u{200d}🔥",
-    "mending_heart ❤️\u{200d}🩹",
-    "eye_speech_bubble 👁️\u{200d}🗨️",
-    "man_beard 🧔\u{200d}♂️",
-    "woman_beard 🧔\u{200d}♀️",
-    "red_haired_man 👨\u{200d}🦰",
-    "curly_haired_man 👨\u{200d}🦱",
-    "white_haired_man 👨\u{200d}🦳",
-    "bald_man 👨\u{200d}🦲",
-    "red_haired_woman 👩\u{200d}🦰",
-    "person_red_hair 🧑\u{200d}🦰",
-    "curly_haired_woman 👩\u{200d}🦱",
-    "person_curly_hair 🧑\u{200d}🦱",
-    "white_haired_woman 👩\u{200d}🦳",
-    "person_white_hair 🧑\u{200d}🦳",
-    "bald_woman 👩\u{200d}🦲",
-    "person_bald 🧑\u{200d}🦲",
-    "blond_haired_woman 👱\u{200d}♀️",
-    "blonde_woman 👱\u{200d}♀️",
-    "blond_haired_man 👱\u{200d}♂️",
-    "frowning_man 🙍\u{200d}♂️",
-    "frowning_woman 🙍\u{200d}♀️",
-    "pouting_man 🙎\u{200d}♂️",
-    "pouting_woman 🙎\u{200d}♀️",
-    "no_good_man 🙅\u{200d}♂️",
-    "ng_man 🙅\u{200d}♂️",
-    "no_good_woman 🙅\u{200d}♀️",
-    "ng_woman 🙅\u{200d}♀️",
-    "ok_man 🙆\u{200d}♂️",
-    "ok_woman 🙆\u{200d}♀️",
-    "tipping_hand_man 💁\u{200d}♂️",
-    "sassy_man 💁\u{200d}♂️",
-    "tipping_hand_woman 💁\u{200d}♀️",
-    "sassy_woman 💁\u{200d}♀️",
-    "raising_hand_man 🙋\u{200d}♂️",
-    "raising_hand_woman 🙋\u{200d}♀️",
-    "deaf_man 🧏\u{200d}♂️",
-    "deaf_woman 🧏\u{200d}♀️",
-    "bowing_man 🙇\u{200d}♂️",
-    "bowing_woman 🙇\u{200d}♀️",
-    "man_facepalming 🤦\u{200d}♂️",
-    "woman_facepalming 🤦\u{200d}♀️",
-    "man_shrugging 🤷\u{200d}♂️",
-    "woman_shrugging 🤷\u{200d}♀️",
-    "health_worker 🧑\u{200d}⚕️",
-    "man_health_worker 👨\u{200d}⚕️",
-    "woman_health_worker 👩\u{200d}⚕️",
-    "student 🧑\u{200d}🎓",
-    "man_student 👨\u{200d}🎓",
-    "woman_student 👩\u{200d}🎓",
-    "teacher 🧑\u{200d}🏫",
-    "man_teacher 👨\u{200d}🏫",
-    "woman_teacher 👩\u{200d}🏫",
-    "judge 🧑\u{200d}⚖️",
-    "man_judge 👨\u{200d}⚖️",
-    "woman_judge 👩\u{200d}⚖️",
-    "farmer 🧑\u{200d}🌾",
-    "man_farmer 👨\u{200d}🌾",
-    "woman_farmer 👩\u{200d}🌾",
-    "cook 🧑\u{200d}🍳",
-    "man_cook 👨\u{200d}🍳",
-    "woman_cook 👩\u{200d}🍳",
-    "mechanic 🧑\u{200d}🔧",
-    "man_mechanic 👨\u{200d}🔧",
-    "woman_mechanic 👩\u{200d}🔧",
-    "factory_worker 🧑\u{200d}🏭",
-    "man_factory_worker 👨\u{200d}🏭",
-    "woman_factory_worker 👩\u{200d}🏭",
-    "office_worker 🧑\u{200d}💼",
-    "man_office_worker 👨\u{200d}💼",
-    "woman_office_worker 👩\u{200d}💼",
-    "scientist 🧑\u{200d}🔬",
-    "man_scientist 👨\u{200d}🔬",
-    "woman_scientist 👩\u{200d}🔬",
-    "technologist 🧑\u{200d}💻",
-    "man_technologist 👨\u{200d}💻",
-    "woman_technologist 👩\u{200d}💻",
-    "singer 🧑\u{200d}🎤",
-    "man_singer 👨\u{200d}🎤",
-    "woman_singer 👩\u{200d}🎤",
-    "artist 🧑\u{200d}🎨",
-    "man_artist 👨\u{200d}🎨",
-    "woman_artist 👩\u{200d}🎨",
-    "pilot 🧑\u{200d}✈️",
-    "man_pilot 👨\u{200d}✈️",
-    "woman_pilot 👩\u{200d}✈️",
-    "astronaut 🧑\u{200d}🚀",
-    "man_astronaut 👨\u{200d}🚀",
-    "woman_astronaut 👩\u{200d}🚀",
-    "firefighter 🧑\u{200d}🚒",
-    "man_firefighter 👨\u{200d}🚒",
-    "woman_firefighter 👩\u{200d}🚒",
-    "policeman 👮\u{200d}♂️",
-    "policewoman 👮\u{200d}♀️",
-    "male_detective 🕵️\u{200d}♂️",
-    "female_detective 🕵️\u{200d}♀️",
-    "guardsman 💂\u{200d}♂️",
-    "guardswoman 💂\u{200d}♀️",
-    "construction_worker_man 👷\u{200d}♂️",
-    "construction_worker_woman 👷\u{200d}♀️",
-    "man_with_turban 👳\u{200d}♂️",
-    "woman_with_turban 👳\u{200d}♀️",
-    "man_in_tuxedo 🤵\u{200d}♂️",
-    "woman_in_tuxedo 🤵\u{200d}♀️",
-    "man_with_veil 👰\u{200d}♂️",
-    "woman_with_veil 👰\u{200d}♀️",
-    "bride_with_veil 👰\u{200d}♀️",
-    "woman_feeding_baby 👩\u{200d}🍼",
-    "man_feeding_baby 👨\u{200d}🍼",
-    "person_feeding_baby 🧑\u{200d}🍼",
-    "mx_claus 🧑\u{200d}🎄",
-    "superhero_man 🦸\u{200d}♂️",
-    "superhero_woman 🦸\u{200d}♀️",
-    "supervillain_man 🦹\u{200d}♂️",
-    "supervillain_woman 🦹\u{200d}♀️",
-    "mage_man 🧙\u{200d}♂️",
-    "mage_woman 🧙\u{200d}♀️",
-    "fairy_man 🧚\u{200d}♂️",
-    "fairy_woman 🧚\u{200d}♀️",
-    "vampire_man 🧛\u{200d}♂️",
-    "vampire_woman 🧛\u{200d}♀️",
-    "merman 🧜\u{200d}♂️",
-    "mermaid 🧜\u{200d}♀️",
-    "elf_man 🧝\u{200d}♂️",
-    "elf_woman 🧝\u{200d}♀️",
-    "genie_man 🧞\u{200d}♂️",
-    "genie_woman 🧞\u{200d}♀️",
-    "zombie_man 🧟\u{200d}♂️",
-    "zombie_woman 🧟\u{200d}♀️",
-    "massage_man 💆\u{200d}♂️",
-    "massage_woman 💆\u{200d}♀️",
-    "haircut_man 💇\u{200d}♂️",
-    "haircut_woman 💇\u{200d}♀️",
-    "walking_man 🚶\u{200d}♂️",
-    "walking_woman 🚶\u{200d}♀️",
-    "standing_man 🧍\u{200d}♂️",
-    "standing_woman 🧍\u{200d}♀️",
-    "kneeling_man 🧎\u{200d}♂️",
-    "kneeling_woman 🧎\u{200d}♀️",
-    "person_with_probing_cane 🧑\u{200d}🦯",
-    "man_with_probing_cane 👨\u{200d}🦯",
-    "woman_with_probing_cane 👩\u{200d}🦯",
-    "person_in_motorized_wheelchair 🧑\u{200d}🦼",
-    "man_in_motorized_wheelchair 👨\u{200d}🦼",
-    "woman_in_motorized_wheelchair 👩\u{200d}🦼",
-    "person_in_manual_wheelchair 🧑\u{200d}🦽",
-    "man_in_manual_wheelchair 👨\u{200d}🦽",
-    "woman_in_manual_wheelchair 👩\u{200d}🦽",
-    "running_man 🏃\u{200d}♂️",
-    "running_woman 🏃\u{200d}♀️",
-    "dancing_men 👯\u{200d}♂️",
-    "dancing_women 👯\u{200d}♀️",
-    "sauna_man 🧖\u{200d}♂️",
-    "sauna_woman 🧖\u{200d}♀️",
-    "climbing_man 🧗\u{200d}♂️",
-    "climbing_woman 🧗\u{200d}♀️",
-    "golfing_man 🏌️\u{200d}♂️",
-    "golfing_woman 🏌️\u{200d}♀️",
-    "surfing_man 🏄\u{200d}♂️",
-    "surfing_woman 🏄\u{200d}♀️",
-    "rowing_man 🚣\u{200d}♂️",
-    "rowing_woman 🚣\u{200d}♀️",
-    "swimming_man 🏊\u{200d}♂️",
-    "swimming_woman 🏊\u{200d}♀️",
-    "bouncing_ball_man ⛹️\u{200d}♂️",
-    "basketball_man ⛹️\u{200d}♂️",
-    "bouncing_ball_woman ⛹️\u{200d}♀️",
-    "basketball_woman ⛹️\u{200d}♀️",
-    "weight_lifting_man 🏋️\u{200d}♂️",
-    "weight_lifting_woman 🏋️\u{200d}♀️",
-    "biking_man 🚴\u{200d}♂️",
-    "biking_woman 🚴\u{200d}♀️",
-    "mountain_biking_man 🚵\u{200d}♂️",
-    "mountain_biking_woman 🚵\u{200d}♀️",
-    "man_cartwheeling 🤸\u{200d}♂️",
-    "woman_cartwheeling 🤸\u{200d}♀️",
-    "men_wrestling 🤼\u{200d}♂️",
-    "women_wrestling 🤼\u{200d}♀️",
-    "man_playing_water_polo 🤽\u{200d}♂️",
-    "woman_playing_water_polo 🤽\u{200d}♀️",
-    "man_playing_handball 🤾\u{200d}♂️",
-    "woman_playing_handball 🤾\u{200d}♀️",
-    "man_juggling 🤹\u{200d}♂️",
-    "woman_juggling 🤹\u{200d}♀️",
-    "lotus_position_man 🧘\u{200d}♂️",
-    "lotus_position_woman 🧘\u{200d}♀️",
-    "people_holding_hands 🧑\u{200d}🤝\u{200d}🧑",
-    "couplekiss_man_woman 👩\u{200d}❤️\u{200d}💋\u{200d}👨",
-    "couplekiss_man_man 👨\u{200d}❤️\u{200d}💋\u{200d}👨",
-    "couplekiss_woman_woman 👩\u{200d}❤️\u{200d}💋\u{200d}👩",
-    "couple_with_heart_woman_man 👩\u{200d}❤️\u{200d}👨",
-    "couple_with_heart_man_man 👨\u{200d}❤️\u{200d}👨",
-    "couple_with_heart_woman_woman 👩\u{200d}❤️\u{200d}👩",
-    "family_man_woman_boy 👨\u{200d}👩\u{200d}👦",
-    "family_man_woman_girl 👨\u{200d}👩\u{200d}👧",
-    "family_man_woman_girl_boy 👨\u{200d}👩\u{200d}👧\u{200d}👦",
-    "family_man_woman_boy_boy 👨\u{200d}👩\u{200d}👦\u{200d}👦",
-    "family_man_woman_girl_girl 👨\u{200d}👩\u{200d}👧\u{200d}👧",
-    "family_man_man_boy 👨\u{200d}👨\u{200d}👦",
-    "family_man_man_girl 👨\u{200d}👨\u{200d}👧",
-    "family_man_man_girl_boy 👨\u{200d}👨\u{200d}👧\u{200d}👦",
-    "family_man_man_boy_boy 👨\u{200d}👨\u{200d}👦\u{200d}👦",
-    "family_man_man_girl_girl 👨\u{200d}👨\u{200d}👧\u{200d}👧",
-    "family_woman_woman_boy 👩\u{200d}👩\u{200d}👦",
-    "family_woman_woman_girl 👩\u{200d}👩\u{200d}👧",
-    "family_woman_woman_girl_boy 👩\u{200d}👩\u{200d}👧\u{200d}👦",
-    "family_woman_woman_boy_boy 👩\u{200d}👩\u{200d}👦\u{200d}👦",
-    "family_woman_woman_girl_girl 👩\u{200d}👩\u{200d}👧\u{200d}👧",
-    "family_man_boy 👨\u{200d}👦",
-    "family_man_boy_boy 👨\u{200d}👦\u{200d}👦",
-    "family_man_girl 👨\u{200d}👧",
-    "family_man_girl_boy 👨\u{200d}👧\u{200d}👦",
-    "family_man_girl_girl 👨\u{200d}👧\u{200d}👧",
-    "family_woman_boy 👩\u{200d}👦",
-    "family_woman_boy_boy 👩\u{200d}👦\u{200d}👦",
-    "family_woman_girl 👩\u{200d}👧",
-    "family_woman_girl_boy 👩\u{200d}👧\u{200d}👦",
-    "family_woman_girl_girl 👩\u{200d}👧\u{200d}👧",
-    "service_dog 🐕\u{200d}🦺",
-    "black_cat 🐈\u{200d}⬛",
-    "polar_bear 🐻\u{200d}❄️",
-    "black_bird 🐦\u{200d}⬛",
-    "rainbow_flag 🏳️\u{200d}🌈",
-    "transgender_flag 🏳️\u{200d}⚧️",
-    "pirate_flag 🏴\u{200d}☠️",
-    "england 🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}",
-    "scotland 🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
-    "wales 🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}"
-]
-
-
-private func loadAliases(): HashMap<String, String> {
-    let aliases = HashMap<String, String>()
-    for (row in rows.lines()) {
-        if (let Some(space) <- row.indexOf(" ")) { aliases[row[..space]] = row[space + 1..] }
-    }
-    for (row in joinedSequences) {
-        let space = row.indexOf(" ").getOrThrow()
-        aliases[row[..space]] = row[space + 1..]
-    }
-    return aliases
-}
-
-internal let emojiAliases = loadAliases()
+internal let emojiAliases = HashMap<String, String>([
+    ("+1", "👍"),
+    ("-1", "👎"),
+    ("100", "💯"),
+    ("1234", "🔢"),
+    ("1st_place_medal", "🥇"),
+    ("2nd_place_medal", "🥈"),
+    ("3rd_place_medal", "🥉"),
+    ("8ball", "🎱"),
+    ("a", "🅰\u{fe0f}"),
+    ("ab", "🆎"),
+    ("abacus", "🧮"),
+    ("abc", "🔤"),
+    ("abcd", "🔡"),
+    ("accept", "🉑"),
+    ("accordion", "🪗"),
+    ("adhesive_bandage", "🩹"),
+    ("adult", "🧑"),
+    ("aerial_tramway", "🚡"),
+    ("afghanistan", "🇦🇫"),
+    ("airplane", "✈\u{fe0f}"),
+    ("aland_islands", "🇦🇽"),
+    ("alarm_clock", "⏰"),
+    ("albania", "🇦🇱"),
+    ("alembic", "⚗\u{fe0f}"),
+    ("algeria", "🇩🇿"),
+    ("alien", "👽"),
+    ("ambulance", "🚑"),
+    ("american_samoa", "🇦🇸"),
+    ("amphora", "🏺"),
+    ("anatomical_heart", "🫀"),
+    ("anchor", "⚓"),
+    ("andorra", "🇦🇩"),
+    ("angel", "👼"),
+    ("anger", "💢"),
+    ("angola", "🇦🇴"),
+    ("angry", "😠"),
+    ("anguilla", "🇦🇮"),
+    ("anguished", "😧"),
+    ("ant", "🐜"),
+    ("antarctica", "🇦🇶"),
+    ("antigua_barbuda", "🇦🇬"),
+    ("apple", "🍎"),
+    ("aquarius", "♒"),
+    ("argentina", "🇦🇷"),
+    ("aries", "♈"),
+    ("armenia", "🇦🇲"),
+    ("arrow_backward", "◀\u{fe0f}"),
+    ("arrow_double_down", "⏬"),
+    ("arrow_double_up", "⏫"),
+    ("arrow_down", "⬇\u{fe0f}"),
+    ("arrow_down_small", "🔽"),
+    ("arrow_forward", "▶\u{fe0f}"),
+    ("arrow_heading_down", "⤵\u{fe0f}"),
+    ("arrow_heading_up", "⤴\u{fe0f}"),
+    ("arrow_left", "⬅\u{fe0f}"),
+    ("arrow_lower_left", "↙\u{fe0f}"),
+    ("arrow_lower_right", "↘\u{fe0f}"),
+    ("arrow_right", "➡\u{fe0f}"),
+    ("arrow_right_hook", "↪\u{fe0f}"),
+    ("arrow_up", "⬆\u{fe0f}"),
+    ("arrow_up_down", "↕\u{fe0f}"),
+    ("arrow_up_small", "🔼"),
+    ("arrow_upper_left", "↖\u{fe0f}"),
+    ("arrow_upper_right", "↗\u{fe0f}"),
+    ("arrows_clockwise", "🔃"),
+    ("arrows_counterclockwise", "🔄"),
+    ("art", "🎨"),
+    ("articulated_lorry", "🚛"),
+    ("artificial_satellite", "🛰\u{fe0f}"),
+    ("artist", "🧑\u{200d}🎨"),
+    ("aruba", "🇦🇼"),
+    ("ascension_island", "🇦🇨"),
+    ("asterisk", "*\u{fe0f}⃣"),
+    ("astonished", "😲"),
+    ("astronaut", "🧑\u{200d}🚀"),
+    ("athletic_shoe", "👟"),
+    ("atm", "🏧"),
+    ("atom_symbol", "⚛\u{fe0f}"),
+    ("australia", "🇦🇺"),
+    ("austria", "🇦🇹"),
+    ("auto_rickshaw", "🛺"),
+    ("avocado", "🥑"),
+    ("axe", "🪓"),
+    ("azerbaijan", "🇦🇿"),
+    ("b", "🅱\u{fe0f}"),
+    ("baby", "👶"),
+    ("baby_bottle", "🍼"),
+    ("baby_chick", "🐤"),
+    ("baby_symbol", "🚼"),
+    ("back", "🔙"),
+    ("bacon", "🥓"),
+    ("badger", "🦡"),
+    ("badminton", "🏸"),
+    ("bagel", "🥯"),
+    ("baggage_claim", "🛄"),
+    ("baguette_bread", "🥖"),
+    ("bahamas", "🇧🇸"),
+    ("bahrain", "🇧🇭"),
+    ("balance_scale", "⚖\u{fe0f}"),
+    ("bald_man", "👨\u{200d}🦲"),
+    ("bald_woman", "👩\u{200d}🦲"),
+    ("ballet_shoes", "🩰"),
+    ("balloon", "🎈"),
+    ("ballot_box", "🗳\u{fe0f}"),
+    ("ballot_box_with_check", "☑\u{fe0f}"),
+    ("bamboo", "🎍"),
+    ("banana", "🍌"),
+    ("bangbang", "‼\u{fe0f}"),
+    ("bangladesh", "🇧🇩"),
+    ("banjo", "🪕"),
+    ("bank", "🏦"),
+    ("bar_chart", "📊"),
+    ("barbados", "🇧🇧"),
+    ("barber", "💈"),
+    ("baseball", "⚾"),
+    ("basket", "🧺"),
+    ("basketball", "🏀"),
+    ("basketball_man", "⛹\u{fe0f}\u{200d}♂\u{fe0f}"),
+    ("basketball_woman", "⛹\u{fe0f}\u{200d}♀\u{fe0f}"),
+    ("bat", "🦇"),
+    ("bath", "🛀"),
+    ("bathtub", "🛁"),
+    ("battery", "🔋"),
+    ("beach_umbrella", "🏖\u{fe0f}"),
+    ("beans", "🫘"),
+    ("bear", "🐻"),
+    ("bearded_person", "🧔"),
+    ("beaver", "🦫"),
+    ("bed", "🛏\u{fe0f}"),
+    ("bee", "🐝"),
+    ("beer", "🍺"),
+    ("beers", "🍻"),
+    ("beetle", "🪲"),
+    ("beginner", "🔰"),
+    ("belarus", "🇧🇾"),
+    ("belgium", "🇧🇪"),
+    ("belize", "🇧🇿"),
+    ("bell", "🔔"),
+    ("bell_pepper", "🫑"),
+    ("bellhop_bell", "🛎\u{fe0f}"),
+    ("benin", "🇧🇯"),
+    ("bento", "🍱"),
+    ("bermuda", "🇧🇲"),
+    ("beverage_box", "🧃"),
+    ("bhutan", "🇧🇹"),
+    ("bicyclist", "🚴"),
+    ("bike", "🚲"),
+    ("biking_man", "🚴\u{200d}♂\u{fe0f}"),
+    ("biking_woman", "🚴\u{200d}♀\u{fe0f}"),
+    ("bikini", "👙"),
+    ("billed_cap", "🧢"),
+    ("biohazard", "☣\u{fe0f}"),
+    ("bird", "🐦"),
+    ("birthday", "🎂"),
+    ("bison", "🦬"),
+    ("biting_lip", "🫦"),
+    ("black_bird", "🐦\u{200d}⬛"),
+    ("black_cat", "🐈\u{200d}⬛"),
+    ("black_circle", "⚫"),
+    ("black_flag", "🏴"),
+    ("black_heart", "🖤"),
+    ("black_joker", "🃏"),
+    ("black_large_square", "⬛"),
+    ("black_medium_small_square", "◾"),
+    ("black_medium_square", "◼\u{fe0f}"),
+    ("black_nib", "✒\u{fe0f}"),
+    ("black_small_square", "▪\u{fe0f}"),
+    ("black_square_button", "🔲"),
+    ("blond_haired_man", "👱\u{200d}♂\u{fe0f}"),
+    ("blond_haired_person", "👱"),
+    ("blond_haired_woman", "👱\u{200d}♀\u{fe0f}"),
+    ("blonde_woman", "👱\u{200d}♀\u{fe0f}"),
+    ("blossom", "🌼"),
+    ("blowfish", "🐡"),
+    ("blue_book", "📘"),
+    ("blue_car", "🚙"),
+    ("blue_heart", "💙"),
+    ("blue_square", "🟦"),
+    ("blueberries", "🫐"),
+    ("blush", "😊"),
+    ("boar", "🐗"),
+    ("boat", "⛵"),
+    ("bolivia", "🇧🇴"),
+    ("bomb", "💣"),
+    ("bone", "🦴"),
+    ("book", "📖"),
+    ("bookmark", "🔖"),
+    ("bookmark_tabs", "📑"),
+    ("books", "📚"),
+    ("boom", "💥"),
+    ("boomerang", "🪃"),
+    ("boot", "👢"),
+    ("bosnia_herzegovina", "🇧🇦"),
+    ("botswana", "🇧🇼"),
+    ("bouncing_ball_man", "⛹\u{fe0f}\u{200d}♂\u{fe0f}"),
+    ("bouncing_ball_person", "⛹\u{fe0f}"),
+    ("bouncing_ball_woman", "⛹\u{fe0f}\u{200d}♀\u{fe0f}"),
+    ("bouquet", "💐"),
+    ("bouvet_island", "🇧🇻"),
+    ("bow", "🙇"),
+    ("bow_and_arrow", "🏹"),
+    ("bowing_man", "🙇\u{200d}♂\u{fe0f}"),
+    ("bowing_woman", "🙇\u{200d}♀\u{fe0f}"),
+    ("bowl_with_spoon", "🥣"),
+    ("bowling", "🎳"),
+    ("boxing_glove", "🥊"),
+    ("boy", "👦"),
+    ("brain", "🧠"),
+    ("brazil", "🇧🇷"),
+    ("bread", "🍞"),
+    ("breast_feeding", "🤱"),
+    ("bricks", "🧱"),
+    ("bride_with_veil", "👰\u{200d}♀\u{fe0f}"),
+    ("bridge_at_night", "🌉"),
+    ("briefcase", "💼"),
+    ("british_indian_ocean_territory", "🇮🇴"),
+    ("british_virgin_islands", "🇻🇬"),
+    ("broccoli", "🥦"),
+    ("broken_heart", "💔"),
+    ("broom", "🧹"),
+    ("brown_circle", "🟤"),
+    ("brown_heart", "🤎"),
+    ("brown_square", "🟫"),
+    ("brunei", "🇧🇳"),
+    ("bubble_tea", "🧋"),
+    ("bubbles", "🫧"),
+    ("bucket", "🪣"),
+    ("bug", "🐛"),
+    ("building_construction", "🏗\u{fe0f}"),
+    ("bulb", "💡"),
+    ("bulgaria", "🇧🇬"),
+    ("bullettrain_front", "🚅"),
+    ("bullettrain_side", "🚄"),
+    ("burkina_faso", "🇧🇫"),
+    ("burrito", "🌯"),
+    ("burundi", "🇧🇮"),
+    ("bus", "🚌"),
+    ("business_suit_levitating", "🕴\u{fe0f}"),
+    ("busstop", "🚏"),
+    ("bust_in_silhouette", "👤"),
+    ("busts_in_silhouette", "👥"),
+    ("butter", "🧈"),
+    ("butterfly", "🦋"),
+    ("cactus", "🌵"),
+    ("cake", "🍰"),
+    ("calendar", "📆"),
+    ("call_me_hand", "🤙"),
+    ("calling", "📲"),
+    ("cambodia", "🇰🇭"),
+    ("camel", "🐫"),
+    ("camera", "📷"),
+    ("camera_flash", "📸"),
+    ("cameroon", "🇨🇲"),
+    ("camping", "🏕\u{fe0f}"),
+    ("canada", "🇨🇦"),
+    ("canary_islands", "🇮🇨"),
+    ("cancer", "♋"),
+    ("candle", "🕯\u{fe0f}"),
+    ("candy", "🍬"),
+    ("canned_food", "🥫"),
+    ("canoe", "🛶"),
+    ("cape_verde", "🇨🇻"),
+    ("capital_abcd", "🔠"),
+    ("capricorn", "♑"),
+    ("car", "🚗"),
+    ("card_file_box", "🗃\u{fe0f}"),
+    ("card_index", "📇"),
+    ("card_index_dividers", "🗂\u{fe0f}"),
+    ("caribbean_netherlands", "🇧🇶"),
+    ("carousel_horse", "🎠"),
+    ("carpentry_saw", "🪚"),
+    ("carrot", "🥕"),
+    ("cartwheeling", "🤸"),
+    ("cat", "🐱"),
+    ("cat2", "🐈"),
+    ("cayman_islands", "🇰🇾"),
+    ("cd", "💿"),
+    ("central_african_republic", "🇨🇫"),
+    ("ceuta_melilla", "🇪🇦"),
+    ("chad", "🇹🇩"),
+    ("chains", "⛓\u{fe0f}"),
+    ("chair", "🪑"),
+    ("champagne", "🍾"),
+    ("chart", "💹"),
+    ("chart_with_downwards_trend", "📉"),
+    ("chart_with_upwards_trend", "📈"),
+    ("checkered_flag", "🏁"),
+    ("cheese", "🧀"),
+    ("cherries", "🍒"),
+    ("cherry_blossom", "🌸"),
+    ("chess_pawn", "♟\u{fe0f}"),
+    ("chestnut", "🌰"),
+    ("chicken", "🐔"),
+    ("child", "🧒"),
+    ("children_crossing", "🚸"),
+    ("chile", "🇨🇱"),
+    ("chipmunk", "🐿\u{fe0f}"),
+    ("chocolate_bar", "🍫"),
+    ("chopsticks", "🥢"),
+    ("christmas_island", "🇨🇽"),
+    ("christmas_tree", "🎄"),
+    ("church", "⛪"),
+    ("cinema", "🎦"),
+    ("circus_tent", "🎪"),
+    ("city_sunrise", "🌇"),
+    ("city_sunset", "🌆"),
+    ("cityscape", "🏙\u{fe0f}"),
+    ("cl", "🆑"),
+    ("clamp", "🗜\u{fe0f}"),
+    ("clap", "👏"),
+    ("clapper", "🎬"),
+    ("classical_building", "🏛\u{fe0f}"),
+    ("climbing", "🧗"),
+    ("climbing_man", "🧗\u{200d}♂\u{fe0f}"),
+    ("climbing_woman", "🧗\u{200d}♀\u{fe0f}"),
+    ("clinking_glasses", "🥂"),
+    ("clipboard", "📋"),
+    ("clipperton_island", "🇨🇵"),
+    ("clock1", "🕐"),
+    ("clock10", "🕙"),
+    ("clock1030", "🕥"),
+    ("clock11", "🕚"),
+    ("clock1130", "🕦"),
+    ("clock12", "🕛"),
+    ("clock1230", "🕧"),
+    ("clock130", "🕜"),
+    ("clock2", "🕑"),
+    ("clock230", "🕝"),
+    ("clock3", "🕒"),
+    ("clock330", "🕞"),
+    ("clock4", "🕓"),
+    ("clock430", "🕟"),
+    ("clock5", "🕔"),
+    ("clock530", "🕠"),
+    ("clock6", "🕕"),
+    ("clock630", "🕡"),
+    ("clock7", "🕖"),
+    ("clock730", "🕢"),
+    ("clock8", "🕗"),
+    ("clock830", "🕣"),
+    ("clock9", "🕘"),
+    ("clock930", "🕤"),
+    ("closed_book", "📕"),
+    ("closed_lock_with_key", "🔐"),
+    ("closed_umbrella", "🌂"),
+    ("cloud", "☁\u{fe0f}"),
+    ("cloud_with_lightning", "🌩\u{fe0f}"),
+    ("cloud_with_lightning_and_rain", "⛈\u{fe0f}"),
+    ("cloud_with_rain", "🌧\u{fe0f}"),
+    ("cloud_with_snow", "🌨\u{fe0f}"),
+    ("clown_face", "🤡"),
+    ("clubs", "♣\u{fe0f}"),
+    ("cn", "🇨🇳"),
+    ("coat", "🧥"),
+    ("cockroach", "🪳"),
+    ("cocktail", "🍸"),
+    ("coconut", "🥥"),
+    ("cocos_islands", "🇨🇨"),
+    ("coffee", "☕"),
+    ("coffin", "⚰\u{fe0f}"),
+    ("coin", "🪙"),
+    ("cold_face", "🥶"),
+    ("cold_sweat", "😰"),
+    ("collision", "💥"),
+    ("colombia", "🇨🇴"),
+    ("comet", "☄\u{fe0f}"),
+    ("comoros", "🇰🇲"),
+    ("compass", "🧭"),
+    ("computer", "💻"),
+    ("computer_mouse", "🖱\u{fe0f}"),
+    ("confetti_ball", "🎊"),
+    ("confounded", "😖"),
+    ("confused", "😕"),
+    ("congo_brazzaville", "🇨🇬"),
+    ("congo_kinshasa", "🇨🇩"),
+    ("congratulations", "㊗\u{fe0f}"),
+    ("construction", "🚧"),
+    ("construction_worker", "👷"),
+    ("construction_worker_man", "👷\u{200d}♂\u{fe0f}"),
+    ("construction_worker_woman", "👷\u{200d}♀\u{fe0f}"),
+    ("control_knobs", "🎛\u{fe0f}"),
+    ("convenience_store", "🏪"),
+    ("cook", "🧑\u{200d}🍳"),
+    ("cook_islands", "🇨🇰"),
+    ("cookie", "🍪"),
+    ("cool", "🆒"),
+    ("cop", "👮"),
+    ("copyright", "©\u{fe0f}"),
+    ("coral", "🪸"),
+    ("corn", "🌽"),
+    ("costa_rica", "🇨🇷"),
+    ("cote_divoire", "🇨🇮"),
+    ("couch_and_lamp", "🛋\u{fe0f}"),
+    ("couple", "👫"),
+    ("couple_with_heart", "💑"),
+    ("couple_with_heart_man_man", "👨\u{200d}❤\u{fe0f}\u{200d}👨"),
+    ("couple_with_heart_woman_man", "👩\u{200d}❤\u{fe0f}\u{200d}👨"),
+    ("couple_with_heart_woman_woman", "👩\u{200d}❤\u{fe0f}\u{200d}👩"),
+    ("couplekiss", "💏"),
+    ("couplekiss_man_man", "👨\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨"),
+    ("couplekiss_man_woman", "👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨"),
+    ("couplekiss_woman_woman", "👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👩"),
+    ("cow", "🐮"),
+    ("cow2", "🐄"),
+    ("cowboy_hat_face", "🤠"),
+    ("crab", "🦀"),
+    ("crayon", "🖍\u{fe0f}"),
+    ("credit_card", "💳"),
+    ("crescent_moon", "🌙"),
+    ("cricket", "🦗"),
+    ("cricket_game", "🏏"),
+    ("croatia", "🇭🇷"),
+    ("crocodile", "🐊"),
+    ("croissant", "🥐"),
+    ("crossed_fingers", "🤞"),
+    ("crossed_flags", "🎌"),
+    ("crossed_swords", "⚔\u{fe0f}"),
+    ("crown", "👑"),
+    ("crutch", "🩼"),
+    ("cry", "😢"),
+    ("crying_cat_face", "😿"),
+    ("crystal_ball", "🔮"),
+    ("cuba", "🇨🇺"),
+    ("cucumber", "🥒"),
+    ("cup_with_straw", "🥤"),
+    ("cupcake", "🧁"),
+    ("cupid", "💘"),
+    ("curacao", "🇨🇼"),
+    ("curling_stone", "🥌"),
+    ("curly_haired_man", "👨\u{200d}🦱"),
+    ("curly_haired_woman", "👩\u{200d}🦱"),
+    ("curly_loop", "➰"),
+    ("currency_exchange", "💱"),
+    ("curry", "🍛"),
+    ("cursing_face", "🤬"),
+    ("custard", "🍮"),
+    ("customs", "🛃"),
+    ("cut_of_meat", "🥩"),
+    ("cyclone", "🌀"),
+    ("cyprus", "🇨🇾"),
+    ("czech_republic", "🇨🇿"),
+    ("dagger", "🗡\u{fe0f}"),
+    ("dancer", "💃"),
+    ("dancers", "👯"),
+    ("dancing_men", "👯\u{200d}♂\u{fe0f}"),
+    ("dancing_women", "👯\u{200d}♀\u{fe0f}"),
+    ("dango", "🍡"),
+    ("dark_sunglasses", "🕶\u{fe0f}"),
+    ("dart", "🎯"),
+    ("dash", "💨"),
+    ("date", "📅"),
+    ("de", "🇩🇪"),
+    ("deaf_man", "🧏\u{200d}♂\u{fe0f}"),
+    ("deaf_person", "🧏"),
+    ("deaf_woman", "🧏\u{200d}♀\u{fe0f}"),
+    ("deciduous_tree", "🌳"),
+    ("deer", "🦌"),
+    ("denmark", "🇩🇰"),
+    ("department_store", "🏬"),
+    ("derelict_house", "🏚\u{fe0f}"),
+    ("desert", "🏜\u{fe0f}"),
+    ("desert_island", "🏝\u{fe0f}"),
+    ("desktop_computer", "🖥\u{fe0f}"),
+    ("detective", "🕵\u{fe0f}"),
+    ("diamond_shape_with_a_dot_inside", "💠"),
+    ("diamonds", "♦\u{fe0f}"),
+    ("diego_garcia", "🇩🇬"),
+    ("disappointed", "😞"),
+    ("disappointed_relieved", "😥"),
+    ("disguised_face", "🥸"),
+    ("diving_mask", "🤿"),
+    ("diya_lamp", "🪔"),
+    ("dizzy", "💫"),
+    ("dizzy_face", "😵"),
+    ("djibouti", "🇩🇯"),
+    ("dna", "🧬"),
+    ("do_not_litter", "🚯"),
+    ("dodo", "🦤"),
+    ("dog", "🐶"),
+    ("dog2", "🐕"),
+    ("dollar", "💵"),
+    ("dolls", "🎎"),
+    ("dolphin", "🐬"),
+    ("dominica", "🇩🇲"),
+    ("dominican_republic", "🇩🇴"),
+    ("donkey", "🫏"),
+    ("door", "🚪"),
+    ("dotted_line_face", "🫥"),
+    ("doughnut", "🍩"),
+    ("dove", "🕊\u{fe0f}"),
+    ("dragon", "🐉"),
+    ("dragon_face", "🐲"),
+    ("dress", "👗"),
+    ("dromedary_camel", "🐪"),
+    ("drooling_face", "🤤"),
+    ("drop_of_blood", "🩸"),
+    ("droplet", "💧"),
+    ("drum", "🥁"),
+    ("duck", "🦆"),
+    ("dumpling", "🥟"),
+    ("dvd", "📀"),
+    ("e-mail", "📧"),
+    ("eagle", "🦅"),
+    ("ear", "👂"),
+    ("ear_of_rice", "🌾"),
+    ("ear_with_hearing_aid", "🦻"),
+    ("earth_africa", "🌍"),
+    ("earth_americas", "🌎"),
+    ("earth_asia", "🌏"),
+    ("ecuador", "🇪🇨"),
+    ("egg", "🥚"),
+    ("eggplant", "🍆"),
+    ("egypt", "🇪🇬"),
+    ("eight", "8\u{fe0f}⃣"),
+    ("eight_pointed_black_star", "✴\u{fe0f}"),
+    ("eight_spoked_asterisk", "✳\u{fe0f}"),
+    ("eject_button", "⏏\u{fe0f}"),
+    ("el_salvador", "🇸🇻"),
+    ("electric_plug", "🔌"),
+    ("elephant", "🐘"),
+    ("elevator", "🛗"),
+    ("elf", "🧝"),
+    ("elf_man", "🧝\u{200d}♂\u{fe0f}"),
+    ("elf_woman", "🧝\u{200d}♀\u{fe0f}"),
+    ("email", "📧"),
+    ("empty_nest", "🪹"),
+    ("end", "🔚"),
+    ("england", "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"),
+    ("envelope", "✉\u{fe0f}"),
+    ("envelope_with_arrow", "📩"),
+    ("equatorial_guinea", "🇬🇶"),
+    ("eritrea", "🇪🇷"),
+    ("es", "🇪🇸"),
+    ("estonia", "🇪🇪"),
+    ("ethiopia", "🇪🇹"),
+    ("eu", "🇪🇺"),
+    ("euro", "💶"),
+    ("european_castle", "🏰"),
+    ("european_post_office", "🏤"),
+    ("european_union", "🇪🇺"),
+    ("evergreen_tree", "🌲"),
+    ("exclamation", "❗"),
+    ("exploding_head", "🤯"),
+    ("expressionless", "😑"),
+    ("eye", "👁\u{fe0f}"),
+    ("eye_speech_bubble", "👁\u{fe0f}\u{200d}🗨\u{fe0f}"),
+    ("eyeglasses", "👓"),
+    ("eyes", "👀"),
+    ("face_exhaling", "😮\u{200d}💨"),
+    ("face_holding_back_tears", "🥹"),
+    ("face_in_clouds", "😶\u{200d}🌫\u{fe0f}"),
+    ("face_with_diagonal_mouth", "🫤"),
+    ("face_with_head_bandage", "🤕"),
+    ("face_with_open_eyes_and_hand_over_mouth", "🫢"),
+    ("face_with_peeking_eye", "🫣"),
+    ("face_with_spiral_eyes", "😵\u{200d}💫"),
+    ("face_with_thermometer", "🤒"),
+    ("facepalm", "🤦"),
+    ("facepunch", "👊"),
+    ("factory", "🏭"),
+    ("factory_worker", "🧑\u{200d}🏭"),
+    ("fairy", "🧚"),
+    ("fairy_man", "🧚\u{200d}♂\u{fe0f}"),
+    ("fairy_woman", "🧚\u{200d}♀\u{fe0f}"),
+    ("falafel", "🧆"),
+    ("falkland_islands", "🇫🇰"),
+    ("fallen_leaf", "🍂"),
+    ("family", "👪"),
+    ("family_man_boy", "👨\u{200d}👦"),
+    ("family_man_boy_boy", "👨\u{200d}👦\u{200d}👦"),
+    ("family_man_girl", "👨\u{200d}👧"),
+    ("family_man_girl_boy", "👨\u{200d}👧\u{200d}👦"),
+    ("family_man_girl_girl", "👨\u{200d}👧\u{200d}👧"),
+    ("family_man_man_boy", "👨\u{200d}👨\u{200d}👦"),
+    ("family_man_man_boy_boy", "👨\u{200d}👨\u{200d}👦\u{200d}👦"),
+    ("family_man_man_girl", "👨\u{200d}👨\u{200d}👧"),
+    ("family_man_man_girl_boy", "👨\u{200d}👨\u{200d}👧\u{200d}👦"),
+    ("family_man_man_girl_girl", "👨\u{200d}👨\u{200d}👧\u{200d}👧"),
+    ("family_man_woman_boy", "👨\u{200d}👩\u{200d}👦"),
+    ("family_man_woman_boy_boy", "👨\u{200d}👩\u{200d}👦\u{200d}👦"),
+    ("family_man_woman_girl", "👨\u{200d}👩\u{200d}👧"),
+    ("family_man_woman_girl_boy", "👨\u{200d}👩\u{200d}👧\u{200d}👦"),
+    ("family_man_woman_girl_girl", "👨\u{200d}👩\u{200d}👧\u{200d}👧"),
+    ("family_woman_boy", "👩\u{200d}👦"),
+    ("family_woman_boy_boy", "👩\u{200d}👦\u{200d}👦"),
+    ("family_woman_girl", "👩\u{200d}👧"),
+    ("family_woman_girl_boy", "👩\u{200d}👧\u{200d}👦"),
+    ("family_woman_girl_girl", "👩\u{200d}👧\u{200d}👧"),
+    ("family_woman_woman_boy", "👩\u{200d}👩\u{200d}👦"),
+    ("family_woman_woman_boy_boy", "👩\u{200d}👩\u{200d}👦\u{200d}👦"),
+    ("family_woman_woman_girl", "👩\u{200d}👩\u{200d}👧"),
+    ("family_woman_woman_girl_boy", "👩\u{200d}👩\u{200d}👧\u{200d}👦"),
+    ("family_woman_woman_girl_girl", "👩\u{200d}👩\u{200d}👧\u{200d}👧"),
+    ("farmer", "🧑\u{200d}🌾"),
+    ("faroe_islands", "🇫🇴"),
+    ("fast_forward", "⏩"),
+    ("fax", "📠"),
+    ("fearful", "😨"),
+    ("feather", "🪶"),
+    ("feet", "🐾"),
+    ("female_detective", "🕵\u{fe0f}\u{200d}♀\u{fe0f}"),
+    ("female_sign", "♀\u{fe0f}"),
+    ("ferris_wheel", "🎡"),
+    ("ferry", "⛴\u{fe0f}"),
+    ("field_hockey", "🏑"),
+    ("fiji", "🇫🇯"),
+    ("file_cabinet", "🗄\u{fe0f}"),
+    ("file_folder", "📁"),
+    ("film_projector", "📽\u{fe0f}"),
+    ("film_strip", "🎞\u{fe0f}"),
+    ("finland", "🇫🇮"),
+    ("fire", "🔥"),
+    ("fire_engine", "🚒"),
+    ("fire_extinguisher", "🧯"),
+    ("firecracker", "🧨"),
+    ("firefighter", "🧑\u{200d}🚒"),
+    ("fireworks", "🎆"),
+    ("first_quarter_moon", "🌓"),
+    ("first_quarter_moon_with_face", "🌛"),
+    ("fish", "🐟"),
+    ("fish_cake", "🍥"),
+    ("fishing_pole_and_fish", "🎣"),
+    ("fist", "✊"),
+    ("fist_left", "🤛"),
+    ("fist_oncoming", "👊"),
+    ("fist_raised", "✊"),
+    ("fist_right", "🤜"),
+    ("five", "5\u{fe0f}⃣"),
+    ("flags", "🎏"),
+    ("flamingo", "🦩"),
+    ("flashlight", "🔦"),
+    ("flat_shoe", "🥿"),
+    ("flatbread", "🫓"),
+    ("fleur_de_lis", "⚜\u{fe0f}"),
+    ("flight_arrival", "🛬"),
+    ("flight_departure", "🛫"),
+    ("flipper", "🐬"),
+    ("floppy_disk", "💾"),
+    ("flower_playing_cards", "🎴"),
+    ("flushed", "😳"),
+    ("flute", "🪈"),
+    ("fly", "🪰"),
+    ("flying_disc", "🥏"),
+    ("flying_saucer", "🛸"),
+    ("fog", "🌫\u{fe0f}"),
+    ("foggy", "🌁"),
+    ("folding_hand_fan", "🪭"),
+    ("fondue", "🫕"),
+    ("foot", "🦶"),
+    ("football", "🏈"),
+    ("footprints", "👣"),
+    ("fork_and_knife", "🍴"),
+    ("fortune_cookie", "🥠"),
+    ("fountain", "⛲"),
+    ("fountain_pen", "🖋\u{fe0f}"),
+    ("four", "4\u{fe0f}⃣"),
+    ("four_leaf_clover", "🍀"),
+    ("fox_face", "🦊"),
+    ("fr", "🇫🇷"),
+    ("framed_picture", "🖼\u{fe0f}"),
+    ("free", "🆓"),
+    ("french_guiana", "🇬🇫"),
+    ("french_polynesia", "🇵🇫"),
+    ("french_southern_territories", "🇹🇫"),
+    ("fried_egg", "🍳"),
+    ("fried_shrimp", "🍤"),
+    ("fries", "🍟"),
+    ("frog", "🐸"),
+    ("frowning", "😦"),
+    ("frowning_face", "☹\u{fe0f}"),
+    ("frowning_man", "🙍\u{200d}♂\u{fe0f}"),
+    ("frowning_person", "🙍"),
+    ("frowning_woman", "🙍\u{200d}♀\u{fe0f}"),
+    ("fu", "🖕"),
+    ("fuelpump", "⛽"),
+    ("full_moon", "🌕"),
+    ("full_moon_with_face", "🌝"),
+    ("funeral_urn", "⚱\u{fe0f}"),
+    ("gabon", "🇬🇦"),
+    ("gambia", "🇬🇲"),
+    ("game_die", "🎲"),
+    ("garlic", "🧄"),
+    ("gb", "🇬🇧"),
+    ("gear", "⚙\u{fe0f}"),
+    ("gem", "💎"),
+    ("gemini", "♊"),
+    ("genie", "🧞"),
+    ("genie_man", "🧞\u{200d}♂\u{fe0f}"),
+    ("genie_woman", "🧞\u{200d}♀\u{fe0f}"),
+    ("georgia", "🇬🇪"),
+    ("ghana", "🇬🇭"),
+    ("ghost", "👻"),
+    ("gibraltar", "🇬🇮"),
+    ("gift", "🎁"),
+    ("gift_heart", "💝"),
+    ("ginger_root", "🫚"),
+    ("giraffe", "🦒"),
+    ("girl", "👧"),
+    ("globe_with_meridians", "🌐"),
+    ("gloves", "🧤"),
+    ("goal_net", "🥅"),
+    ("goat", "🐐"),
+    ("goggles", "🥽"),
+    ("golf", "⛳"),
+    ("golfing", "🏌\u{fe0f}"),
+    ("golfing_man", "🏌\u{fe0f}\u{200d}♂\u{fe0f}"),
+    ("golfing_woman", "🏌\u{fe0f}\u{200d}♀\u{fe0f}"),
+    ("goose", "🪿"),
+    ("gorilla", "🦍"),
+    ("grapes", "🍇"),
+    ("greece", "🇬🇷"),
+    ("green_apple", "🍏"),
+    ("green_book", "📗"),
+    ("green_circle", "🟢"),
+    ("green_heart", "💚"),
+    ("green_salad", "🥗"),
+    ("green_square", "🟩"),
+    ("greenland", "🇬🇱"),
+    ("grenada", "🇬🇩"),
+    ("grey_exclamation", "❕"),
+    ("grey_heart", "🩶"),
+    ("grey_question", "❔"),
+    ("grimacing", "😬"),
+    ("grin", "😁"),
+    ("grinning", "😀"),
+    ("guadeloupe", "🇬🇵"),
+    ("guam", "🇬🇺"),
+    ("guard", "💂"),
+    ("guardsman", "💂\u{200d}♂\u{fe0f}"),
+    ("guardswoman", "💂\u{200d}♀\u{fe0f}"),
+    ("guatemala", "🇬🇹"),
+    ("guernsey", "🇬🇬"),
+    ("guide_dog", "🦮"),
+    ("guinea", "🇬🇳"),
+    ("guinea_bissau", "🇬🇼"),
+    ("guitar", "🎸"),
+    ("gun", "🔫"),
+    ("guyana", "🇬🇾"),
+    ("hair_pick", "🪮"),
+    ("haircut", "💇"),
+    ("haircut_man", "💇\u{200d}♂\u{fe0f}"),
+    ("haircut_woman", "💇\u{200d}♀\u{fe0f}"),
+    ("haiti", "🇭🇹"),
+    ("hamburger", "🍔"),
+    ("hammer", "🔨"),
+    ("hammer_and_pick", "⚒\u{fe0f}"),
+    ("hammer_and_wrench", "🛠\u{fe0f}"),
+    ("hamsa", "🪬"),
+    ("hamster", "🐹"),
+    ("hand", "✋"),
+    ("hand_over_mouth", "🤭"),
+    ("hand_with_index_finger_and_thumb_crossed", "🫰"),
+    ("handbag", "👜"),
+    ("handball_person", "🤾"),
+    ("handshake", "🤝"),
+    ("hankey", "💩"),
+    ("hash", "#\u{fe0f}⃣"),
+    ("hatched_chick", "🐥"),
+    ("hatching_chick", "🐣"),
+    ("headphones", "🎧"),
+    ("headstone", "🪦"),
+    ("health_worker", "🧑\u{200d}⚕\u{fe0f}"),
+    ("hear_no_evil", "🙉"),
+    ("heard_mcdonald_islands", "🇭🇲"),
+    ("heart", "❤\u{fe0f}"),
+    ("heart_decoration", "💟"),
+    ("heart_eyes", "😍"),
+    ("heart_eyes_cat", "😻"),
+    ("heart_hands", "🫶"),
+    ("heart_on_fire", "❤\u{fe0f}\u{200d}🔥"),
+    ("heartbeat", "💓"),
+    ("heartpulse", "💗"),
+    ("hearts", "♥\u{fe0f}"),
+    ("heavy_check_mark", "✔\u{fe0f}"),
+    ("heavy_division_sign", "➗"),
+    ("heavy_dollar_sign", "💲"),
+    ("heavy_equals_sign", "🟰"),
+    ("heavy_exclamation_mark", "❗"),
+    ("heavy_heart_exclamation", "❣\u{fe0f}"),
+    ("heavy_minus_sign", "➖"),
+    ("heavy_multiplication_x", "✖\u{fe0f}"),
+    ("heavy_plus_sign", "➕"),
+    ("hedgehog", "🦔"),
+    ("helicopter", "🚁"),
+    ("herb", "🌿"),
+    ("hibiscus", "🌺"),
+    ("high_brightness", "🔆"),
+    ("high_heel", "👠"),
+    ("hiking_boot", "🥾"),
+    ("hindu_temple", "🛕"),
+    ("hippopotamus", "🦛"),
+    ("hocho", "🔪"),
+    ("hole", "🕳\u{fe0f}"),
+    ("honduras", "🇭🇳"),
+    ("honey_pot", "🍯"),
+    ("honeybee", "🐝"),
+    ("hong_kong", "🇭🇰"),
+    ("hook", "🪝"),
+    ("horse", "🐴"),
+    ("horse_racing", "🏇"),
+    ("hospital", "🏥"),
+    ("hot_face", "🥵"),
+    ("hot_pepper", "🌶\u{fe0f}"),
+    ("hotdog", "🌭"),
+    ("hotel", "🏨"),
+    ("hotsprings", "♨\u{fe0f}"),
+    ("hourglass", "⌛"),
+    ("hourglass_flowing_sand", "⏳"),
+    ("house", "🏠"),
+    ("house_with_garden", "🏡"),
+    ("houses", "🏘\u{fe0f}"),
+    ("hugs", "🤗"),
+    ("hungary", "🇭🇺"),
+    ("hushed", "😯"),
+    ("hut", "🛖"),
+    ("hyacinth", "🪻"),
+    ("ice_cream", "🍨"),
+    ("ice_cube", "🧊"),
+    ("ice_hockey", "🏒"),
+    ("ice_skate", "⛸\u{fe0f}"),
+    ("icecream", "🍦"),
+    ("iceland", "🇮🇸"),
+    ("id", "🆔"),
+    ("identification_card", "🪪"),
+    ("ideograph_advantage", "🉐"),
+    ("imp", "👿"),
+    ("inbox_tray", "📥"),
+    ("incoming_envelope", "📨"),
+    ("index_pointing_at_the_viewer", "🫵"),
+    ("india", "🇮🇳"),
+    ("indonesia", "🇮🇩"),
+    ("infinity", "♾\u{fe0f}"),
+    ("information_desk_person", "💁"),
+    ("information_source", "ℹ\u{fe0f}"),
+    ("innocent", "😇"),
+    ("interrobang", "⁉\u{fe0f}"),
+    ("iphone", "📱"),
+    ("iran", "🇮🇷"),
+    ("iraq", "🇮🇶"),
+    ("ireland", "🇮🇪"),
+    ("isle_of_man", "🇮🇲"),
+    ("israel", "🇮🇱"),
+    ("it", "🇮🇹"),
+    ("izakaya_lantern", "🏮"),
+    ("jack_o_lantern", "🎃"),
+    ("jamaica", "🇯🇲"),
+    ("japan", "🗾"),
+    ("japanese_castle", "🏯"),
+    ("japanese_goblin", "👺"),
+    ("japanese_ogre", "👹"),
+    ("jar", "🫙"),
+    ("jeans", "👖"),
+    ("jellyfish", "🪼"),
+    ("jersey", "🇯🇪"),
+    ("jigsaw", "🧩"),
+    ("jordan", "🇯🇴"),
+    ("joy", "😂"),
+    ("joy_cat", "😹"),
+    ("joystick", "🕹\u{fe0f}"),
+    ("jp", "🇯🇵"),
+    ("judge", "🧑\u{200d}⚖\u{fe0f}"),
+    ("juggling_person", "🤹"),
+    ("kaaba", "🕋"),
+    ("kangaroo", "🦘"),
+    ("kazakhstan", "🇰🇿"),
+    ("kenya", "🇰🇪"),
+    ("key", "🔑"),
+    ("keyboard", "⌨\u{fe0f}"),
+    ("keycap_ten", "🔟"),
+    ("khanda", "🪯"),
+    ("kick_scooter", "🛴"),
+    ("kimono", "👘"),
+    ("kiribati", "🇰🇮"),
+    ("kiss", "💋"),
+    ("kissing", "😗"),
+    ("kissing_cat", "😽"),
+    ("kissing_closed_eyes", "😚"),
+    ("kissing_heart", "😘"),
+    ("kissing_smiling_eyes", "😙"),
+    ("kite", "🪁"),
+    ("kiwi_fruit", "🥝"),
+    ("kneeling_man", "🧎\u{200d}♂\u{fe0f}"),
+    ("kneeling_person", "🧎"),
+    ("kneeling_woman", "🧎\u{200d}♀\u{fe0f}"),
+    ("knife", "🔪"),
+    ("knot", "🪢"),
+    ("koala", "🐨"),
+    ("koko", "🈁"),
+    ("kosovo", "🇽🇰"),
+    ("kr", "🇰🇷"),
+    ("kuwait", "🇰🇼"),
+    ("kyrgyzstan", "🇰🇬"),
+    ("lab_coat", "🥼"),
+    ("label", "🏷\u{fe0f}"),
+    ("lacrosse", "🥍"),
+    ("ladder", "🪜"),
+    ("lady_beetle", "🐞"),
+    ("lantern", "🏮"),
+    ("laos", "🇱🇦"),
+    ("large_blue_circle", "🔵"),
+    ("large_blue_diamond", "🔷"),
+    ("large_orange_diamond", "🔶"),
+    ("last_quarter_moon", "🌗"),
+    ("last_quarter_moon_with_face", "🌜"),
+    ("latin_cross", "✝\u{fe0f}"),
+    ("latvia", "🇱🇻"),
+    ("laughing", "😆"),
+    ("leafy_green", "🥬"),
+    ("leaves", "🍃"),
+    ("lebanon", "🇱🇧"),
+    ("ledger", "📒"),
+    ("left_luggage", "🛅"),
+    ("left_right_arrow", "↔\u{fe0f}"),
+    ("left_speech_bubble", "🗨\u{fe0f}"),
+    ("leftwards_arrow_with_hook", "↩\u{fe0f}"),
+    ("leftwards_hand", "🫲"),
+    ("leftwards_pushing_hand", "🫷"),
+    ("leg", "🦵"),
+    ("lemon", "🍋"),
+    ("leo", "♌"),
+    ("leopard", "🐆"),
+    ("lesotho", "🇱🇸"),
+    ("level_slider", "🎚\u{fe0f}"),
+    ("liberia", "🇱🇷"),
+    ("libra", "♎"),
+    ("libya", "🇱🇾"),
+    ("liechtenstein", "🇱🇮"),
+    ("light_blue_heart", "🩵"),
+    ("light_rail", "🚈"),
+    ("link", "🔗"),
+    ("lion", "🦁"),
+    ("lips", "👄"),
+    ("lipstick", "💄"),
+    ("lithuania", "🇱🇹"),
+    ("lizard", "🦎"),
+    ("llama", "🦙"),
+    ("lobster", "🦞"),
+    ("lock", "🔒"),
+    ("lock_with_ink_pen", "🔏"),
+    ("lollipop", "🍭"),
+    ("long_drum", "🪘"),
+    ("loop", "➿"),
+    ("lotion_bottle", "🧴"),
+    ("lotus", "🪷"),
+    ("lotus_position", "🧘"),
+    ("lotus_position_man", "🧘\u{200d}♂\u{fe0f}"),
+    ("lotus_position_woman", "🧘\u{200d}♀\u{fe0f}"),
+    ("loud_sound", "🔊"),
+    ("loudspeaker", "📢"),
+    ("love_hotel", "🏩"),
+    ("love_letter", "💌"),
+    ("love_you_gesture", "🤟"),
+    ("low_battery", "🪫"),
+    ("low_brightness", "🔅"),
+    ("luggage", "🧳"),
+    ("lungs", "🫁"),
+    ("luxembourg", "🇱🇺"),
+    ("lying_face", "🤥"),
+    ("m", "Ⓜ\u{fe0f}"),
+    ("macau", "🇲🇴"),
+    ("macedonia", "🇲🇰"),
+    ("madagascar", "🇲🇬"),
+    ("mag", "🔍"),
+    ("mag_right", "🔎"),
+    ("mage", "🧙"),
+    ("mage_man", "🧙\u{200d}♂\u{fe0f}"),
+    ("mage_woman", "🧙\u{200d}♀\u{fe0f}"),
+    ("magic_wand", "🪄"),
+    ("magnet", "🧲"),
+    ("mahjong", "🀄"),
+    ("mailbox", "📫"),
+    ("mailbox_closed", "📪"),
+    ("mailbox_with_mail", "📬"),
+    ("mailbox_with_no_mail", "📭"),
+    ("malawi", "🇲🇼"),
+    ("malaysia", "🇲🇾"),
+    ("maldives", "🇲🇻"),
+    ("male_detective", "🕵\u{fe0f}\u{200d}♂\u{fe0f}"),
+    ("male_sign", "♂\u{fe0f}"),
+    ("mali", "🇲🇱"),
+    ("malta", "🇲🇹"),
+    ("mammoth", "🦣"),
+    ("man", "👨"),
+    ("man_artist", "👨\u{200d}🎨"),
+    ("man_astronaut", "👨\u{200d}🚀"),
+    ("man_beard", "🧔\u{200d}♂\u{fe0f}"),
+    ("man_cartwheeling", "🤸\u{200d}♂\u{fe0f}"),
+    ("man_cook", "👨\u{200d}🍳"),
+    ("man_dancing", "🕺"),
+    ("man_facepalming", "🤦\u{200d}♂\u{fe0f}"),
+    ("man_factory_worker", "👨\u{200d}🏭"),
+    ("man_farmer", "👨\u{200d}🌾"),
+    ("man_feeding_baby", "👨\u{200d}🍼"),
+    ("man_firefighter", "👨\u{200d}🚒"),
+    ("man_health_worker", "👨\u{200d}⚕\u{fe0f}"),
+    ("man_in_manual_wheelchair", "👨\u{200d}🦽"),
+    ("man_in_motorized_wheelchair", "👨\u{200d}🦼"),
+    ("man_in_tuxedo", "🤵\u{200d}♂\u{fe0f}"),
+    ("man_judge", "👨\u{200d}⚖\u{fe0f}"),
+    ("man_juggling", "🤹\u{200d}♂\u{fe0f}"),
+    ("man_mechanic", "👨\u{200d}🔧"),
+    ("man_office_worker", "👨\u{200d}💼"),
+    ("man_pilot", "👨\u{200d}✈\u{fe0f}"),
+    ("man_playing_handball", "🤾\u{200d}♂\u{fe0f}"),
+    ("man_playing_water_polo", "🤽\u{200d}♂\u{fe0f}"),
+    ("man_scientist", "👨\u{200d}🔬"),
+    ("man_shrugging", "🤷\u{200d}♂\u{fe0f}"),
+    ("man_singer", "👨\u{200d}🎤"),
+    ("man_student", "👨\u{200d}🎓"),
+    ("man_teacher", "👨\u{200d}🏫"),
+    ("man_technologist", "👨\u{200d}💻"),
+    ("man_with_gua_pi_mao", "👲"),
+    ("man_with_probing_cane", "👨\u{200d}🦯"),
+    ("man_with_turban", "👳\u{200d}♂\u{fe0f}"),
+    ("man_with_veil", "👰\u{200d}♂\u{fe0f}"),
+    ("mandarin", "🍊"),
+    ("mango", "🥭"),
+    ("mans_shoe", "👞"),
+    ("mantelpiece_clock", "🕰\u{fe0f}"),
+    ("manual_wheelchair", "🦽"),
+    ("maple_leaf", "🍁"),
+    ("maracas", "🪇"),
+    ("marshall_islands", "🇲🇭"),
+    ("martial_arts_uniform", "🥋"),
+    ("martinique", "🇲🇶"),
+    ("mask", "😷"),
+    ("massage", "💆"),
+    ("massage_man", "💆\u{200d}♂\u{fe0f}"),
+    ("massage_woman", "💆\u{200d}♀\u{fe0f}"),
+    ("mate", "🧉"),
+    ("mauritania", "🇲🇷"),
+    ("mauritius", "🇲🇺"),
+    ("mayotte", "🇾🇹"),
+    ("meat_on_bone", "🍖"),
+    ("mechanic", "🧑\u{200d}🔧"),
+    ("mechanical_arm", "🦾"),
+    ("mechanical_leg", "🦿"),
+    ("medal_military", "🎖\u{fe0f}"),
+    ("medal_sports", "🏅"),
+    ("medical_symbol", "⚕\u{fe0f}"),
+    ("mega", "📣"),
+    ("melon", "🍈"),
+    ("melting_face", "🫠"),
+    ("memo", "📝"),
+    ("men_wrestling", "🤼\u{200d}♂\u{fe0f}"),
+    ("mending_heart", "❤\u{fe0f}\u{200d}🩹"),
+    ("menorah", "🕎"),
+    ("mens", "🚹"),
+    ("mermaid", "🧜\u{200d}♀\u{fe0f}"),
+    ("merman", "🧜\u{200d}♂\u{fe0f}"),
+    ("merperson", "🧜"),
+    ("metal", "🤘"),
+    ("metro", "🚇"),
+    ("mexico", "🇲🇽"),
+    ("microbe", "🦠"),
+    ("micronesia", "🇫🇲"),
+    ("microphone", "🎤"),
+    ("microscope", "🔬"),
+    ("middle_finger", "🖕"),
+    ("military_helmet", "🪖"),
+    ("milk_glass", "🥛"),
+    ("milky_way", "🌌"),
+    ("minibus", "🚐"),
+    ("minidisc", "💽"),
+    ("mirror", "🪞"),
+    ("mirror_ball", "🪩"),
+    ("mobile_phone_off", "📴"),
+    ("moldova", "🇲🇩"),
+    ("monaco", "🇲🇨"),
+    ("money_mouth_face", "🤑"),
+    ("money_with_wings", "💸"),
+    ("moneybag", "💰"),
+    ("mongolia", "🇲🇳"),
+    ("monkey", "🐒"),
+    ("monkey_face", "🐵"),
+    ("monocle_face", "🧐"),
+    ("monorail", "🚝"),
+    ("montenegro", "🇲🇪"),
+    ("montserrat", "🇲🇸"),
+    ("moon", "🌔"),
+    ("moon_cake", "🥮"),
+    ("moose", "🫎"),
+    ("morocco", "🇲🇦"),
+    ("mortar_board", "🎓"),
+    ("mosque", "🕌"),
+    ("mosquito", "🦟"),
+    ("motor_boat", "🛥\u{fe0f}"),
+    ("motor_scooter", "🛵"),
+    ("motorcycle", "🏍\u{fe0f}"),
+    ("motorized_wheelchair", "🦼"),
+    ("motorway", "🛣\u{fe0f}"),
+    ("mount_fuji", "🗻"),
+    ("mountain", "⛰\u{fe0f}"),
+    ("mountain_bicyclist", "🚵"),
+    ("mountain_biking_man", "🚵\u{200d}♂\u{fe0f}"),
+    ("mountain_biking_woman", "🚵\u{200d}♀\u{fe0f}"),
+    ("mountain_cableway", "🚠"),
+    ("mountain_railway", "🚞"),
+    ("mountain_snow", "🏔\u{fe0f}"),
+    ("mouse", "🐭"),
+    ("mouse2", "🐁"),
+    ("mouse_trap", "🪤"),
+    ("movie_camera", "🎥"),
+    ("moyai", "🗿"),
+    ("mozambique", "🇲🇿"),
+    ("mrs_claus", "🤶"),
+    ("muscle", "💪"),
+    ("mushroom", "🍄"),
+    ("musical_keyboard", "🎹"),
+    ("musical_note", "🎵"),
+    ("musical_score", "🎼"),
+    ("mute", "🔇"),
+    ("mx_claus", "🧑\u{200d}🎄"),
+    ("myanmar", "🇲🇲"),
+    ("nail_care", "💅"),
+    ("name_badge", "📛"),
+    ("namibia", "🇳🇦"),
+    ("national_park", "🏞\u{fe0f}"),
+    ("nauru", "🇳🇷"),
+    ("nauseated_face", "🤢"),
+    ("nazar_amulet", "🧿"),
+    ("necktie", "👔"),
+    ("negative_squared_cross_mark", "❎"),
+    ("nepal", "🇳🇵"),
+    ("nerd_face", "🤓"),
+    ("nest_with_eggs", "🪺"),
+    ("nesting_dolls", "🪆"),
+    ("netherlands", "🇳🇱"),
+    ("neutral_face", "😐"),
+    ("new", "🆕"),
+    ("new_caledonia", "🇳🇨"),
+    ("new_moon", "🌑"),
+    ("new_moon_with_face", "🌚"),
+    ("new_zealand", "🇳🇿"),
+    ("newspaper", "📰"),
+    ("newspaper_roll", "🗞\u{fe0f}"),
+    ("next_track_button", "⏭\u{fe0f}"),
+    ("ng", "🆖"),
+    ("ng_man", "🙅\u{200d}♂\u{fe0f}"),
+    ("ng_woman", "🙅\u{200d}♀\u{fe0f}"),
+    ("nicaragua", "🇳🇮"),
+    ("niger", "🇳🇪"),
+    ("nigeria", "🇳🇬"),
+    ("night_with_stars", "🌃"),
+    ("nine", "9\u{fe0f}⃣"),
+    ("ninja", "🥷"),
+    ("niue", "🇳🇺"),
+    ("no_bell", "🔕"),
+    ("no_bicycles", "🚳"),
+    ("no_entry", "⛔"),
+    ("no_entry_sign", "🚫"),
+    ("no_good", "🙅"),
+    ("no_good_man", "🙅\u{200d}♂\u{fe0f}"),
+    ("no_good_woman", "🙅\u{200d}♀\u{fe0f}"),
+    ("no_mobile_phones", "📵"),
+    ("no_mouth", "😶"),
+    ("no_pedestrians", "🚷"),
+    ("no_smoking", "🚭"),
+    ("non-potable_water", "🚱"),
+    ("norfolk_island", "🇳🇫"),
+    ("north_korea", "🇰🇵"),
+    ("northern_mariana_islands", "🇲🇵"),
+    ("norway", "🇳🇴"),
+    ("nose", "👃"),
+    ("notebook", "📓"),
+    ("notebook_with_decorative_cover", "📔"),
+    ("notes", "🎶"),
+    ("nut_and_bolt", "🔩"),
+    ("o", "⭕"),
+    ("o2", "🅾\u{fe0f}"),
+    ("ocean", "🌊"),
+    ("octopus", "🐙"),
+    ("oden", "🍢"),
+    ("office", "🏢"),
+    ("office_worker", "🧑\u{200d}💼"),
+    ("oil_drum", "🛢\u{fe0f}"),
+    ("ok", "🆗"),
+    ("ok_hand", "👌"),
+    ("ok_man", "🙆\u{200d}♂\u{fe0f}"),
+    ("ok_person", "🙆"),
+    ("ok_woman", "🙆\u{200d}♀\u{fe0f}"),
+    ("old_key", "🗝\u{fe0f}"),
+    ("older_adult", "🧓"),
+    ("older_man", "👴"),
+    ("older_woman", "👵"),
+    ("olive", "🫒"),
+    ("om", "🕉\u{fe0f}"),
+    ("oman", "🇴🇲"),
+    ("on", "🔛"),
+    ("oncoming_automobile", "🚘"),
+    ("oncoming_bus", "🚍"),
+    ("oncoming_police_car", "🚔"),
+    ("oncoming_taxi", "🚖"),
+    ("one", "1\u{fe0f}⃣"),
+    ("one_piece_swimsuit", "🩱"),
+    ("onion", "🧅"),
+    ("open_book", "📖"),
+    ("open_file_folder", "📂"),
+    ("open_hands", "👐"),
+    ("open_mouth", "😮"),
+    ("open_umbrella", "☂\u{fe0f}"),
+    ("ophiuchus", "⛎"),
+    ("orange", "🍊"),
+    ("orange_book", "📙"),
+    ("orange_circle", "🟠"),
+    ("orange_heart", "🧡"),
+    ("orange_square", "🟧"),
+    ("orangutan", "🦧"),
+    ("orthodox_cross", "☦\u{fe0f}"),
+    ("otter", "🦦"),
+    ("outbox_tray", "📤"),
+    ("owl", "🦉"),
+    ("ox", "🐂"),
+    ("oyster", "🦪"),
+    ("package", "📦"),
+    ("page_facing_up", "📄"),
+    ("page_with_curl", "📃"),
+    ("pager", "📟"),
+    ("paintbrush", "🖌\u{fe0f}"),
+    ("pakistan", "🇵🇰"),
+    ("palau", "🇵🇼"),
+    ("palestinian_territories", "🇵🇸"),
+    ("palm_down_hand", "🫳"),
+    ("palm_tree", "🌴"),
+    ("palm_up_hand", "🫴"),
+    ("palms_up_together", "🤲"),
+    ("panama", "🇵🇦"),
+    ("pancakes", "🥞"),
+    ("panda_face", "🐼"),
+    ("paperclip", "📎"),
+    ("paperclips", "🖇\u{fe0f}"),
+    ("papua_new_guinea", "🇵🇬"),
+    ("parachute", "🪂"),
+    ("paraguay", "🇵🇾"),
+    ("parasol_on_ground", "⛱\u{fe0f}"),
+    ("parking", "🅿\u{fe0f}"),
+    ("parrot", "🦜"),
+    ("part_alternation_mark", "〽\u{fe0f}"),
+    ("partly_sunny", "⛅"),
+    ("partying_face", "🥳"),
+    ("passenger_ship", "🛳\u{fe0f}"),
+    ("passport_control", "🛂"),
+    ("pause_button", "⏸\u{fe0f}"),
+    ("paw_prints", "🐾"),
+    ("pea_pod", "🫛"),
+    ("peace_symbol", "☮\u{fe0f}"),
+    ("peach", "🍑"),
+    ("peacock", "🦚"),
+    ("peanuts", "🥜"),
+    ("pear", "🍐"),
+    ("pen", "🖊\u{fe0f}"),
+    ("pencil", "📝"),
+    ("pencil2", "✏\u{fe0f}"),
+    ("penguin", "🐧"),
+    ("pensive", "😔"),
+    ("people_holding_hands", "🧑\u{200d}🤝\u{200d}🧑"),
+    ("people_hugging", "🫂"),
+    ("performing_arts", "🎭"),
+    ("persevere", "😣"),
+    ("person_bald", "🧑\u{200d}🦲"),
+    ("person_curly_hair", "🧑\u{200d}🦱"),
+    ("person_feeding_baby", "🧑\u{200d}🍼"),
+    ("person_fencing", "🤺"),
+    ("person_in_manual_wheelchair", "🧑\u{200d}🦽"),
+    ("person_in_motorized_wheelchair", "🧑\u{200d}🦼"),
+    ("person_in_tuxedo", "🤵"),
+    ("person_red_hair", "🧑\u{200d}🦰"),
+    ("person_white_hair", "🧑\u{200d}🦳"),
+    ("person_with_crown", "🫅"),
+    ("person_with_probing_cane", "🧑\u{200d}🦯"),
+    ("person_with_turban", "👳"),
+    ("person_with_veil", "👰"),
+    ("peru", "🇵🇪"),
+    ("petri_dish", "🧫"),
+    ("philippines", "🇵🇭"),
+    ("phone", "☎\u{fe0f}"),
+    ("pick", "⛏\u{fe0f}"),
+    ("pickup_truck", "🛻"),
+    ("pie", "🥧"),
+    ("pig", "🐷"),
+    ("pig2", "🐖"),
+    ("pig_nose", "🐽"),
+    ("pill", "💊"),
+    ("pilot", "🧑\u{200d}✈\u{fe0f}"),
+    ("pinata", "🪅"),
+    ("pinched_fingers", "🤌"),
+    ("pinching_hand", "🤏"),
+    ("pineapple", "🍍"),
+    ("ping_pong", "🏓"),
+    ("pink_heart", "🩷"),
+    ("pirate_flag", "🏴\u{200d}☠\u{fe0f}"),
+    ("pisces", "♓"),
+    ("pitcairn_islands", "🇵🇳"),
+    ("pizza", "🍕"),
+    ("placard", "🪧"),
+    ("place_of_worship", "🛐"),
+    ("plate_with_cutlery", "🍽\u{fe0f}"),
+    ("play_or_pause_button", "⏯\u{fe0f}"),
+    ("playground_slide", "🛝"),
+    ("pleading_face", "🥺"),
+    ("plunger", "🪠"),
+    ("point_down", "👇"),
+    ("point_left", "👈"),
+    ("point_right", "👉"),
+    ("point_up", "☝\u{fe0f}"),
+    ("point_up_2", "👆"),
+    ("poland", "🇵🇱"),
+    ("polar_bear", "🐻\u{200d}❄\u{fe0f}"),
+    ("police_car", "🚓"),
+    ("police_officer", "👮"),
+    ("policeman", "👮\u{200d}♂\u{fe0f}"),
+    ("policewoman", "👮\u{200d}♀\u{fe0f}"),
+    ("poodle", "🐩"),
+    ("poop", "💩"),
+    ("popcorn", "🍿"),
+    ("portugal", "🇵🇹"),
+    ("post_office", "🏣"),
+    ("postal_horn", "📯"),
+    ("postbox", "📮"),
+    ("potable_water", "🚰"),
+    ("potato", "🥔"),
+    ("potted_plant", "🪴"),
+    ("pouch", "👝"),
+    ("poultry_leg", "🍗"),
+    ("pound", "💷"),
+    ("pouring_liquid", "🫗"),
+    ("pout", "😡"),
+    ("pouting_cat", "😾"),
+    ("pouting_face", "🙎"),
+    ("pouting_man", "🙎\u{200d}♂\u{fe0f}"),
+    ("pouting_woman", "🙎\u{200d}♀\u{fe0f}"),
+    ("pray", "🙏"),
+    ("prayer_beads", "📿"),
+    ("pregnant_man", "🫃"),
+    ("pregnant_person", "🫄"),
+    ("pregnant_woman", "🤰"),
+    ("pretzel", "🥨"),
+    ("previous_track_button", "⏮\u{fe0f}"),
+    ("prince", "🤴"),
+    ("princess", "👸"),
+    ("printer", "🖨\u{fe0f}"),
+    ("probing_cane", "🦯"),
+    ("puerto_rico", "🇵🇷"),
+    ("punch", "👊"),
+    ("purple_circle", "🟣"),
+    ("purple_heart", "💜"),
+    ("purple_square", "🟪"),
+    ("purse", "👛"),
+    ("pushpin", "📌"),
+    ("put_litter_in_its_place", "🚮"),
+    ("qatar", "🇶🇦"),
+    ("question", "❓"),
+    ("rabbit", "🐰"),
+    ("rabbit2", "🐇"),
+    ("raccoon", "🦝"),
+    ("racehorse", "🐎"),
+    ("racing_car", "🏎\u{fe0f}"),
+    ("radio", "📻"),
+    ("radio_button", "🔘"),
+    ("radioactive", "☢\u{fe0f}"),
+    ("rage", "😡"),
+    ("railway_car", "🚃"),
+    ("railway_track", "🛤\u{fe0f}"),
+    ("rainbow", "🌈"),
+    ("rainbow_flag", "🏳\u{fe0f}\u{200d}🌈"),
+    ("raised_back_of_hand", "🤚"),
+    ("raised_eyebrow", "🤨"),
+    ("raised_hand", "✋"),
+    ("raised_hand_with_fingers_splayed", "🖐\u{fe0f}"),
+    ("raised_hands", "🙌"),
+    ("raising_hand", "🙋"),
+    ("raising_hand_man", "🙋\u{200d}♂\u{fe0f}"),
+    ("raising_hand_woman", "🙋\u{200d}♀\u{fe0f}"),
+    ("ram", "🐏"),
+    ("ramen", "🍜"),
+    ("rat", "🐀"),
+    ("razor", "🪒"),
+    ("receipt", "🧾"),
+    ("record_button", "⏺\u{fe0f}"),
+    ("recycle", "♻\u{fe0f}"),
+    ("red_car", "🚗"),
+    ("red_circle", "🔴"),
+    ("red_envelope", "🧧"),
+    ("red_haired_man", "👨\u{200d}🦰"),
+    ("red_haired_woman", "👩\u{200d}🦰"),
+    ("red_square", "🟥"),
+    ("registered", "®\u{fe0f}"),
+    ("relaxed", "☺\u{fe0f}"),
+    ("relieved", "😌"),
+    ("reminder_ribbon", "🎗\u{fe0f}"),
+    ("repeat", "🔁"),
+    ("repeat_one", "🔂"),
+    ("rescue_worker_helmet", "⛑\u{fe0f}"),
+    ("restroom", "🚻"),
+    ("reunion", "🇷🇪"),
+    ("revolving_hearts", "💞"),
+    ("rewind", "⏪"),
+    ("rhinoceros", "🦏"),
+    ("ribbon", "🎀"),
+    ("rice", "🍚"),
+    ("rice_ball", "🍙"),
+    ("rice_cracker", "🍘"),
+    ("rice_scene", "🎑"),
+    ("right_anger_bubble", "🗯\u{fe0f}"),
+    ("rightwards_hand", "🫱"),
+    ("rightwards_pushing_hand", "🫸"),
+    ("ring", "💍"),
+    ("ring_buoy", "🛟"),
+    ("ringed_planet", "🪐"),
+    ("robot", "🤖"),
+    ("rock", "🪨"),
+    ("rocket", "🚀"),
+    ("rofl", "🤣"),
+    ("roll_eyes", "🙄"),
+    ("roll_of_paper", "🧻"),
+    ("roller_coaster", "🎢"),
+    ("roller_skate", "🛼"),
+    ("romania", "🇷🇴"),
+    ("rooster", "🐓"),
+    ("rose", "🌹"),
+    ("rosette", "🏵\u{fe0f}"),
+    ("rotating_light", "🚨"),
+    ("round_pushpin", "📍"),
+    ("rowboat", "🚣"),
+    ("rowing_man", "🚣\u{200d}♂\u{fe0f}"),
+    ("rowing_woman", "🚣\u{200d}♀\u{fe0f}"),
+    ("ru", "🇷🇺"),
+    ("rugby_football", "🏉"),
+    ("runner", "🏃"),
+    ("running", "🏃"),
+    ("running_man", "🏃\u{200d}♂\u{fe0f}"),
+    ("running_shirt_with_sash", "🎽"),
+    ("running_woman", "🏃\u{200d}♀\u{fe0f}"),
+    ("rwanda", "🇷🇼"),
+    ("sa", "🈂\u{fe0f}"),
+    ("safety_pin", "🧷"),
+    ("safety_vest", "🦺"),
+    ("sagittarius", "♐"),
+    ("sailboat", "⛵"),
+    ("sake", "🍶"),
+    ("salt", "🧂"),
+    ("saluting_face", "🫡"),
+    ("samoa", "🇼🇸"),
+    ("san_marino", "🇸🇲"),
+    ("sandal", "👡"),
+    ("sandwich", "🥪"),
+    ("santa", "🎅"),
+    ("sao_tome_principe", "🇸🇹"),
+    ("sari", "🥻"),
+    ("sassy_man", "💁\u{200d}♂\u{fe0f}"),
+    ("sassy_woman", "💁\u{200d}♀\u{fe0f}"),
+    ("satellite", "📡"),
+    ("satisfied", "😆"),
+    ("saudi_arabia", "🇸🇦"),
+    ("sauna_man", "🧖\u{200d}♂\u{fe0f}"),
+    ("sauna_person", "🧖"),
+    ("sauna_woman", "🧖\u{200d}♀\u{fe0f}"),
+    ("sauropod", "🦕"),
+    ("saxophone", "🎷"),
+    ("scarf", "🧣"),
+    ("school", "🏫"),
+    ("school_satchel", "🎒"),
+    ("scientist", "🧑\u{200d}🔬"),
+    ("scissors", "✂\u{fe0f}"),
+    ("scorpion", "🦂"),
+    ("scorpius", "♏"),
+    ("scotland", "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}"),
+    ("scream", "😱"),
+    ("scream_cat", "🙀"),
+    ("screwdriver", "🪛"),
+    ("scroll", "📜"),
+    ("seal", "🦭"),
+    ("seat", "💺"),
+    ("secret", "㊙\u{fe0f}"),
+    ("see_no_evil", "🙈"),
+    ("seedling", "🌱"),
+    ("selfie", "🤳"),
+    ("senegal", "🇸🇳"),
+    ("serbia", "🇷🇸"),
+    ("service_dog", "🐕\u{200d}🦺"),
+    ("seven", "7\u{fe0f}⃣"),
+    ("sewing_needle", "🪡"),
+    ("seychelles", "🇸🇨"),
+    ("shaking_face", "🫨"),
+    ("shallow_pan_of_food", "🥘"),
+    ("shamrock", "☘\u{fe0f}"),
+    ("shark", "🦈"),
+    ("shaved_ice", "🍧"),
+    ("sheep", "🐑"),
+    ("shell", "🐚"),
+    ("shield", "🛡\u{fe0f}"),
+    ("shinto_shrine", "⛩\u{fe0f}"),
+    ("ship", "🚢"),
+    ("shirt", "👕"),
+    ("shit", "💩"),
+    ("shoe", "👞"),
+    ("shopping", "🛍\u{fe0f}"),
+    ("shopping_cart", "🛒"),
+    ("shorts", "🩳"),
+    ("shower", "🚿"),
+    ("shrimp", "🦐"),
+    ("shrug", "🤷"),
+    ("shushing_face", "🤫"),
+    ("sierra_leone", "🇸🇱"),
+    ("signal_strength", "📶"),
+    ("singapore", "🇸🇬"),
+    ("singer", "🧑\u{200d}🎤"),
+    ("sint_maarten", "🇸🇽"),
+    ("six", "6\u{fe0f}⃣"),
+    ("six_pointed_star", "🔯"),
+    ("skateboard", "🛹"),
+    ("ski", "🎿"),
+    ("skier", "⛷\u{fe0f}"),
+    ("skull", "💀"),
+    ("skull_and_crossbones", "☠\u{fe0f}"),
+    ("skunk", "🦨"),
+    ("sled", "🛷"),
+    ("sleeping", "😴"),
+    ("sleeping_bed", "🛌"),
+    ("sleepy", "😪"),
+    ("slightly_frowning_face", "🙁"),
+    ("slightly_smiling_face", "🙂"),
+    ("slot_machine", "🎰"),
+    ("sloth", "🦥"),
+    ("slovakia", "🇸🇰"),
+    ("slovenia", "🇸🇮"),
+    ("small_airplane", "🛩\u{fe0f}"),
+    ("small_blue_diamond", "🔹"),
+    ("small_orange_diamond", "🔸"),
+    ("small_red_triangle", "🔺"),
+    ("small_red_triangle_down", "🔻"),
+    ("smile", "😄"),
+    ("smile_cat", "😸"),
+    ("smiley", "😃"),
+    ("smiley_cat", "😺"),
+    ("smiling_face_with_tear", "🥲"),
+    ("smiling_face_with_three_hearts", "🥰"),
+    ("smiling_imp", "😈"),
+    ("smirk", "😏"),
+    ("smirk_cat", "😼"),
+    ("smoking", "🚬"),
+    ("snail", "🐌"),
+    ("snake", "🐍"),
+    ("sneezing_face", "🤧"),
+    ("snowboarder", "🏂"),
+    ("snowflake", "❄\u{fe0f}"),
+    ("snowman", "⛄"),
+    ("snowman_with_snow", "☃\u{fe0f}"),
+    ("soap", "🧼"),
+    ("sob", "😭"),
+    ("soccer", "⚽"),
+    ("socks", "🧦"),
+    ("softball", "🥎"),
+    ("solomon_islands", "🇸🇧"),
+    ("somalia", "🇸🇴"),
+    ("soon", "🔜"),
+    ("sos", "🆘"),
+    ("sound", "🔉"),
+    ("south_africa", "🇿🇦"),
+    ("south_georgia_south_sandwich_islands", "🇬🇸"),
+    ("south_sudan", "🇸🇸"),
+    ("space_invader", "👾"),
+    ("spades", "♠\u{fe0f}"),
+    ("spaghetti", "🍝"),
+    ("sparkle", "❇\u{fe0f}"),
+    ("sparkler", "🎇"),
+    ("sparkles", "✨"),
+    ("sparkling_heart", "💖"),
+    ("speak_no_evil", "🙊"),
+    ("speaker", "🔈"),
+    ("speaking_head", "🗣\u{fe0f}"),
+    ("speech_balloon", "💬"),
+    ("speedboat", "🚤"),
+    ("spider", "🕷\u{fe0f}"),
+    ("spider_web", "🕸\u{fe0f}"),
+    ("spiral_calendar", "🗓\u{fe0f}"),
+    ("spiral_notepad", "🗒\u{fe0f}"),
+    ("sponge", "🧽"),
+    ("spoon", "🥄"),
+    ("squid", "🦑"),
+    ("sri_lanka", "🇱🇰"),
+    ("st_barthelemy", "🇧🇱"),
+    ("st_helena", "🇸🇭"),
+    ("st_kitts_nevis", "🇰🇳"),
+    ("st_lucia", "🇱🇨"),
+    ("st_martin", "🇲🇫"),
+    ("st_pierre_miquelon", "🇵🇲"),
+    ("st_vincent_grenadines", "🇻🇨"),
+    ("stadium", "🏟\u{fe0f}"),
+    ("standing_man", "🧍\u{200d}♂\u{fe0f}"),
+    ("standing_person", "🧍"),
+    ("standing_woman", "🧍\u{200d}♀\u{fe0f}"),
+    ("star", "⭐"),
+    ("star2", "🌟"),
+    ("star_and_crescent", "☪\u{fe0f}"),
+    ("star_of_david", "✡\u{fe0f}"),
+    ("star_struck", "🤩"),
+    ("stars", "🌠"),
+    ("station", "🚉"),
+    ("statue_of_liberty", "🗽"),
+    ("steam_locomotive", "🚂"),
+    ("stethoscope", "🩺"),
+    ("stew", "🍲"),
+    ("stop_button", "⏹\u{fe0f}"),
+    ("stop_sign", "🛑"),
+    ("stopwatch", "⏱\u{fe0f}"),
+    ("straight_ruler", "📏"),
+    ("strawberry", "🍓"),
+    ("stuck_out_tongue", "😛"),
+    ("stuck_out_tongue_closed_eyes", "😝"),
+    ("stuck_out_tongue_winking_eye", "😜"),
+    ("student", "🧑\u{200d}🎓"),
+    ("studio_microphone", "🎙\u{fe0f}"),
+    ("stuffed_flatbread", "🥙"),
+    ("sudan", "🇸🇩"),
+    ("sun_behind_large_cloud", "🌥\u{fe0f}"),
+    ("sun_behind_rain_cloud", "🌦\u{fe0f}"),
+    ("sun_behind_small_cloud", "🌤\u{fe0f}"),
+    ("sun_with_face", "🌞"),
+    ("sunflower", "🌻"),
+    ("sunglasses", "😎"),
+    ("sunny", "☀\u{fe0f}"),
+    ("sunrise", "🌅"),
+    ("sunrise_over_mountains", "🌄"),
+    ("superhero", "🦸"),
+    ("superhero_man", "🦸\u{200d}♂\u{fe0f}"),
+    ("superhero_woman", "🦸\u{200d}♀\u{fe0f}"),
+    ("supervillain", "🦹"),
+    ("supervillain_man", "🦹\u{200d}♂\u{fe0f}"),
+    ("supervillain_woman", "🦹\u{200d}♀\u{fe0f}"),
+    ("surfer", "🏄"),
+    ("surfing_man", "🏄\u{200d}♂\u{fe0f}"),
+    ("surfing_woman", "🏄\u{200d}♀\u{fe0f}"),
+    ("suriname", "🇸🇷"),
+    ("sushi", "🍣"),
+    ("suspension_railway", "🚟"),
+    ("svalbard_jan_mayen", "🇸🇯"),
+    ("swan", "🦢"),
+    ("swaziland", "🇸🇿"),
+    ("sweat", "😓"),
+    ("sweat_drops", "💦"),
+    ("sweat_smile", "😅"),
+    ("sweden", "🇸🇪"),
+    ("sweet_potato", "🍠"),
+    ("swim_brief", "🩲"),
+    ("swimmer", "🏊"),
+    ("swimming_man", "🏊\u{200d}♂\u{fe0f}"),
+    ("swimming_woman", "🏊\u{200d}♀\u{fe0f}"),
+    ("switzerland", "🇨🇭"),
+    ("symbols", "🔣"),
+    ("synagogue", "🕍"),
+    ("syria", "🇸🇾"),
+    ("syringe", "💉"),
+    ("t-rex", "🦖"),
+    ("taco", "🌮"),
+    ("tada", "🎉"),
+    ("taiwan", "🇹🇼"),
+    ("tajikistan", "🇹🇯"),
+    ("takeout_box", "🥡"),
+    ("tamale", "🫔"),
+    ("tanabata_tree", "🎋"),
+    ("tangerine", "🍊"),
+    ("tanzania", "🇹🇿"),
+    ("taurus", "♉"),
+    ("taxi", "🚕"),
+    ("tea", "🍵"),
+    ("teacher", "🧑\u{200d}🏫"),
+    ("teapot", "🫖"),
+    ("technologist", "🧑\u{200d}💻"),
+    ("teddy_bear", "🧸"),
+    ("telephone", "☎\u{fe0f}"),
+    ("telephone_receiver", "📞"),
+    ("telescope", "🔭"),
+    ("tennis", "🎾"),
+    ("tent", "⛺"),
+    ("test_tube", "🧪"),
+    ("thailand", "🇹🇭"),
+    ("thermometer", "🌡\u{fe0f}"),
+    ("thinking", "🤔"),
+    ("thong_sandal", "🩴"),
+    ("thought_balloon", "💭"),
+    ("thread", "🧵"),
+    ("three", "3\u{fe0f}⃣"),
+    ("thumbsdown", "👎"),
+    ("thumbsup", "👍"),
+    ("ticket", "🎫"),
+    ("tickets", "🎟\u{fe0f}"),
+    ("tiger", "🐯"),
+    ("tiger2", "🐅"),
+    ("timer_clock", "⏲\u{fe0f}"),
+    ("timor_leste", "🇹🇱"),
+    ("tipping_hand_man", "💁\u{200d}♂\u{fe0f}"),
+    ("tipping_hand_person", "💁"),
+    ("tipping_hand_woman", "💁\u{200d}♀\u{fe0f}"),
+    ("tired_face", "😫"),
+    ("tm", "™\u{fe0f}"),
+    ("togo", "🇹🇬"),
+    ("toilet", "🚽"),
+    ("tokelau", "🇹🇰"),
+    ("tokyo_tower", "🗼"),
+    ("tomato", "🍅"),
+    ("tonga", "🇹🇴"),
+    ("tongue", "👅"),
+    ("toolbox", "🧰"),
+    ("tooth", "🦷"),
+    ("toothbrush", "🪥"),
+    ("top", "🔝"),
+    ("tophat", "🎩"),
+    ("tornado", "🌪\u{fe0f}"),
+    ("tr", "🇹🇷"),
+    ("trackball", "🖲\u{fe0f}"),
+    ("tractor", "🚜"),
+    ("traffic_light", "🚥"),
+    ("train", "🚋"),
+    ("train2", "🚆"),
+    ("tram", "🚊"),
+    ("transgender_flag", "🏳\u{fe0f}\u{200d}⚧\u{fe0f}"),
+    ("transgender_symbol", "⚧\u{fe0f}"),
+    ("triangular_flag_on_post", "🚩"),
+    ("triangular_ruler", "📐"),
+    ("trident", "🔱"),
+    ("trinidad_tobago", "🇹🇹"),
+    ("tristan_da_cunha", "🇹🇦"),
+    ("triumph", "😤"),
+    ("troll", "🧌"),
+    ("trolleybus", "🚎"),
+    ("trophy", "🏆"),
+    ("tropical_drink", "🍹"),
+    ("tropical_fish", "🐠"),
+    ("truck", "🚚"),
+    ("trumpet", "🎺"),
+    ("tshirt", "👕"),
+    ("tulip", "🌷"),
+    ("tumbler_glass", "🥃"),
+    ("tunisia", "🇹🇳"),
+    ("turkey", "🦃"),
+    ("turkmenistan", "🇹🇲"),
+    ("turks_caicos_islands", "🇹🇨"),
+    ("turtle", "🐢"),
+    ("tuvalu", "🇹🇻"),
+    ("tv", "📺"),
+    ("twisted_rightwards_arrows", "🔀"),
+    ("two", "2\u{fe0f}⃣"),
+    ("two_hearts", "💕"),
+    ("two_men_holding_hands", "👬"),
+    ("two_women_holding_hands", "👭"),
+    ("u5272", "🈹"),
+    ("u5408", "🈴"),
+    ("u55b6", "🈺"),
+    ("u6307", "🈯"),
+    ("u6708", "🈷\u{fe0f}"),
+    ("u6709", "🈶"),
+    ("u6e80", "🈵"),
+    ("u7121", "🈚"),
+    ("u7533", "🈸"),
+    ("u7981", "🈲"),
+    ("u7a7a", "🈳"),
+    ("uganda", "🇺🇬"),
+    ("uk", "🇬🇧"),
+    ("ukraine", "🇺🇦"),
+    ("umbrella", "☔"),
+    ("unamused", "😒"),
+    ("underage", "🔞"),
+    ("unicorn", "🦄"),
+    ("united_arab_emirates", "🇦🇪"),
+    ("united_nations", "🇺🇳"),
+    ("unlock", "🔓"),
+    ("up", "🆙"),
+    ("upside_down_face", "🙃"),
+    ("uruguay", "🇺🇾"),
+    ("us", "🇺🇸"),
+    ("us_outlying_islands", "🇺🇲"),
+    ("us_virgin_islands", "🇻🇮"),
+    ("uzbekistan", "🇺🇿"),
+    ("v", "✌\u{fe0f}"),
+    ("vampire", "🧛"),
+    ("vampire_man", "🧛\u{200d}♂\u{fe0f}"),
+    ("vampire_woman", "🧛\u{200d}♀\u{fe0f}"),
+    ("vanuatu", "🇻🇺"),
+    ("vatican_city", "🇻🇦"),
+    ("venezuela", "🇻🇪"),
+    ("vertical_traffic_light", "🚦"),
+    ("vhs", "📼"),
+    ("vibration_mode", "📳"),
+    ("video_camera", "📹"),
+    ("video_game", "🎮"),
+    ("vietnam", "🇻🇳"),
+    ("violin", "🎻"),
+    ("virgo", "♍"),
+    ("volcano", "🌋"),
+    ("volleyball", "🏐"),
+    ("vomiting_face", "🤮"),
+    ("vs", "🆚"),
+    ("vulcan_salute", "🖖"),
+    ("waffle", "🧇"),
+    ("wales", "🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}"),
+    ("walking", "🚶"),
+    ("walking_man", "🚶\u{200d}♂\u{fe0f}"),
+    ("walking_woman", "🚶\u{200d}♀\u{fe0f}"),
+    ("wallis_futuna", "🇼🇫"),
+    ("waning_crescent_moon", "🌘"),
+    ("waning_gibbous_moon", "🌖"),
+    ("warning", "⚠\u{fe0f}"),
+    ("wastebasket", "🗑\u{fe0f}"),
+    ("watch", "⌚"),
+    ("water_buffalo", "🐃"),
+    ("water_polo", "🤽"),
+    ("watermelon", "🍉"),
+    ("wave", "👋"),
+    ("wavy_dash", "〰\u{fe0f}"),
+    ("waxing_crescent_moon", "🌒"),
+    ("waxing_gibbous_moon", "🌔"),
+    ("wc", "🚾"),
+    ("weary", "😩"),
+    ("wedding", "💒"),
+    ("weight_lifting", "🏋\u{fe0f}"),
+    ("weight_lifting_man", "🏋\u{fe0f}\u{200d}♂\u{fe0f}"),
+    ("weight_lifting_woman", "🏋\u{fe0f}\u{200d}♀\u{fe0f}"),
+    ("western_sahara", "🇪🇭"),
+    ("whale", "🐳"),
+    ("whale2", "🐋"),
+    ("wheel", "🛞"),
+    ("wheel_of_dharma", "☸\u{fe0f}"),
+    ("wheelchair", "♿"),
+    ("white_check_mark", "✅"),
+    ("white_circle", "⚪"),
+    ("white_flag", "🏳\u{fe0f}"),
+    ("white_flower", "💮"),
+    ("white_haired_man", "👨\u{200d}🦳"),
+    ("white_haired_woman", "👩\u{200d}🦳"),
+    ("white_heart", "🤍"),
+    ("white_large_square", "⬜"),
+    ("white_medium_small_square", "◽"),
+    ("white_medium_square", "◻\u{fe0f}"),
+    ("white_small_square", "▫\u{fe0f}"),
+    ("white_square_button", "🔳"),
+    ("wilted_flower", "🥀"),
+    ("wind_chime", "🎐"),
+    ("wind_face", "🌬\u{fe0f}"),
+    ("window", "🪟"),
+    ("wine_glass", "🍷"),
+    ("wing", "🪽"),
+    ("wink", "😉"),
+    ("wireless", "🛜"),
+    ("wolf", "🐺"),
+    ("woman", "👩"),
+    ("woman_artist", "👩\u{200d}🎨"),
+    ("woman_astronaut", "👩\u{200d}🚀"),
+    ("woman_beard", "🧔\u{200d}♀\u{fe0f}"),
+    ("woman_cartwheeling", "🤸\u{200d}♀\u{fe0f}"),
+    ("woman_cook", "👩\u{200d}🍳"),
+    ("woman_dancing", "💃"),
+    ("woman_facepalming", "🤦\u{200d}♀\u{fe0f}"),
+    ("woman_factory_worker", "👩\u{200d}🏭"),
+    ("woman_farmer", "👩\u{200d}🌾"),
+    ("woman_feeding_baby", "👩\u{200d}🍼"),
+    ("woman_firefighter", "👩\u{200d}🚒"),
+    ("woman_health_worker", "👩\u{200d}⚕\u{fe0f}"),
+    ("woman_in_manual_wheelchair", "👩\u{200d}🦽"),
+    ("woman_in_motorized_wheelchair", "👩\u{200d}🦼"),
+    ("woman_in_tuxedo", "🤵\u{200d}♀\u{fe0f}"),
+    ("woman_judge", "👩\u{200d}⚖\u{fe0f}"),
+    ("woman_juggling", "🤹\u{200d}♀\u{fe0f}"),
+    ("woman_mechanic", "👩\u{200d}🔧"),
+    ("woman_office_worker", "👩\u{200d}💼"),
+    ("woman_pilot", "👩\u{200d}✈\u{fe0f}"),
+    ("woman_playing_handball", "🤾\u{200d}♀\u{fe0f}"),
+    ("woman_playing_water_polo", "🤽\u{200d}♀\u{fe0f}"),
+    ("woman_scientist", "👩\u{200d}🔬"),
+    ("woman_shrugging", "🤷\u{200d}♀\u{fe0f}"),
+    ("woman_singer", "👩\u{200d}🎤"),
+    ("woman_student", "👩\u{200d}🎓"),
+    ("woman_teacher", "👩\u{200d}🏫"),
+    ("woman_technologist", "👩\u{200d}💻"),
+    ("woman_with_headscarf", "🧕"),
+    ("woman_with_probing_cane", "👩\u{200d}🦯"),
+    ("woman_with_turban", "👳\u{200d}♀\u{fe0f}"),
+    ("woman_with_veil", "👰\u{200d}♀\u{fe0f}"),
+    ("womans_clothes", "👚"),
+    ("womans_hat", "👒"),
+    ("women_wrestling", "🤼\u{200d}♀\u{fe0f}"),
+    ("womens", "🚺"),
+    ("wood", "🪵"),
+    ("woozy_face", "🥴"),
+    ("world_map", "🗺\u{fe0f}"),
+    ("worm", "🪱"),
+    ("worried", "😟"),
+    ("wrench", "🔧"),
+    ("wrestling", "🤼"),
+    ("writing_hand", "✍\u{fe0f}"),
+    ("x", "❌"),
+    ("x_ray", "🩻"),
+    ("yarn", "🧶"),
+    ("yawning_face", "🥱"),
+    ("yellow_circle", "🟡"),
+    ("yellow_heart", "💛"),
+    ("yellow_square", "🟨"),
+    ("yemen", "🇾🇪"),
+    ("yen", "💴"),
+    ("yin_yang", "☯\u{fe0f}"),
+    ("yo_yo", "🪀"),
+    ("yum", "😋"),
+    ("zambia", "🇿🇲"),
+    ("zany_face", "🤪"),
+    ("zap", "⚡"),
+    ("zebra", "🦓"),
+    ("zero", "0\u{fe0f}⃣"),
+    ("zimbabwe", "🇿🇼"),
+    ("zipper_mouth_face", "🤐"),
+    ("zombie", "🧟"),
+    ("zombie_man", "🧟\u{200d}♂\u{fe0f}"),
+    ("zombie_woman", "🧟\u{200d}♀\u{fe0f}"),
+    ("zzz", "💤")
+])
