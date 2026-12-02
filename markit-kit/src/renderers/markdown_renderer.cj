@@ -1,7 +1,7 @@
 package markit_kit.renderers
 
+import markit_kit.utils.TypstAssetPaths
 import markit_kit.utils.KitHooks
-
 import markit_kit.interfaces.Processor
 import markit_kit.models.{RenderConfig, RenderResult, SummaryOptions, SummaryConfig, SummaryMenu, GlobalContext}
 import markit_kit.utils.{FileHandler, PathUtils, TypstCliRunner}
@@ -112,9 +112,13 @@ public class MarkdownRenderer {
             let seenPages = HashSet<String>()
             for (file in files) {
                 let normalized = Path(file).normalize().toString()
-                if (summaryPaths.contains(normalized)) { continue }
+                if (summaryPaths.contains(normalized)) {
+                    continue
+                }
                 let page = SummaryOptions.pagePath(FileHandler.getRelativePath(normalized, config.inputPath))
-                if (seenPages.contains(page)) { continue }
+                if (seenPages.contains(page)) {
+                    continue
+                }
                 seenPages.add(page)
                 pages.add(page)
                 if (owners.contains(page)) {
@@ -124,7 +128,9 @@ public class MarkdownRenderer {
                     allInputFiles.add(normalized)
                 }
             }
-            if (pages.isEmpty()) { KitHooks.warn("Summary '${entry.file}' has no renderable chapters") }
+            if (pages.isEmpty()) {
+                KitHooks.warn("Summary '${entry.file}' has no renderable chapters")
+            }
             menus.add(SummaryMenu(entry, parsed, pages.toArray()))
         }
         let inputFiles = allInputFiles.toArray()
@@ -341,7 +347,7 @@ public class MarkdownRenderer {
                     let exportedContent = if (isTypst) {
                         let currentRelativePath = pair[3]
                         let normalizedContent = rebaseMergedTypstAssetPaths(
-                            normalizeMergedTypstAssetPaths(pair[1]),
+                            pair[1],
                             currentRelativePath,
                             "merged.${extension}"
                         )
@@ -409,55 +415,9 @@ public class MarkdownRenderer {
         return RenderResult(success: true, processedFiles: processedFiles.toArray())
     }
 
-    private static func normalizeMergedTypstAssetPaths(content: String): String {
-        var normalized = content
-        while (normalized.contains("\"../assets/")) {
-            normalized = normalized.replace("\"../assets/", "\"assets/")
-        }
-        return normalized
-    }
-
-    private static func rebaseMergedTypstAssetPaths(
-        content: String,
-        currentRelativePath: String,
-        mergedRelativePath: String
-    ): String {
-        let marker = "\""
-        var result = StringBuilder()
-        var searchStart = 0
-
-        while (searchStart < content.size) {
-            if (let Some(startQuote) <- content.indexOf(marker, searchStart)) {
-                result.append(content[searchStart..startQuote + 1])
-                if (let Some(endOffset) <- content[startQuote + 1..].indexOf(marker)) {
-                    let endQuote = startQuote + 1 + endOffset
-                    let originalPath = content[startQuote + 1..endQuote]
-                    if (shouldRebaseMergedTypstAssetPath(originalPath)) {
-                        let rebased = rebaseTypstAssetPath(originalPath, currentRelativePath, mergedRelativePath)
-                        result.append(rebased)
-                    } else {
-                        result.append(originalPath)
-                    }
-                    searchStart = endQuote
-                } else {
-                    result.append(content[startQuote + 1..])
-                    break
-                }
-            } else {
-                result.append(content[searchStart..])
-                break
-            }
-        }
-
-        return result.toString()
-    }
-
-    private static func shouldRebaseMergedTypstAssetPath(path: String): Bool {
-        return PathUtils.isRelativeLocalPath(path) && path.contains("assets/")
-    }
-
-    private static func rebaseTypstAssetPath(path: String, currentRelativePath: String, mergedRelativePath: String): String {
-        return PathUtils.rebaseRelativeDocumentPath(path, currentRelativePath, mergedRelativePath)
+    private static func rebaseMergedTypstAssetPaths(content: String, currentRelativePath: String,
+        mergedRelativePath: String): String {
+        return TypstAssetPaths.rebaseImages(content, currentRelativePath, mergedRelativePath)
     }
 
     public static func buildMergedTypstRewritePlan(scanResult: ScanResult): MergedTypstRewritePlan {
@@ -687,7 +647,7 @@ public class MarkdownRenderer {
             .replace(".md", ".typ")
             .replace("\\", "/")
         let rewritten = rewriteMergedTypstLinks(
-            normalizeMergedTypstAssetPaths(summaryConfig.homepageTypstContent),
+            rebaseMergedTypstAssetPaths(summaryConfig.homepageTypstContent, homepageRelativePath, "merged.typ"),
             homepageRelativePath,
             rewritePlan
         )
@@ -762,11 +722,17 @@ public class MarkdownRenderer {
         let renderFiles = if (let Some(selected) <- GlobalContext.renderOnlyFile) {
             let files = ArrayList<String>()
             for (file in inputFiles) {
-                if (Path(file).normalize().toString() == selected) { files.add(file) }
+                if (Path(file).normalize().toString() == selected) {
+                    files.add(file)
+                }
             }
-            if (files.isEmpty()) { throw IllegalArgumentException("Preview page is not referenced by the project's summaries: ${selected}") }
+            if (files.isEmpty()) {
+                throw IllegalArgumentException("Preview page is not referenced by the project's summaries: ${selected}")
+            }
             files.toArray()
-        } else { inputFiles }
+        } else {
+            inputFiles
+        }
 
         // ========== 阶段 2：并行处理 ==========
         let results = ParallelProcessor.processFiles(

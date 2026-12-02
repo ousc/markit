@@ -3,6 +3,7 @@ package mermaid4cj.tests
 import std.unittest.*
 import std.unittest.testmacro.*
 import mermaid4cj.MermaidRenderer
+import mermaid4cj.core.{MermaidLabelParser, MermaidLabelProfile, MermaidLabelSyntax}
 
 @Test
 @Tag[Mermaid4cj]
@@ -70,16 +71,17 @@ pie title Pets
     }
 
     @TestCase
-    func markitHtmlSupportsGenericDiagramDualTheme() {
+    func markitHtmlUsesOneCssThemedGenericDiagram() {
         let result = MermaidRenderer().renderMarkitHtml("""
 pie title Usage
 "Read" : 70
 "Write" : 30
 """)
         @Expect(result.supported, true)
-        @Expect(result.html.contains("data-mermaid4cj-theme=\"dual\""), true)
-        @Expect(result.html.contains("mmd-light"), true)
-        @Expect(result.html.contains("mmd-dark"), true)
+        @Expect(result.html.contains("data-mermaid4cj-theme=\"css\""), true)
+        // In aligned (CSS) mode the SVG root uses fill="var(--_fg)" instead of id="mmd-css"
+        @Expect(result.html.contains("fill=\"var(--_fg)\""), true)
+        @Expect(result.html.contains("mmd-dark"), false)
         @Expect(result.html.contains("Usage"), true)
     }
 
@@ -98,8 +100,8 @@ Publish     :crit, pub1, after impl1, 1d
         @Expect(result.supported, true)
         @Expect(result.svg.contains("mermaid4cj-gantt"), true)
         @Expect(result.svg.contains("Release Plan"), true)
-        @Expect(result.svg.contains("Build"), true)
-        @Expect(result.svg.contains("Implement"), true)
+        @Expect(mermaidTestSvgLabelText(result.svg).contains("Build"), true)
+        @Expect(mermaidTestSvgLabelText(result.svg).contains("Implement"), true)
         @Expect(result.svg.contains("data-id=\"impl1\""), true)
         @Expect(result.svg.contains("gantt-task-active"), true)
         @Expect(result.svg.contains("gantt-task-crit"), true)
@@ -107,7 +109,7 @@ Publish     :crit, pub1, after impl1, 1d
 
     @TestCase
     func unsupportedDiagramKindsReturnExplicitError() {
-        let result = MermaidRenderer().renderSvg("journey\nsection A\nTask: 5: Me")
+        let result = MermaidRenderer().renderSvg("unrecognizedDiagram\nsection A\nTask: 5: Me")
         @Expect(result.supported, false)
         @Expect(result.diagnostics[0], "Unsupported Mermaid diagram kind")
         @Expect(result.svg.contains("Unsupported Mermaid diagram"), true)

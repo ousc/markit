@@ -1,6 +1,6 @@
 package markit.plugins.standard.block.fenced_code_block
 
-import mermaid4cj.{MermaidHtmlOptions, MermaidHtmlThemeMode, MermaidRenderer}
+import mermaid4cj.{MermaidHtmlOptions, MermaidRenderer}
 
 class FencedCodeBlockMermaidRenderer {
     static func renderInto(node: FencedCodeBlockNode, config: FencedCodeBlockConfig): Unit {
@@ -18,7 +18,6 @@ class FencedCodeBlockMermaidRenderer {
             MermaidRenderer().renderMarkitHtml(
                 content,
                 options: MermaidHtmlOptions(
-                    themeMode: MermaidHtmlThemeMode.Dual,
                     classPrefix: "mk-mermaid",
                     idPrefix: "mk-mermaid-${nodeId}"
                 )

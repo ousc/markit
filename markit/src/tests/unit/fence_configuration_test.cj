@@ -4,7 +4,7 @@ import std.unittest.*
 import std.unittest.testmacro.*
 import codehl.LanguageAlias
 import mathtex.MathRenderer
-import mermaid4cj.{MermaidRenderer, MermaidHtmlOptions, MermaidHtmlThemeMode}
+import mermaid4cj.{MermaidRenderer, MermaidHtmlOptions}
 import markit.Markit
 import markit.core.editing.{EditingRange, EditingTextEdit}
 import markit.core.incremental.EditingDocumentSnapshot
@@ -73,9 +73,9 @@ private func configurationFresh(snapshot: EditingDocumentSnapshot, config: Fence
                 @Expect(selected.sourceSpan.startByte, diagram.sourceSpan.startByte)
                 @Expect(selected.sourceSpan.endByte, diagram.sourceSpan.endByte)
                 let native = MermaidRenderer().renderMarkitHtml(diagram.literal, options: MermaidHtmlOptions(
-                    themeMode: MermaidHtmlThemeMode.Dual, classPrefix: "mk-mermaid", idPrefix: "mk-mermaid-${selected.id}")).html
-                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-light\""), true)
-                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-dark\""), true)
+                    classPrefix: "mk-mermaid", idPrefix: "mk-mermaid-${selected.id}")).html
+                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-css\""), true)
+                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-dark\""), false)
                 diagram.setString("mermaid4cj.html", native)
             }
         }

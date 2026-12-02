@@ -50,19 +50,22 @@ func addSelfLoopDagreEdges(graph: MermaidDagreGraph, nodeId: String, edgeId: Str
     graph.setEdge(
         nodeId,
         specialId1,
-        DagreEdge(nodeId + "-cyclic-special-1", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 0)), originalEdge: Some(originalEdge)),
+        DagreEdge(nodeId + "-cyclic-special-1", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 0)),
+            originalEdge: Some(originalEdge)),
         nodeId + "-cyclic-special-0"
     )
     graph.setEdge(
         specialId1,
         specialId2,
-        DagreEdge(nodeId + "-cyclic-special-mid", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 1)), originalEdge: Some(originalEdge)),
+        DagreEdge(nodeId + "-cyclic-special-mid", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 1)),
+            originalEdge: Some(originalEdge)),
         nodeId + "-cyclic-special-1"
     )
     graph.setEdge(
         specialId2,
         nodeId,
-        DagreEdge(nodeId + "-cyclic-special-2", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 2)), originalEdge: Some(originalEdge)),
+        DagreEdge(nodeId + "-cyclic-special-2", nodeId, nodeId, selfLoop: Some(DagreSelfLoop(edgeId, 2)),
+            originalEdge: Some(originalEdge)),
         nodeId + "-cyclic-special-2"
     )
 }
@@ -81,5 +84,6 @@ func directionName(direction: FlowDirection): String {
         case FlowDirection.BT => return "BT"
         case FlowDirection.LR => return "LR"
         case FlowDirection.RL => return "RL"
+        case FlowDirection.BR => return "BR"
     }
 }

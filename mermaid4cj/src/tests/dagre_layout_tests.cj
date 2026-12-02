@@ -2,7 +2,9 @@ package mermaid4cj.tests
 
 import std.unittest.*
 import std.unittest.testmacro.*
-import mermaid4cj.layout.dagre.{DagreEdge, DagreEdgeRef, DagreNode, DagrePoint, DagreSelfLoop, MermaidDagreGraph, adjustClustersAndEdges, buildFlowchartDagreGraph, cutPathAtIntersect, extractDescendants, getEdgesToRender, intersectCylinder, intersectEllipse, intersectPolygon, intersectRect, intersection, sortNodesByHierarchy, validate}
+import mermaid4cj.layout.dagre.{DagreEdge, DagreEdgeRef, DagreNode, DagrePoint, DagreSelfLoop, MermaidDagreGraph,
+    adjustClustersAndEdges, buildFlowchartDagreGraph, cutPathAtIntersect, extractDescendants, getEdgesToRender,
+    intersectCylinder, intersectEllipse, intersectPolygon, intersectRect, intersection, sortNodesByHierarchy, validate}
 import mermaid4cj.parser.FlowchartParser
 
 // Migrated from Mermaid upstream:
@@ -15,7 +17,8 @@ class MermaidDagreLayoutTests {
         let graph = MermaidDagreGraph()
         graph.setNode("A", DagreNode("A", x: Some(10.0), y: Some(10.0), width: Some(20.0), height: Some(20.0)))
 
-        let originalEdge = DagreEdge("A-A", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"), arrowTypeEnd: Some("normal"))
+        let originalEdge = DagreEdge("A-A", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"),
+            arrowTypeEnd: Some("normal"))
         let segment1 = DagreEdge(
             "A-cyclic-special-1",
             "A",
@@ -61,7 +64,8 @@ class MermaidDagreLayoutTests {
         @Expect(edgesToRender.size, 1)
         @Expect(edgesToRender[0].edge.id, "A-A")
         @Expect(edgesToRender[0].edge.selfLoop.isNone(), true)
-        expectPoints(edgesToRender[0].edge.points, [DagrePoint(-8.0, 0.0), DagrePoint(-8.0, -24.0), DagrePoint(28.0, -24.0), DagrePoint(28.0, 0.0)])
+        expectPoints(edgesToRender[0].edge.points,
+            [DagrePoint(-8.0, 0.0), DagrePoint(-8.0, -24.0), DagrePoint(28.0, -24.0), DagrePoint(28.0, 0.0)])
         @Expect(edgesToRender[0].edge.x.getOrThrow(), 10.0)
         @Expect(edgesToRender[0].edge.y.getOrThrow(), -28.0)
         @Expect(edgesToRender[0].edge.label.getOrThrow(), "loop")
@@ -74,10 +78,15 @@ class MermaidDagreLayoutTests {
         graph.setNode("A---A---1", DagreNode("A---A---1", x: Some(80.0), y: Some(5.0)))
         graph.setNode("A---A---2", DagreNode("A---A---2", x: Some(80.0), y: Some(15.0)))
 
-        let originalEdge = DagreEdge("A-A", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"), arrowTypeEnd: Some("normal"))
-        let segment1 = DagreEdge("A-cyclic-special-1", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"), arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 0)), originalEdge: Some(originalEdge))
-        let segmentMid = DagreEdge("A-cyclic-special-mid", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"), arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 1)), originalEdge: Some(originalEdge), width: Some(20.0), height: Some(10.0))
-        let segment2 = DagreEdge("A-cyclic-special-2", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"), arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 2)), originalEdge: Some(originalEdge))
+        let originalEdge = DagreEdge("A-A", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"),
+            arrowTypeEnd: Some("normal"))
+        let segment1 = DagreEdge("A-cyclic-special-1", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"),
+            arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 0)), originalEdge: Some(originalEdge))
+        let segmentMid = DagreEdge("A-cyclic-special-mid", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"),
+            arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 1)), originalEdge: Some(originalEdge),
+            width: Some(20.0), height: Some(10.0))
+        let segment2 = DagreEdge("A-cyclic-special-2", "A", "A", label: Some("loop"), arrowTypeStart: Some("normal"),
+            arrowTypeEnd: Some("normal"), selfLoop: Some(DagreSelfLoop("A-A", 2)), originalEdge: Some(originalEdge))
 
         graph.setEdge("A", "A---A---1", segment1, "A-cyclic-special-0")
         graph.setEdge("A---A---1", "A---A---2", segmentMid, "A-cyclic-special-1")
@@ -85,7 +94,8 @@ class MermaidDagreLayoutTests {
 
         let edgesToRender = getEdgesToRender(graph)
 
-        expectPoints(edgesToRender[0].edge.points, [DagrePoint(20.0, -8.0), DagrePoint(44.0, -8.0), DagrePoint(44.0, 28.0), DagrePoint(20.0, 28.0)])
+        expectPoints(edgesToRender[0].edge.points,
+            [DagrePoint(20.0, -8.0), DagrePoint(44.0, -8.0), DagrePoint(44.0, 28.0), DagrePoint(20.0, 28.0)])
         @Expect(edgesToRender[0].edge.x.getOrThrow(), 58.0)
         @Expect(edgesToRender[0].edge.y.getOrThrow(), 10.0)
     }
@@ -112,9 +122,12 @@ class MermaidDagreLayoutTests {
         graph.setNode("A---A---2", DagreNode("A---A---2"))
 
         let originalEdge = DagreEdge("A-A", "A", "A", label: Some("loop"))
-        let segment1 = DagreEdge("A-cyclic-special-1", "A", "A", label: Some("loop"), selfLoop: Some(DagreSelfLoop("A-A", 0)), originalEdge: Some(originalEdge))
-        let segmentMid = DagreEdge("A-cyclic-special-mid", "A", "A", label: Some("loop"), selfLoop: Some(DagreSelfLoop("A-A", 1)), originalEdge: Some(originalEdge))
-        let segment2 = DagreEdge("A-cyclic-special-2", "A", "A", label: Some("loop"), selfLoop: Some(DagreSelfLoop("A-A", 2)), originalEdge: Some(originalEdge))
+        let segment1 = DagreEdge("A-cyclic-special-1", "A", "A", label: Some("loop"),
+            selfLoop: Some(DagreSelfLoop("A-A", 0)), originalEdge: Some(originalEdge))
+        let segmentMid = DagreEdge("A-cyclic-special-mid", "A", "A", label: Some("loop"),
+            selfLoop: Some(DagreSelfLoop("A-A", 1)), originalEdge: Some(originalEdge))
+        let segment2 = DagreEdge("A-cyclic-special-2", "A", "A", label: Some("loop"),
+            selfLoop: Some(DagreSelfLoop("A-A", 2)), originalEdge: Some(originalEdge))
 
         graph.setEdge("A", "A---A---1", segment1, "A-cyclic-special-0")
         graph.setEdge("A---A---1", "A---A---2", segmentMid, "A-cyclic-special-1")
@@ -158,7 +171,8 @@ class MermaidDagreGeometryTests {
 
     @TestCase
     func intersectionCase2LeftEdgeOfBox() {
-        let node = DagreNode("node", x: Some(100.23046875), y: Some(176.75), width: Some(184.4609375), height: Some(337.5))
+        let node = DagreNode("node", x: Some(100.23046875), y: Some(176.75), width: Some(184.4609375),
+            height: Some(337.5))
         let actual = intersection(node, DagrePoint(310.2578125, 169.88002060631462), DagrePoint(127.96875, 100.0))
         expectClose(actual.x, 192.4609375)
         expectClose(actual.y, 145.15711441743503)
@@ -224,7 +238,8 @@ class MermaidDagreGeometryTests {
     @TestCase
     func cutPathAtIntersectStopsPathOnBoundaryLikeDagreWrapper() {
         let node = DagreNode("node", x: Some(100.0), y: Some(100.0), width: Some(80.0), height: Some(40.0))
-        let cut = cutPathAtIntersect([DagrePoint(200.0, 100.0), DagrePoint(120.0, 100.0), DagrePoint(100.0, 100.0)], node)
+        let cut = cutPathAtIntersect([DagrePoint(200.0, 100.0), DagrePoint(120.0, 100.0), DagrePoint(100.0, 100.0)],
+            node)
         @Expect(cut.size, 1)
         expectClose(cut[0].x, 140.0)
         expectClose(cut[0].y, 100.0)
@@ -586,7 +601,8 @@ class MermaidGraphlibTests {
 
     @TestCase
     func buildsAdjustedDagreGraphFromParsedFlowchartSubgraphs() {
-        let parsed = FlowchartParser().parse("""
+        let parsed = FlowchartParser().parse(
+            """
 flowchart TB
 subgraph A
   direction RL
@@ -630,7 +646,8 @@ C --> C
         @Expect(graph.edges()[2].edge.selfLoop.getOrThrow().order, 2)
         let renderEdges = getEdgesToRender(graph)
         @Expect(renderEdges.size, 1)
-        @Expect(renderEdges[0].edge.id, "L_C_C")
+        @Expect(renderEdges[0].edge.id, "L_C_C_0")
+        @Expect(parsed.diagram.edges[0].facts.isUserDefinedId, false)
         @Expect(renderEdges[0].edge.selfLoop.isNone(), true)
     }
 

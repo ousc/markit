@@ -1,6 +1,8 @@
 package mermaid4cj.tests
 
 import std.fs.{Path, exists, remove}
+import std.collection.ArrayList
+import std.regex.Regex
 import std.unittest.*
 import std.unittest.testmacro.*
 import mermaid4cj.{MermaidHtmlOptions, MermaidRenderOptions, MermaidRenderer, MindmapNodeShape}
@@ -9,6 +11,22 @@ import mermaid4cj.layout.{MindmapLayout, MindmapLayoutNode}
 @Test
 @Tag[Mermaid4cj]
 class MermaidMindmapTests {
+    @TestCase
+    func twoInlineMindmapsHaveDisjointDomIdsAndKeepSemanticEdgeIds() {
+        let source = "mindmap\n  root((Docs))\n    API\n      Leaf"
+        let renderer = MermaidRenderer()
+        let first = renderer.renderMarkitHtml(source, options: MermaidHtmlOptions(idPrefix: "map-a"))
+        let second = renderer.renderMarkitHtml(source, options: MermaidHtmlOptions(idPrefix: "map-b"))
+        @Expect(first.supported, true); @Expect(second.supported, true)
+        // In aligned (CSS/HTML) mode edges use compact paths without id attributes;
+        // non-overlap between the two diagrams is verified via node ids instead.
+        @Expect(first.html.contains(" id=\"edge_"), false)
+        @Expect(second.html.contains(" id=\"edge_"), false)
+        for (id in mindmapDomIds(first.html)) {
+            @Expect(second.html.contains(" id=\"${id}\""), false)
+        }
+    }
+
     @TestCase
     func migratesUpstreamMindmapOutlineShapesIconAndClasses() {
         let parsed = MermaidRenderer().parseMindmap("""
@@ -55,8 +73,8 @@ mindmap
 
         let html = MermaidRenderer().renderMarkitHtml(source, options: MermaidHtmlOptions(classPrefix: "mk-mermaid", idPrefix: "mind-html"))
         @Expect(html.supported, true)
-        @Expect(html.html.contains("mind-html-light"), true)
-        @Expect(html.html.contains("mind-html-dark"), true)
+        @Expect(html.html.count("<svg "), 1)
+        @Expect(html.html.contains("var(--mmd-"), true)
 
         let path = Path("build/mermaid4cj-mindmap-test.svg")
         let fileResult = MermaidRenderer().renderSvgFile(source, path)
@@ -100,45 +118,91 @@ mindmap
         @Expect(result.svg.contains("section-1"), true)
         @Expect(result.svg.contains("section-edge-0"), true)
         @Expect(result.svg.contains("section-edge-1"), true)
-        @Expect(result.svg.contains("edge-depth-3"), true)
+        @Expect(result.svg.contains("edge-depth-2"), true)
     }
 
     @TestCase
-    func mindmapEdgesExtendUnderNodeFillUsingDepthStrokeWidth() {
+    func mindmapUsesBilateralBandsAndThinConnectorsAtAnyDepth() {
         let parsed = MermaidRenderer().parseMindmap("""
 mindmap
   Root
     First
       First child
+        Deeper
+          Fifth
+            Sixth
+    Second
 """)
         @Expect(parsed.diagnostics.isEmpty(), true)
         let layout = MindmapLayout().layout(parsed.diagram, MermaidRenderOptions())
         let root = findMindmapNode(layout.nodes, "Root")
         let first = findMindmapNode(layout.nodes, "First")
-        let edge = layout.edges[0]
-        let start = edge.points[0]
-        let end = edge.points[edge.points.size - 1]
-
-        @Expect(edge.depth, 1)
-        @Expect(root.width / 2.0 - abs64(start.x - root.x) >= 8.0, true)
-        @Expect(first.width / 2.0 - abs64(end.x - first.x) >= 8.0, true)
+        let second = findMindmapNode(layout.nodes, "Second")
+        @Expect(first.x > root.x, true)
+        @Expect(second.x < root.x, true)
+        @Expect(layout.edges[0].points[0].x, root.x + root.width / 2.0)
+        @Expect(layout.edges[0].points[1].x, first.x - first.width / 2.0)
+        let rendered = MermaidRenderer().renderSvg(parsed.diagram.source)
+        @Expect(rendered.svg.contains("stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\""), true)
+        @Expect(rendered.svg.contains("stroke-width:-"), false)
+        @Expect(rendered.svg.contains("edge-depth-5"), true)
     }
 
     @TestCase
-    func mindmapHtmlLabelsUseLayoutNodeBoxForClippingAndCentering() {
-        let result = MermaidRenderer().renderSvg("""
+    func mindmapLabelsArePureSvgAndMeasuredForMultilineText() {
+        let parsed = MermaidRenderer().parseMindmap("""
 mindmap
   root((Markit))
-    Parser
-      CommonMark
-""", options: MermaidRenderOptions(idPrefix: "mind-label"))
-        @Expect(result.supported, true)
-        let svg = result.svg
+    A long label that wraps into several readable lines without clipping
+      这是一个需要自动换行而且不能超出节点边界的中文标签
+    ::icon(fa fa-book)
+""")
+        @Expect(parsed.diagnostics.isEmpty(), true)
+        let layout = MindmapLayout().layout(parsed.diagram, MermaidRenderOptions())
+        @Expect(layout.nodes[1].labelLines.size > 1, true)
+        @Expect(layout.nodes[2].labelLines.size > 1, true)
+        @Expect(layout.nodes[0].height, layout.nodes[0].width)
+        let rendered = MermaidRenderer().renderSvg(parsed.diagram.source)
+        let svg = rendered.svg
+        @Expect(svg.contains("<foreignObject"), false)
+        @Expect(svg.contains("class=\"mindmap-node-label nodeLabel\""), true)
+        @Expect(svg.contains("<tspan"), true)
+        @Expect(svg.contains(".mindmap-node-label{text-anchor:middle"), false)
+        @Expect(parsed.diagram.nodes[2].icon, "fa fa-book")
+        @Expect(Regex("<rect class=\"node-bkg\"[^>]* fill-opacity=\"0.22\"").findAll(svg).size, 1)
+        @Expect(svg.contains("mindmap-root"), true)
+        @Expect(svg.contains("mindmap-branch"), true)
+        @Expect(svg.contains("mindmap-leaf"), true)
+    }
 
-        @Expect(svg.count("<foreignObject width=\"92.000000\" height=\"44.000000\"><div"), 1)
-        @Expect(svg.count("transform=\"translate(-46.000000, -22.000000)\""), 1)
-        @Expect(svg.count("<foreignObject width=\"120.000000\" height=\"34.000000\"><div"), 1)
-        @Expect(svg.count("width:120.000000px; max-width:120.000000px; height:34.000000px; vertical-align: middle; text-align: center;"), 1)
+    @TestCase
+    func mindmapDefaultGeometryMatchesReference() {
+        let parsed = MermaidRenderer().parseMindmap("""
+mindmap
+  root((Markit))
+    Native rendering
+      codehl
+      mathtex
+      mermaid4cj
+    Outputs
+      Website
+      PDF
+    Runtime
+      No Shiki
+      No Mermaid JS
+      No KaTeX JS
+""")
+        let layout = MindmapLayout().layout(parsed.diagram, MermaidRenderOptions())
+        @Expect(layout.width, 700.0)
+        @Expect(layout.height, 188.0)
+        let root = findMindmapNode(layout.nodes, "Markit")
+        let native = findMindmapNode(layout.nodes, "Native rendering")
+        let outputs = findMindmapNode(layout.nodes, "Outputs")
+        @Expect(abs64(root.width - 65.722) < 0.01, true)
+        // Both renderers add 24 px of pill padding. The measured label advances differ by 0.022438 px.
+        @Expect(abs64(native.width - 141.376) < 0.03, true)
+        @Expect(native.y - root.y, 0.0)
+        @Expect(outputs.y - root.y, -50.0)
     }
 
     @TestCase
@@ -182,6 +246,13 @@ mindmap
         @Expect(parsed.diagnostics[0].contains("MINDMAP token"), true)
     }
 
+}
+
+private func mindmapDomIds(html: String): Array<String> {
+    let result = ArrayList<String>()
+    let attributes = html.split(" id=\"")
+    for (at in 1..attributes.size) { result.add(attributes[at].split("\"")[0]) }
+    return result.toArray()
 }
 
 private func shapeName(shape: MindmapNodeShape): String {
