@@ -247,7 +247,7 @@ English
             "     :::zh\n     你好世界\n     :::\n",
             { result: ParseModeResult =>
                 AstTestKit.expectNoNode(result.root, "I18nBlockNode")
-                @Expect(result.html, "<p>:::zh\n你好世界\n:::</p>")
+                @Expect(result.html, "<pre><code> :::zh\n 你好世界\n :::\n</code></pre>")
             }
         )
     }

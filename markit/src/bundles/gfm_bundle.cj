@@ -1,5 +1,6 @@
 package markit.bundles
 
+import markit.plugins.gfm.inline.emoji.EmojiPlugin
 import markit.core.plugin.{Bundle, Plugin}
 import markit.plugins.anchor.{AutoAnchorConfig, AutoAnchorPlugin}
 import markit.plugins.commonmark.block.html_block.{HtmlBlockConfig, HTMLBlockPlugin}
@@ -18,6 +19,7 @@ import markit.plugins.gfm.inline.relaxed_emphasis.RelaxedEmphasisPlugin
 import markit.plugins.gfm.inline.strikethrough.StrikethroughPlugin
 import markit.plugins.standard.block.blockquote.BlockquotePlugin
 import markit.plugins.standard.block.divider.DividerPlugin
+import markit.plugins.standard.block.indented_code_block.IndentedCodeBlockPlugin
 import markit.plugins.standard.block.fenced_code_block.{FencedCodeBlockConfig, FencedCodeBlockPlugin}
 import markit.plugins.standard.block.heading.{HeadingClosableConfig, HeadingNumberingConfig, HeadingPlugin, HeadingSlugConfig}
 import markit.plugins.standard.block.list.{ListConfig, ListPlugin}
@@ -106,12 +108,14 @@ public class GFMBundle <: Bundle {
                 DividerPlugin(),
                 HTMLBlockPlugin(config: htmlBlockConfig),
                 MathBlockPlugin(config: mathBlockConfig),
+                IndentedCodeBlockPlugin(),
                 FencedCodeBlockPlugin(config: fencedCodeBlockConfig),
                 TaskListPlugin(),
                 AlphabeticListPlugin(),
                 TablePlugin(config: tableConfig),
                 ListPlugin(config: listConfig),
                 InlineCodePlugin(),
+                EmojiPlugin(),
                 CommonMarkAutolinkPlugin(),
                 AutolinkPlugin(),
                 HTMLInlinePlugin(config: htmlInlineTagPairingConfig),

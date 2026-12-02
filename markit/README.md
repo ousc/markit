@@ -4,6 +4,8 @@ Markit is a session-based Markdown engine for Cangjie. It supports batch convers
 
 The [developer documentation](../docs/markit.md) covers the public API, bundles, and plugin development.
 
+Standard and GFM expand GitHub emoji shortcodes such as `:smile:` in prose. Markdown export preserves the alias. Standard, CommonMark, and GFM recognize four-column indented code blocks.
+
 ## Quick Start
 
 ```cangjie

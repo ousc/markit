@@ -45,6 +45,7 @@ StandardMarkdownBundle
 | Blockquote | `>` 引用块 | blockquote block | HTML / Markdown / Typst / JSON |
 | Heading | `#` 到 `######` | heading、slug、编号、折叠配置、heading state | HTML / Markdown / Typst / JSON |
 | Divider | `---`、`***`、`___` | thematic break | HTML / Markdown / Typst / JSON |
+| Indented Code Block | 行首缩进四列 | 原样保留代码中的标记和额外缩进 | HTML / Markdown / Typst / JSON |
 | Fenced Code Block | 三反引号或波浪线代码块 | 语言、行高亮、代码组、代码块 i18n、codehl/mermaid 集成 | HTML / Markdown / Typst / JSON |
 | List | `-`、`*`、`+`、数字有序列表 | ordered/unordered list、嵌套列表 | HTML / Markdown / Typst / JSON |
 | Paragraph | 普通文本段落 | paragraph、soft break | HTML / Markdown / Typst / JSON |
@@ -69,6 +70,7 @@ StandardMarkdownBundle
 
 | 插件 | Markdown 语法 | 主要节点/能力 | 输出 |
 | --- | --- | --- | --- |
+| Emoji | `:smile:`、`:+1:` 等短码 | HTML 和 Typst 输出 Unicode，Markdown 保留输入的别名 | HTML / Markdown / Typst / JSON |
 | Table | pipe table | 对齐、表头、表体、三线表配置 | HTML / Markdown / Typst / JSON |
 | Task List | `- [ ]`、`- [x]` | task checkbox state | HTML / Markdown / Typst / JSON |
 | Alphabetic List | 字母序号列表 | alphabetic ordered list | HTML / Markdown / Typst / JSON |
@@ -93,6 +95,8 @@ StandardMarkdownBundle
 - blockquote
 - heading
 - divider/thematic break
+- indented code block
+- emoji shortcode（Standard 和 GFM 默认启用）
 - fenced code block
 - ordered/unordered list
 - paragraph
@@ -182,6 +186,10 @@ let linkConfig = LinkConfig(
 ```
 
 它适合 CLI 或站点生成器集中注入跨文档信息；parser 自身仍只处理当前文档。
+
+### 表情短码
+
+Standard 和 GFM 内置 `markit.plugins.gfm.inline.emoji.EmojiPlugin`。别名表来自 GitHub gemoji v4.1.0，随库分发。正文中的 `:smile:` 输出 😄，未知短码按原文输出。行内代码、围栏代码和缩进代码中的短码保持原样。
 
 ### Fenced Code Group
 

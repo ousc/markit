@@ -54,7 +54,7 @@ class DividerTests {
     }
 
     @TestCase
-    func dividerAllowsLeadingTrailingWhitespaceAndTabs() {
+    func distinguishesIndentedCodeFromDivider() {
         ParseModeTestKit.assertHtmlAcrossModes(
             { => Markit() },
             "  * * *  \n",
@@ -63,7 +63,7 @@ class DividerTests {
         ParseModeTestKit.assertHtmlAcrossModes(
             { => Markit() },
             "\t---\t\n",
-            "<hr />"
+            "<pre><code>---\t\n</code></pre>"
         )
     }
 

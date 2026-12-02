@@ -11,6 +11,7 @@ import markit.core.block.BlockEditingContext
 import markit.plugins.standard.editing.{StandardBlockRecovery, standardLeafSessionCheckpoint, standardClosedKernelCheckpoint}
 
 public class MathBlockParser <: ContinuationBlockParser {
+    public prop acceptsIndentedStart: Bool { get() { return true } }
     private let facet = MathBlockEditingFacet()
     public func parseIncremental<T>(request: IncrementalParseRequest<T>): T { return request.parseWith(facet) }
     public prop name: String {

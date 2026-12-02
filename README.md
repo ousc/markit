@@ -11,6 +11,7 @@ Markit is a Cangjie toolkit for parsing, rendering, and publishing Markdown. It 
 ## Features
 
 - CommonMark, GFM, i18n, tables, footnotes, references, and TOC support
+- Four-column indented code blocks and Unicode emoji shortcodes such as `:smile:`
 - Website, Markdown, Typst, and PDF output
 - Build-time Cangjie/TextMate code highlighting, TeX math, and Mermaid SVG rendering
 - `serve` command with `live-server`, file watching, and hot reload

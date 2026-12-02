@@ -89,7 +89,7 @@ println(session.toHtml())
 
 | 能力 | 用途 |
 | --- | --- |
-| Standard Markdown | 标题、段落、列表、引用、代码块、链接、图片、粗体、斜体 |
+| Standard Markdown | 标题、段落、列表、引用、围栏和缩进代码块、表情短码、链接、图片、粗体、斜体 |
 | CommonMark | HTML block/inline、entity reference、setext heading、CommonMark autolink |
 | GFM | 表格、任务列表、脚注、删除线、数学公式、裸链接 |
 | i18n | 多语言块和行内内容，按目标语言过滤 |

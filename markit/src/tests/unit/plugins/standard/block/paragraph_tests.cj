@@ -35,20 +35,20 @@ class ParagraphTests {
     }
 
     @TestCase
-    func tabIndentedParagraphIsStillParagraph() {
+    func tabIndentedTextStartsCode() {
         ParseModeTestKit.assertHtmlAcrossModes(
             { => Markit() },
             "\t这是一段中文\n",
-            "<p>这是一段中文</p>"
+            "<pre><code>这是一段中文\n</code></pre>"
         )
     }
 
     @TestCase
-    func mixedIndentationOnlyTrimsTheFront() {
+    func mixedIndentationPreservesExtraSpacesInCode() {
         ParseModeTestKit.assertHtmlAcrossModes(
             { => Markit() },
             " \t Mixed indentation  \n",
-            "<p>Mixed indentation<br /></p>"
+            "<pre><code> Mixed indentation  \n</code></pre>"
         )
     }
 

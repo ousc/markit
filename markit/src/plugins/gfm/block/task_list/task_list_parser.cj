@@ -271,7 +271,7 @@ public class TaskListParser <: ContinuationBlockParser {
             )
         }
 
-        let normalizedDetachedLines = normalizeDetachedLines(detachedLines)
+        let normalizedDetachedLines = normalizeDetachedLines(detachedLines, item.indent + 2)
         if (!normalizedDetachedLines.isEmpty()) {
             for (child in session.parseDetachedLines(normalizedDetachedLines)) {
                 itemNode.addChild(child)
@@ -324,25 +324,8 @@ public class TaskListParser <: ContinuationBlockParser {
         return count >= 3
     }
 
-    private func normalizeDetachedLines(lines: ArrayList<SourceLine>): ArrayList<SourceLine> {
+    private func normalizeDetachedLines(lines: ArrayList<SourceLine>, indentToRemove: Int64): ArrayList<SourceLine> {
         let normalized = ArrayList<SourceLine>()
-        if (lines.isEmpty()) {
-            return normalized
-        }
-
-        var minIndent: ?Int64 = None
-        for (line in lines) {
-            if (line.text.trimAscii().isEmpty()) {
-                continue
-            }
-            let indent = BlockLineUtils.indentationWidth(line.text)
-            minIndent = match (minIndent) {
-                case Some(current) => Some(if (indent < current) { indent } else { current })
-                case None => Some(indent)
-            }
-        }
-
-        let indentToRemove = minIndent ?? 0
         for (line in lines) {
             if (line.text.trimAscii().isEmpty()) {
                 normalized.add(SourceLine("", line.span, terminated: line.terminated))

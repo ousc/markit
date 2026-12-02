@@ -170,6 +170,7 @@ public class Markit {
         let inlineParsers = registry.inlineParsersForEditing()
         let leafParsers = registry.getLeafBlockParsers().toArray()
         let continuationParsers = registry.getContinuationBlockParsers().toArray()
+        for (parser in continuationParsers) { parser.registerEditingCodecs(codec) }
         let paragraphs = ArrayList<ParagraphBlockParser>()
         for (parser in registered.paragraphBlockParsers) {
             paragraphs.add(if (let binding: ParagraphEditingInventoryBinding <- parser) {
