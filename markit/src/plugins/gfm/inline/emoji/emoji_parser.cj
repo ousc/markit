@@ -48,7 +48,7 @@ public class EmojiParser <: StandardInlineFacetBase & InlineParser {
         while (let Some(ch) <- read(end)) {
             if (ch == b':') {
                 let next = end + 1
-                return emojiAliases.get(slice(start + 1, end)).map({ glyph => EmojiSyntax(next, glyph) })
+                return lookupEmoji(slice(start + 1, end)).map({ glyph => EmojiSyntax(next, glyph) })
             }
             if (!(ch >= b'a' && ch <= b'z' || ch >= b'0' && ch <= b'9' || ch == b'_' || ch == b'+' || ch == b'-') || end - start > 40) { break }
             end += 1

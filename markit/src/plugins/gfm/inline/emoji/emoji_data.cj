@@ -1,7 +1,5 @@
 package markit.plugins.gfm.inline.emoji
 
-import std.collection.HashMap
-
 // Alias table from github/gemoji v4.1.0, db/emoji.json.
 // Copyright (c) 2019 GitHub, Inc.
 //
@@ -25,1918 +23,2166 @@ import std.collection.HashMap
 // WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 // OTHER DEALINGS IN THE SOFTWARE.
-internal let emojiAliases = HashMap<String, String>([
-    ("+1", "👍"),
-    ("-1", "👎"),
-    ("100", "💯"),
-    ("1234", "🔢"),
-    ("1st_place_medal", "🥇"),
-    ("2nd_place_medal", "🥈"),
-    ("3rd_place_medal", "🥉"),
-    ("8ball", "🎱"),
-    ("a", "🅰\u{fe0f}"),
-    ("ab", "🆎"),
-    ("abacus", "🧮"),
-    ("abc", "🔤"),
-    ("abcd", "🔡"),
-    ("accept", "🉑"),
-    ("accordion", "🪗"),
-    ("adhesive_bandage", "🩹"),
-    ("adult", "🧑"),
-    ("aerial_tramway", "🚡"),
-    ("afghanistan", "🇦🇫"),
-    ("airplane", "✈\u{fe0f}"),
-    ("aland_islands", "🇦🇽"),
-    ("alarm_clock", "⏰"),
-    ("albania", "🇦🇱"),
-    ("alembic", "⚗\u{fe0f}"),
-    ("algeria", "🇩🇿"),
-    ("alien", "👽"),
-    ("ambulance", "🚑"),
-    ("american_samoa", "🇦🇸"),
-    ("amphora", "🏺"),
-    ("anatomical_heart", "🫀"),
-    ("anchor", "⚓"),
-    ("andorra", "🇦🇩"),
-    ("angel", "👼"),
-    ("anger", "💢"),
-    ("angola", "🇦🇴"),
-    ("angry", "😠"),
-    ("anguilla", "🇦🇮"),
-    ("anguished", "😧"),
-    ("ant", "🐜"),
-    ("antarctica", "🇦🇶"),
-    ("antigua_barbuda", "🇦🇬"),
-    ("apple", "🍎"),
-    ("aquarius", "♒"),
-    ("argentina", "🇦🇷"),
-    ("aries", "♈"),
-    ("armenia", "🇦🇲"),
-    ("arrow_backward", "◀\u{fe0f}"),
-    ("arrow_double_down", "⏬"),
-    ("arrow_double_up", "⏫"),
-    ("arrow_down", "⬇\u{fe0f}"),
-    ("arrow_down_small", "🔽"),
-    ("arrow_forward", "▶\u{fe0f}"),
-    ("arrow_heading_down", "⤵\u{fe0f}"),
-    ("arrow_heading_up", "⤴\u{fe0f}"),
-    ("arrow_left", "⬅\u{fe0f}"),
-    ("arrow_lower_left", "↙\u{fe0f}"),
-    ("arrow_lower_right", "↘\u{fe0f}"),
-    ("arrow_right", "➡\u{fe0f}"),
-    ("arrow_right_hook", "↪\u{fe0f}"),
-    ("arrow_up", "⬆\u{fe0f}"),
-    ("arrow_up_down", "↕\u{fe0f}"),
-    ("arrow_up_small", "🔼"),
-    ("arrow_upper_left", "↖\u{fe0f}"),
-    ("arrow_upper_right", "↗\u{fe0f}"),
-    ("arrows_clockwise", "🔃"),
-    ("arrows_counterclockwise", "🔄"),
-    ("art", "🎨"),
-    ("articulated_lorry", "🚛"),
-    ("artificial_satellite", "🛰\u{fe0f}"),
-    ("artist", "🧑\u{200d}🎨"),
-    ("aruba", "🇦🇼"),
-    ("ascension_island", "🇦🇨"),
-    ("asterisk", "*\u{fe0f}⃣"),
-    ("astonished", "😲"),
-    ("astronaut", "🧑\u{200d}🚀"),
-    ("athletic_shoe", "👟"),
-    ("atm", "🏧"),
-    ("atom_symbol", "⚛\u{fe0f}"),
-    ("australia", "🇦🇺"),
-    ("austria", "🇦🇹"),
-    ("auto_rickshaw", "🛺"),
-    ("avocado", "🥑"),
-    ("axe", "🪓"),
-    ("azerbaijan", "🇦🇿"),
-    ("b", "🅱\u{fe0f}"),
-    ("baby", "👶"),
-    ("baby_bottle", "🍼"),
-    ("baby_chick", "🐤"),
-    ("baby_symbol", "🚼"),
-    ("back", "🔙"),
-    ("bacon", "🥓"),
-    ("badger", "🦡"),
-    ("badminton", "🏸"),
-    ("bagel", "🥯"),
-    ("baggage_claim", "🛄"),
-    ("baguette_bread", "🥖"),
-    ("bahamas", "🇧🇸"),
-    ("bahrain", "🇧🇭"),
-    ("balance_scale", "⚖\u{fe0f}"),
-    ("bald_man", "👨\u{200d}🦲"),
-    ("bald_woman", "👩\u{200d}🦲"),
-    ("ballet_shoes", "🩰"),
-    ("balloon", "🎈"),
-    ("ballot_box", "🗳\u{fe0f}"),
-    ("ballot_box_with_check", "☑\u{fe0f}"),
-    ("bamboo", "🎍"),
-    ("banana", "🍌"),
-    ("bangbang", "‼\u{fe0f}"),
-    ("bangladesh", "🇧🇩"),
-    ("banjo", "🪕"),
-    ("bank", "🏦"),
-    ("bar_chart", "📊"),
-    ("barbados", "🇧🇧"),
-    ("barber", "💈"),
-    ("baseball", "⚾"),
-    ("basket", "🧺"),
-    ("basketball", "🏀"),
-    ("basketball_man", "⛹\u{fe0f}\u{200d}♂\u{fe0f}"),
-    ("basketball_woman", "⛹\u{fe0f}\u{200d}♀\u{fe0f}"),
-    ("bat", "🦇"),
-    ("bath", "🛀"),
-    ("bathtub", "🛁"),
-    ("battery", "🔋"),
-    ("beach_umbrella", "🏖\u{fe0f}"),
-    ("beans", "🫘"),
-    ("bear", "🐻"),
-    ("bearded_person", "🧔"),
-    ("beaver", "🦫"),
-    ("bed", "🛏\u{fe0f}"),
-    ("bee", "🐝"),
-    ("beer", "🍺"),
-    ("beers", "🍻"),
-    ("beetle", "🪲"),
-    ("beginner", "🔰"),
-    ("belarus", "🇧🇾"),
-    ("belgium", "🇧🇪"),
-    ("belize", "🇧🇿"),
-    ("bell", "🔔"),
-    ("bell_pepper", "🫑"),
-    ("bellhop_bell", "🛎\u{fe0f}"),
-    ("benin", "🇧🇯"),
-    ("bento", "🍱"),
-    ("bermuda", "🇧🇲"),
-    ("beverage_box", "🧃"),
-    ("bhutan", "🇧🇹"),
-    ("bicyclist", "🚴"),
-    ("bike", "🚲"),
-    ("biking_man", "🚴\u{200d}♂\u{fe0f}"),
-    ("biking_woman", "🚴\u{200d}♀\u{fe0f}"),
-    ("bikini", "👙"),
-    ("billed_cap", "🧢"),
-    ("biohazard", "☣\u{fe0f}"),
-    ("bird", "🐦"),
-    ("birthday", "🎂"),
-    ("bison", "🦬"),
-    ("biting_lip", "🫦"),
-    ("black_bird", "🐦\u{200d}⬛"),
-    ("black_cat", "🐈\u{200d}⬛"),
-    ("black_circle", "⚫"),
-    ("black_flag", "🏴"),
-    ("black_heart", "🖤"),
-    ("black_joker", "🃏"),
-    ("black_large_square", "⬛"),
-    ("black_medium_small_square", "◾"),
-    ("black_medium_square", "◼\u{fe0f}"),
-    ("black_nib", "✒\u{fe0f}"),
-    ("black_small_square", "▪\u{fe0f}"),
-    ("black_square_button", "🔲"),
-    ("blond_haired_man", "👱\u{200d}♂\u{fe0f}"),
-    ("blond_haired_person", "👱"),
-    ("blond_haired_woman", "👱\u{200d}♀\u{fe0f}"),
-    ("blonde_woman", "👱\u{200d}♀\u{fe0f}"),
-    ("blossom", "🌼"),
-    ("blowfish", "🐡"),
-    ("blue_book", "📘"),
-    ("blue_car", "🚙"),
-    ("blue_heart", "💙"),
-    ("blue_square", "🟦"),
-    ("blueberries", "🫐"),
-    ("blush", "😊"),
-    ("boar", "🐗"),
-    ("boat", "⛵"),
-    ("bolivia", "🇧🇴"),
-    ("bomb", "💣"),
-    ("bone", "🦴"),
-    ("book", "📖"),
-    ("bookmark", "🔖"),
-    ("bookmark_tabs", "📑"),
-    ("books", "📚"),
-    ("boom", "💥"),
-    ("boomerang", "🪃"),
-    ("boot", "👢"),
-    ("bosnia_herzegovina", "🇧🇦"),
-    ("botswana", "🇧🇼"),
-    ("bouncing_ball_man", "⛹\u{fe0f}\u{200d}♂\u{fe0f}"),
-    ("bouncing_ball_person", "⛹\u{fe0f}"),
-    ("bouncing_ball_woman", "⛹\u{fe0f}\u{200d}♀\u{fe0f}"),
-    ("bouquet", "💐"),
-    ("bouvet_island", "🇧🇻"),
-    ("bow", "🙇"),
-    ("bow_and_arrow", "🏹"),
-    ("bowing_man", "🙇\u{200d}♂\u{fe0f}"),
-    ("bowing_woman", "🙇\u{200d}♀\u{fe0f}"),
-    ("bowl_with_spoon", "🥣"),
-    ("bowling", "🎳"),
-    ("boxing_glove", "🥊"),
-    ("boy", "👦"),
-    ("brain", "🧠"),
-    ("brazil", "🇧🇷"),
-    ("bread", "🍞"),
-    ("breast_feeding", "🤱"),
-    ("bricks", "🧱"),
-    ("bride_with_veil", "👰\u{200d}♀\u{fe0f}"),
-    ("bridge_at_night", "🌉"),
-    ("briefcase", "💼"),
-    ("british_indian_ocean_territory", "🇮🇴"),
-    ("british_virgin_islands", "🇻🇬"),
-    ("broccoli", "🥦"),
-    ("broken_heart", "💔"),
-    ("broom", "🧹"),
-    ("brown_circle", "🟤"),
-    ("brown_heart", "🤎"),
-    ("brown_square", "🟫"),
-    ("brunei", "🇧🇳"),
-    ("bubble_tea", "🧋"),
-    ("bubbles", "🫧"),
-    ("bucket", "🪣"),
-    ("bug", "🐛"),
-    ("building_construction", "🏗\u{fe0f}"),
-    ("bulb", "💡"),
-    ("bulgaria", "🇧🇬"),
-    ("bullettrain_front", "🚅"),
-    ("bullettrain_side", "🚄"),
-    ("burkina_faso", "🇧🇫"),
-    ("burrito", "🌯"),
-    ("burundi", "🇧🇮"),
-    ("bus", "🚌"),
-    ("business_suit_levitating", "🕴\u{fe0f}"),
-    ("busstop", "🚏"),
-    ("bust_in_silhouette", "👤"),
-    ("busts_in_silhouette", "👥"),
-    ("butter", "🧈"),
-    ("butterfly", "🦋"),
-    ("cactus", "🌵"),
-    ("cake", "🍰"),
-    ("calendar", "📆"),
-    ("call_me_hand", "🤙"),
-    ("calling", "📲"),
-    ("cambodia", "🇰🇭"),
-    ("camel", "🐫"),
-    ("camera", "📷"),
-    ("camera_flash", "📸"),
-    ("cameroon", "🇨🇲"),
-    ("camping", "🏕\u{fe0f}"),
-    ("canada", "🇨🇦"),
-    ("canary_islands", "🇮🇨"),
-    ("cancer", "♋"),
-    ("candle", "🕯\u{fe0f}"),
-    ("candy", "🍬"),
-    ("canned_food", "🥫"),
-    ("canoe", "🛶"),
-    ("cape_verde", "🇨🇻"),
-    ("capital_abcd", "🔠"),
-    ("capricorn", "♑"),
-    ("car", "🚗"),
-    ("card_file_box", "🗃\u{fe0f}"),
-    ("card_index", "📇"),
-    ("card_index_dividers", "🗂\u{fe0f}"),
-    ("caribbean_netherlands", "🇧🇶"),
-    ("carousel_horse", "🎠"),
-    ("carpentry_saw", "🪚"),
-    ("carrot", "🥕"),
-    ("cartwheeling", "🤸"),
-    ("cat", "🐱"),
-    ("cat2", "🐈"),
-    ("cayman_islands", "🇰🇾"),
-    ("cd", "💿"),
-    ("central_african_republic", "🇨🇫"),
-    ("ceuta_melilla", "🇪🇦"),
-    ("chad", "🇹🇩"),
-    ("chains", "⛓\u{fe0f}"),
-    ("chair", "🪑"),
-    ("champagne", "🍾"),
-    ("chart", "💹"),
-    ("chart_with_downwards_trend", "📉"),
-    ("chart_with_upwards_trend", "📈"),
-    ("checkered_flag", "🏁"),
-    ("cheese", "🧀"),
-    ("cherries", "🍒"),
-    ("cherry_blossom", "🌸"),
-    ("chess_pawn", "♟\u{fe0f}"),
-    ("chestnut", "🌰"),
-    ("chicken", "🐔"),
-    ("child", "🧒"),
-    ("children_crossing", "🚸"),
-    ("chile", "🇨🇱"),
-    ("chipmunk", "🐿\u{fe0f}"),
-    ("chocolate_bar", "🍫"),
-    ("chopsticks", "🥢"),
-    ("christmas_island", "🇨🇽"),
-    ("christmas_tree", "🎄"),
-    ("church", "⛪"),
-    ("cinema", "🎦"),
-    ("circus_tent", "🎪"),
-    ("city_sunrise", "🌇"),
-    ("city_sunset", "🌆"),
-    ("cityscape", "🏙\u{fe0f}"),
-    ("cl", "🆑"),
-    ("clamp", "🗜\u{fe0f}"),
-    ("clap", "👏"),
-    ("clapper", "🎬"),
-    ("classical_building", "🏛\u{fe0f}"),
-    ("climbing", "🧗"),
-    ("climbing_man", "🧗\u{200d}♂\u{fe0f}"),
-    ("climbing_woman", "🧗\u{200d}♀\u{fe0f}"),
-    ("clinking_glasses", "🥂"),
-    ("clipboard", "📋"),
-    ("clipperton_island", "🇨🇵"),
-    ("clock1", "🕐"),
-    ("clock10", "🕙"),
-    ("clock1030", "🕥"),
-    ("clock11", "🕚"),
-    ("clock1130", "🕦"),
-    ("clock12", "🕛"),
-    ("clock1230", "🕧"),
-    ("clock130", "🕜"),
-    ("clock2", "🕑"),
-    ("clock230", "🕝"),
-    ("clock3", "🕒"),
-    ("clock330", "🕞"),
-    ("clock4", "🕓"),
-    ("clock430", "🕟"),
-    ("clock5", "🕔"),
-    ("clock530", "🕠"),
-    ("clock6", "🕕"),
-    ("clock630", "🕡"),
-    ("clock7", "🕖"),
-    ("clock730", "🕢"),
-    ("clock8", "🕗"),
-    ("clock830", "🕣"),
-    ("clock9", "🕘"),
-    ("clock930", "🕤"),
-    ("closed_book", "📕"),
-    ("closed_lock_with_key", "🔐"),
-    ("closed_umbrella", "🌂"),
-    ("cloud", "☁\u{fe0f}"),
-    ("cloud_with_lightning", "🌩\u{fe0f}"),
-    ("cloud_with_lightning_and_rain", "⛈\u{fe0f}"),
-    ("cloud_with_rain", "🌧\u{fe0f}"),
-    ("cloud_with_snow", "🌨\u{fe0f}"),
-    ("clown_face", "🤡"),
-    ("clubs", "♣\u{fe0f}"),
-    ("cn", "🇨🇳"),
-    ("coat", "🧥"),
-    ("cockroach", "🪳"),
-    ("cocktail", "🍸"),
-    ("coconut", "🥥"),
-    ("cocos_islands", "🇨🇨"),
-    ("coffee", "☕"),
-    ("coffin", "⚰\u{fe0f}"),
-    ("coin", "🪙"),
-    ("cold_face", "🥶"),
-    ("cold_sweat", "😰"),
-    ("collision", "💥"),
-    ("colombia", "🇨🇴"),
-    ("comet", "☄\u{fe0f}"),
-    ("comoros", "🇰🇲"),
-    ("compass", "🧭"),
-    ("computer", "💻"),
-    ("computer_mouse", "🖱\u{fe0f}"),
-    ("confetti_ball", "🎊"),
-    ("confounded", "😖"),
-    ("confused", "😕"),
-    ("congo_brazzaville", "🇨🇬"),
-    ("congo_kinshasa", "🇨🇩"),
-    ("congratulations", "㊗\u{fe0f}"),
-    ("construction", "🚧"),
-    ("construction_worker", "👷"),
-    ("construction_worker_man", "👷\u{200d}♂\u{fe0f}"),
-    ("construction_worker_woman", "👷\u{200d}♀\u{fe0f}"),
-    ("control_knobs", "🎛\u{fe0f}"),
-    ("convenience_store", "🏪"),
-    ("cook", "🧑\u{200d}🍳"),
-    ("cook_islands", "🇨🇰"),
-    ("cookie", "🍪"),
-    ("cool", "🆒"),
-    ("cop", "👮"),
-    ("copyright", "©\u{fe0f}"),
-    ("coral", "🪸"),
-    ("corn", "🌽"),
-    ("costa_rica", "🇨🇷"),
-    ("cote_divoire", "🇨🇮"),
-    ("couch_and_lamp", "🛋\u{fe0f}"),
-    ("couple", "👫"),
-    ("couple_with_heart", "💑"),
-    ("couple_with_heart_man_man", "👨\u{200d}❤\u{fe0f}\u{200d}👨"),
-    ("couple_with_heart_woman_man", "👩\u{200d}❤\u{fe0f}\u{200d}👨"),
-    ("couple_with_heart_woman_woman", "👩\u{200d}❤\u{fe0f}\u{200d}👩"),
-    ("couplekiss", "💏"),
-    ("couplekiss_man_man", "👨\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨"),
-    ("couplekiss_man_woman", "👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨"),
-    ("couplekiss_woman_woman", "👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👩"),
-    ("cow", "🐮"),
-    ("cow2", "🐄"),
-    ("cowboy_hat_face", "🤠"),
-    ("crab", "🦀"),
-    ("crayon", "🖍\u{fe0f}"),
-    ("credit_card", "💳"),
-    ("crescent_moon", "🌙"),
-    ("cricket", "🦗"),
-    ("cricket_game", "🏏"),
-    ("croatia", "🇭🇷"),
-    ("crocodile", "🐊"),
-    ("croissant", "🥐"),
-    ("crossed_fingers", "🤞"),
-    ("crossed_flags", "🎌"),
-    ("crossed_swords", "⚔\u{fe0f}"),
-    ("crown", "👑"),
-    ("crutch", "🩼"),
-    ("cry", "😢"),
-    ("crying_cat_face", "😿"),
-    ("crystal_ball", "🔮"),
-    ("cuba", "🇨🇺"),
-    ("cucumber", "🥒"),
-    ("cup_with_straw", "🥤"),
-    ("cupcake", "🧁"),
-    ("cupid", "💘"),
-    ("curacao", "🇨🇼"),
-    ("curling_stone", "🥌"),
-    ("curly_haired_man", "👨\u{200d}🦱"),
-    ("curly_haired_woman", "👩\u{200d}🦱"),
-    ("curly_loop", "➰"),
-    ("currency_exchange", "💱"),
-    ("curry", "🍛"),
-    ("cursing_face", "🤬"),
-    ("custard", "🍮"),
-    ("customs", "🛃"),
-    ("cut_of_meat", "🥩"),
-    ("cyclone", "🌀"),
-    ("cyprus", "🇨🇾"),
-    ("czech_republic", "🇨🇿"),
-    ("dagger", "🗡\u{fe0f}"),
-    ("dancer", "💃"),
-    ("dancers", "👯"),
-    ("dancing_men", "👯\u{200d}♂\u{fe0f}"),
-    ("dancing_women", "👯\u{200d}♀\u{fe0f}"),
-    ("dango", "🍡"),
-    ("dark_sunglasses", "🕶\u{fe0f}"),
-    ("dart", "🎯"),
-    ("dash", "💨"),
-    ("date", "📅"),
-    ("de", "🇩🇪"),
-    ("deaf_man", "🧏\u{200d}♂\u{fe0f}"),
-    ("deaf_person", "🧏"),
-    ("deaf_woman", "🧏\u{200d}♀\u{fe0f}"),
-    ("deciduous_tree", "🌳"),
-    ("deer", "🦌"),
-    ("denmark", "🇩🇰"),
-    ("department_store", "🏬"),
-    ("derelict_house", "🏚\u{fe0f}"),
-    ("desert", "🏜\u{fe0f}"),
-    ("desert_island", "🏝\u{fe0f}"),
-    ("desktop_computer", "🖥\u{fe0f}"),
-    ("detective", "🕵\u{fe0f}"),
-    ("diamond_shape_with_a_dot_inside", "💠"),
-    ("diamonds", "♦\u{fe0f}"),
-    ("diego_garcia", "🇩🇬"),
-    ("disappointed", "😞"),
-    ("disappointed_relieved", "😥"),
-    ("disguised_face", "🥸"),
-    ("diving_mask", "🤿"),
-    ("diya_lamp", "🪔"),
-    ("dizzy", "💫"),
-    ("dizzy_face", "😵"),
-    ("djibouti", "🇩🇯"),
-    ("dna", "🧬"),
-    ("do_not_litter", "🚯"),
-    ("dodo", "🦤"),
-    ("dog", "🐶"),
-    ("dog2", "🐕"),
-    ("dollar", "💵"),
-    ("dolls", "🎎"),
-    ("dolphin", "🐬"),
-    ("dominica", "🇩🇲"),
-    ("dominican_republic", "🇩🇴"),
-    ("donkey", "🫏"),
-    ("door", "🚪"),
-    ("dotted_line_face", "🫥"),
-    ("doughnut", "🍩"),
-    ("dove", "🕊\u{fe0f}"),
-    ("dragon", "🐉"),
-    ("dragon_face", "🐲"),
-    ("dress", "👗"),
-    ("dromedary_camel", "🐪"),
-    ("drooling_face", "🤤"),
-    ("drop_of_blood", "🩸"),
-    ("droplet", "💧"),
-    ("drum", "🥁"),
-    ("duck", "🦆"),
-    ("dumpling", "🥟"),
-    ("dvd", "📀"),
-    ("e-mail", "📧"),
-    ("eagle", "🦅"),
-    ("ear", "👂"),
-    ("ear_of_rice", "🌾"),
-    ("ear_with_hearing_aid", "🦻"),
-    ("earth_africa", "🌍"),
-    ("earth_americas", "🌎"),
-    ("earth_asia", "🌏"),
-    ("ecuador", "🇪🇨"),
-    ("egg", "🥚"),
-    ("eggplant", "🍆"),
-    ("egypt", "🇪🇬"),
-    ("eight", "8\u{fe0f}⃣"),
-    ("eight_pointed_black_star", "✴\u{fe0f}"),
-    ("eight_spoked_asterisk", "✳\u{fe0f}"),
-    ("eject_button", "⏏\u{fe0f}"),
-    ("el_salvador", "🇸🇻"),
-    ("electric_plug", "🔌"),
-    ("elephant", "🐘"),
-    ("elevator", "🛗"),
-    ("elf", "🧝"),
-    ("elf_man", "🧝\u{200d}♂\u{fe0f}"),
-    ("elf_woman", "🧝\u{200d}♀\u{fe0f}"),
-    ("email", "📧"),
-    ("empty_nest", "🪹"),
-    ("end", "🔚"),
-    ("england", "🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}"),
-    ("envelope", "✉\u{fe0f}"),
-    ("envelope_with_arrow", "📩"),
-    ("equatorial_guinea", "🇬🇶"),
-    ("eritrea", "🇪🇷"),
-    ("es", "🇪🇸"),
-    ("estonia", "🇪🇪"),
-    ("ethiopia", "🇪🇹"),
-    ("eu", "🇪🇺"),
-    ("euro", "💶"),
-    ("european_castle", "🏰"),
-    ("european_post_office", "🏤"),
-    ("european_union", "🇪🇺"),
-    ("evergreen_tree", "🌲"),
-    ("exclamation", "❗"),
-    ("exploding_head", "🤯"),
-    ("expressionless", "😑"),
-    ("eye", "👁\u{fe0f}"),
-    ("eye_speech_bubble", "👁\u{fe0f}\u{200d}🗨\u{fe0f}"),
-    ("eyeglasses", "👓"),
-    ("eyes", "👀"),
-    ("face_exhaling", "😮\u{200d}💨"),
-    ("face_holding_back_tears", "🥹"),
-    ("face_in_clouds", "😶\u{200d}🌫\u{fe0f}"),
-    ("face_with_diagonal_mouth", "🫤"),
-    ("face_with_head_bandage", "🤕"),
-    ("face_with_open_eyes_and_hand_over_mouth", "🫢"),
-    ("face_with_peeking_eye", "🫣"),
-    ("face_with_spiral_eyes", "😵\u{200d}💫"),
-    ("face_with_thermometer", "🤒"),
-    ("facepalm", "🤦"),
-    ("facepunch", "👊"),
-    ("factory", "🏭"),
-    ("factory_worker", "🧑\u{200d}🏭"),
-    ("fairy", "🧚"),
-    ("fairy_man", "🧚\u{200d}♂\u{fe0f}"),
-    ("fairy_woman", "🧚\u{200d}♀\u{fe0f}"),
-    ("falafel", "🧆"),
-    ("falkland_islands", "🇫🇰"),
-    ("fallen_leaf", "🍂"),
-    ("family", "👪"),
-    ("family_man_boy", "👨\u{200d}👦"),
-    ("family_man_boy_boy", "👨\u{200d}👦\u{200d}👦"),
-    ("family_man_girl", "👨\u{200d}👧"),
-    ("family_man_girl_boy", "👨\u{200d}👧\u{200d}👦"),
-    ("family_man_girl_girl", "👨\u{200d}👧\u{200d}👧"),
-    ("family_man_man_boy", "👨\u{200d}👨\u{200d}👦"),
-    ("family_man_man_boy_boy", "👨\u{200d}👨\u{200d}👦\u{200d}👦"),
-    ("family_man_man_girl", "👨\u{200d}👨\u{200d}👧"),
-    ("family_man_man_girl_boy", "👨\u{200d}👨\u{200d}👧\u{200d}👦"),
-    ("family_man_man_girl_girl", "👨\u{200d}👨\u{200d}👧\u{200d}👧"),
-    ("family_man_woman_boy", "👨\u{200d}👩\u{200d}👦"),
-    ("family_man_woman_boy_boy", "👨\u{200d}👩\u{200d}👦\u{200d}👦"),
-    ("family_man_woman_girl", "👨\u{200d}👩\u{200d}👧"),
-    ("family_man_woman_girl_boy", "👨\u{200d}👩\u{200d}👧\u{200d}👦"),
-    ("family_man_woman_girl_girl", "👨\u{200d}👩\u{200d}👧\u{200d}👧"),
-    ("family_woman_boy", "👩\u{200d}👦"),
-    ("family_woman_boy_boy", "👩\u{200d}👦\u{200d}👦"),
-    ("family_woman_girl", "👩\u{200d}👧"),
-    ("family_woman_girl_boy", "👩\u{200d}👧\u{200d}👦"),
-    ("family_woman_girl_girl", "👩\u{200d}👧\u{200d}👧"),
-    ("family_woman_woman_boy", "👩\u{200d}👩\u{200d}👦"),
-    ("family_woman_woman_boy_boy", "👩\u{200d}👩\u{200d}👦\u{200d}👦"),
-    ("family_woman_woman_girl", "👩\u{200d}👩\u{200d}👧"),
-    ("family_woman_woman_girl_boy", "👩\u{200d}👩\u{200d}👧\u{200d}👦"),
-    ("family_woman_woman_girl_girl", "👩\u{200d}👩\u{200d}👧\u{200d}👧"),
-    ("farmer", "🧑\u{200d}🌾"),
-    ("faroe_islands", "🇫🇴"),
-    ("fast_forward", "⏩"),
-    ("fax", "📠"),
-    ("fearful", "😨"),
-    ("feather", "🪶"),
-    ("feet", "🐾"),
-    ("female_detective", "🕵\u{fe0f}\u{200d}♀\u{fe0f}"),
-    ("female_sign", "♀\u{fe0f}"),
-    ("ferris_wheel", "🎡"),
-    ("ferry", "⛴\u{fe0f}"),
-    ("field_hockey", "🏑"),
-    ("fiji", "🇫🇯"),
-    ("file_cabinet", "🗄\u{fe0f}"),
-    ("file_folder", "📁"),
-    ("film_projector", "📽\u{fe0f}"),
-    ("film_strip", "🎞\u{fe0f}"),
-    ("finland", "🇫🇮"),
-    ("fire", "🔥"),
-    ("fire_engine", "🚒"),
-    ("fire_extinguisher", "🧯"),
-    ("firecracker", "🧨"),
-    ("firefighter", "🧑\u{200d}🚒"),
-    ("fireworks", "🎆"),
-    ("first_quarter_moon", "🌓"),
-    ("first_quarter_moon_with_face", "🌛"),
-    ("fish", "🐟"),
-    ("fish_cake", "🍥"),
-    ("fishing_pole_and_fish", "🎣"),
-    ("fist", "✊"),
-    ("fist_left", "🤛"),
-    ("fist_oncoming", "👊"),
-    ("fist_raised", "✊"),
-    ("fist_right", "🤜"),
-    ("five", "5\u{fe0f}⃣"),
-    ("flags", "🎏"),
-    ("flamingo", "🦩"),
-    ("flashlight", "🔦"),
-    ("flat_shoe", "🥿"),
-    ("flatbread", "🫓"),
-    ("fleur_de_lis", "⚜\u{fe0f}"),
-    ("flight_arrival", "🛬"),
-    ("flight_departure", "🛫"),
-    ("flipper", "🐬"),
-    ("floppy_disk", "💾"),
-    ("flower_playing_cards", "🎴"),
-    ("flushed", "😳"),
-    ("flute", "🪈"),
-    ("fly", "🪰"),
-    ("flying_disc", "🥏"),
-    ("flying_saucer", "🛸"),
-    ("fog", "🌫\u{fe0f}"),
-    ("foggy", "🌁"),
-    ("folding_hand_fan", "🪭"),
-    ("fondue", "🫕"),
-    ("foot", "🦶"),
-    ("football", "🏈"),
-    ("footprints", "👣"),
-    ("fork_and_knife", "🍴"),
-    ("fortune_cookie", "🥠"),
-    ("fountain", "⛲"),
-    ("fountain_pen", "🖋\u{fe0f}"),
-    ("four", "4\u{fe0f}⃣"),
-    ("four_leaf_clover", "🍀"),
-    ("fox_face", "🦊"),
-    ("fr", "🇫🇷"),
-    ("framed_picture", "🖼\u{fe0f}"),
-    ("free", "🆓"),
-    ("french_guiana", "🇬🇫"),
-    ("french_polynesia", "🇵🇫"),
-    ("french_southern_territories", "🇹🇫"),
-    ("fried_egg", "🍳"),
-    ("fried_shrimp", "🍤"),
-    ("fries", "🍟"),
-    ("frog", "🐸"),
-    ("frowning", "😦"),
-    ("frowning_face", "☹\u{fe0f}"),
-    ("frowning_man", "🙍\u{200d}♂\u{fe0f}"),
-    ("frowning_person", "🙍"),
-    ("frowning_woman", "🙍\u{200d}♀\u{fe0f}"),
-    ("fu", "🖕"),
-    ("fuelpump", "⛽"),
-    ("full_moon", "🌕"),
-    ("full_moon_with_face", "🌝"),
-    ("funeral_urn", "⚱\u{fe0f}"),
-    ("gabon", "🇬🇦"),
-    ("gambia", "🇬🇲"),
-    ("game_die", "🎲"),
-    ("garlic", "🧄"),
-    ("gb", "🇬🇧"),
-    ("gear", "⚙\u{fe0f}"),
-    ("gem", "💎"),
-    ("gemini", "♊"),
-    ("genie", "🧞"),
-    ("genie_man", "🧞\u{200d}♂\u{fe0f}"),
-    ("genie_woman", "🧞\u{200d}♀\u{fe0f}"),
-    ("georgia", "🇬🇪"),
-    ("ghana", "🇬🇭"),
-    ("ghost", "👻"),
-    ("gibraltar", "🇬🇮"),
-    ("gift", "🎁"),
-    ("gift_heart", "💝"),
-    ("ginger_root", "🫚"),
-    ("giraffe", "🦒"),
-    ("girl", "👧"),
-    ("globe_with_meridians", "🌐"),
-    ("gloves", "🧤"),
-    ("goal_net", "🥅"),
-    ("goat", "🐐"),
-    ("goggles", "🥽"),
-    ("golf", "⛳"),
-    ("golfing", "🏌\u{fe0f}"),
-    ("golfing_man", "🏌\u{fe0f}\u{200d}♂\u{fe0f}"),
-    ("golfing_woman", "🏌\u{fe0f}\u{200d}♀\u{fe0f}"),
-    ("goose", "🪿"),
-    ("gorilla", "🦍"),
-    ("grapes", "🍇"),
-    ("greece", "🇬🇷"),
-    ("green_apple", "🍏"),
-    ("green_book", "📗"),
-    ("green_circle", "🟢"),
-    ("green_heart", "💚"),
-    ("green_salad", "🥗"),
-    ("green_square", "🟩"),
-    ("greenland", "🇬🇱"),
-    ("grenada", "🇬🇩"),
-    ("grey_exclamation", "❕"),
-    ("grey_heart", "🩶"),
-    ("grey_question", "❔"),
-    ("grimacing", "😬"),
-    ("grin", "😁"),
-    ("grinning", "😀"),
-    ("guadeloupe", "🇬🇵"),
-    ("guam", "🇬🇺"),
-    ("guard", "💂"),
-    ("guardsman", "💂\u{200d}♂\u{fe0f}"),
-    ("guardswoman", "💂\u{200d}♀\u{fe0f}"),
-    ("guatemala", "🇬🇹"),
-    ("guernsey", "🇬🇬"),
-    ("guide_dog", "🦮"),
-    ("guinea", "🇬🇳"),
-    ("guinea_bissau", "🇬🇼"),
-    ("guitar", "🎸"),
-    ("gun", "🔫"),
-    ("guyana", "🇬🇾"),
-    ("hair_pick", "🪮"),
-    ("haircut", "💇"),
-    ("haircut_man", "💇\u{200d}♂\u{fe0f}"),
-    ("haircut_woman", "💇\u{200d}♀\u{fe0f}"),
-    ("haiti", "🇭🇹"),
-    ("hamburger", "🍔"),
-    ("hammer", "🔨"),
-    ("hammer_and_pick", "⚒\u{fe0f}"),
-    ("hammer_and_wrench", "🛠\u{fe0f}"),
-    ("hamsa", "🪬"),
-    ("hamster", "🐹"),
-    ("hand", "✋"),
-    ("hand_over_mouth", "🤭"),
-    ("hand_with_index_finger_and_thumb_crossed", "🫰"),
-    ("handbag", "👜"),
-    ("handball_person", "🤾"),
-    ("handshake", "🤝"),
-    ("hankey", "💩"),
-    ("hash", "#\u{fe0f}⃣"),
-    ("hatched_chick", "🐥"),
-    ("hatching_chick", "🐣"),
-    ("headphones", "🎧"),
-    ("headstone", "🪦"),
-    ("health_worker", "🧑\u{200d}⚕\u{fe0f}"),
-    ("hear_no_evil", "🙉"),
-    ("heard_mcdonald_islands", "🇭🇲"),
-    ("heart", "❤\u{fe0f}"),
-    ("heart_decoration", "💟"),
-    ("heart_eyes", "😍"),
-    ("heart_eyes_cat", "😻"),
-    ("heart_hands", "🫶"),
-    ("heart_on_fire", "❤\u{fe0f}\u{200d}🔥"),
-    ("heartbeat", "💓"),
-    ("heartpulse", "💗"),
-    ("hearts", "♥\u{fe0f}"),
-    ("heavy_check_mark", "✔\u{fe0f}"),
-    ("heavy_division_sign", "➗"),
-    ("heavy_dollar_sign", "💲"),
-    ("heavy_equals_sign", "🟰"),
-    ("heavy_exclamation_mark", "❗"),
-    ("heavy_heart_exclamation", "❣\u{fe0f}"),
-    ("heavy_minus_sign", "➖"),
-    ("heavy_multiplication_x", "✖\u{fe0f}"),
-    ("heavy_plus_sign", "➕"),
-    ("hedgehog", "🦔"),
-    ("helicopter", "🚁"),
-    ("herb", "🌿"),
-    ("hibiscus", "🌺"),
-    ("high_brightness", "🔆"),
-    ("high_heel", "👠"),
-    ("hiking_boot", "🥾"),
-    ("hindu_temple", "🛕"),
-    ("hippopotamus", "🦛"),
-    ("hocho", "🔪"),
-    ("hole", "🕳\u{fe0f}"),
-    ("honduras", "🇭🇳"),
-    ("honey_pot", "🍯"),
-    ("honeybee", "🐝"),
-    ("hong_kong", "🇭🇰"),
-    ("hook", "🪝"),
-    ("horse", "🐴"),
-    ("horse_racing", "🏇"),
-    ("hospital", "🏥"),
-    ("hot_face", "🥵"),
-    ("hot_pepper", "🌶\u{fe0f}"),
-    ("hotdog", "🌭"),
-    ("hotel", "🏨"),
-    ("hotsprings", "♨\u{fe0f}"),
-    ("hourglass", "⌛"),
-    ("hourglass_flowing_sand", "⏳"),
-    ("house", "🏠"),
-    ("house_with_garden", "🏡"),
-    ("houses", "🏘\u{fe0f}"),
-    ("hugs", "🤗"),
-    ("hungary", "🇭🇺"),
-    ("hushed", "😯"),
-    ("hut", "🛖"),
-    ("hyacinth", "🪻"),
-    ("ice_cream", "🍨"),
-    ("ice_cube", "🧊"),
-    ("ice_hockey", "🏒"),
-    ("ice_skate", "⛸\u{fe0f}"),
-    ("icecream", "🍦"),
-    ("iceland", "🇮🇸"),
-    ("id", "🆔"),
-    ("identification_card", "🪪"),
-    ("ideograph_advantage", "🉐"),
-    ("imp", "👿"),
-    ("inbox_tray", "📥"),
-    ("incoming_envelope", "📨"),
-    ("index_pointing_at_the_viewer", "🫵"),
-    ("india", "🇮🇳"),
-    ("indonesia", "🇮🇩"),
-    ("infinity", "♾\u{fe0f}"),
-    ("information_desk_person", "💁"),
-    ("information_source", "ℹ\u{fe0f}"),
-    ("innocent", "😇"),
-    ("interrobang", "⁉\u{fe0f}"),
-    ("iphone", "📱"),
-    ("iran", "🇮🇷"),
-    ("iraq", "🇮🇶"),
-    ("ireland", "🇮🇪"),
-    ("isle_of_man", "🇮🇲"),
-    ("israel", "🇮🇱"),
-    ("it", "🇮🇹"),
-    ("izakaya_lantern", "🏮"),
-    ("jack_o_lantern", "🎃"),
-    ("jamaica", "🇯🇲"),
-    ("japan", "🗾"),
-    ("japanese_castle", "🏯"),
-    ("japanese_goblin", "👺"),
-    ("japanese_ogre", "👹"),
-    ("jar", "🫙"),
-    ("jeans", "👖"),
-    ("jellyfish", "🪼"),
-    ("jersey", "🇯🇪"),
-    ("jigsaw", "🧩"),
-    ("jordan", "🇯🇴"),
-    ("joy", "😂"),
-    ("joy_cat", "😹"),
-    ("joystick", "🕹\u{fe0f}"),
-    ("jp", "🇯🇵"),
-    ("judge", "🧑\u{200d}⚖\u{fe0f}"),
-    ("juggling_person", "🤹"),
-    ("kaaba", "🕋"),
-    ("kangaroo", "🦘"),
-    ("kazakhstan", "🇰🇿"),
-    ("kenya", "🇰🇪"),
-    ("key", "🔑"),
-    ("keyboard", "⌨\u{fe0f}"),
-    ("keycap_ten", "🔟"),
-    ("khanda", "🪯"),
-    ("kick_scooter", "🛴"),
-    ("kimono", "👘"),
-    ("kiribati", "🇰🇮"),
-    ("kiss", "💋"),
-    ("kissing", "😗"),
-    ("kissing_cat", "😽"),
-    ("kissing_closed_eyes", "😚"),
-    ("kissing_heart", "😘"),
-    ("kissing_smiling_eyes", "😙"),
-    ("kite", "🪁"),
-    ("kiwi_fruit", "🥝"),
-    ("kneeling_man", "🧎\u{200d}♂\u{fe0f}"),
-    ("kneeling_person", "🧎"),
-    ("kneeling_woman", "🧎\u{200d}♀\u{fe0f}"),
-    ("knife", "🔪"),
-    ("knot", "🪢"),
-    ("koala", "🐨"),
-    ("koko", "🈁"),
-    ("kosovo", "🇽🇰"),
-    ("kr", "🇰🇷"),
-    ("kuwait", "🇰🇼"),
-    ("kyrgyzstan", "🇰🇬"),
-    ("lab_coat", "🥼"),
-    ("label", "🏷\u{fe0f}"),
-    ("lacrosse", "🥍"),
-    ("ladder", "🪜"),
-    ("lady_beetle", "🐞"),
-    ("lantern", "🏮"),
-    ("laos", "🇱🇦"),
-    ("large_blue_circle", "🔵"),
-    ("large_blue_diamond", "🔷"),
-    ("large_orange_diamond", "🔶"),
-    ("last_quarter_moon", "🌗"),
-    ("last_quarter_moon_with_face", "🌜"),
-    ("latin_cross", "✝\u{fe0f}"),
-    ("latvia", "🇱🇻"),
-    ("laughing", "😆"),
-    ("leafy_green", "🥬"),
-    ("leaves", "🍃"),
-    ("lebanon", "🇱🇧"),
-    ("ledger", "📒"),
-    ("left_luggage", "🛅"),
-    ("left_right_arrow", "↔\u{fe0f}"),
-    ("left_speech_bubble", "🗨\u{fe0f}"),
-    ("leftwards_arrow_with_hook", "↩\u{fe0f}"),
-    ("leftwards_hand", "🫲"),
-    ("leftwards_pushing_hand", "🫷"),
-    ("leg", "🦵"),
-    ("lemon", "🍋"),
-    ("leo", "♌"),
-    ("leopard", "🐆"),
-    ("lesotho", "🇱🇸"),
-    ("level_slider", "🎚\u{fe0f}"),
-    ("liberia", "🇱🇷"),
-    ("libra", "♎"),
-    ("libya", "🇱🇾"),
-    ("liechtenstein", "🇱🇮"),
-    ("light_blue_heart", "🩵"),
-    ("light_rail", "🚈"),
-    ("link", "🔗"),
-    ("lion", "🦁"),
-    ("lips", "👄"),
-    ("lipstick", "💄"),
-    ("lithuania", "🇱🇹"),
-    ("lizard", "🦎"),
-    ("llama", "🦙"),
-    ("lobster", "🦞"),
-    ("lock", "🔒"),
-    ("lock_with_ink_pen", "🔏"),
-    ("lollipop", "🍭"),
-    ("long_drum", "🪘"),
-    ("loop", "➿"),
-    ("lotion_bottle", "🧴"),
-    ("lotus", "🪷"),
-    ("lotus_position", "🧘"),
-    ("lotus_position_man", "🧘\u{200d}♂\u{fe0f}"),
-    ("lotus_position_woman", "🧘\u{200d}♀\u{fe0f}"),
-    ("loud_sound", "🔊"),
-    ("loudspeaker", "📢"),
-    ("love_hotel", "🏩"),
-    ("love_letter", "💌"),
-    ("love_you_gesture", "🤟"),
-    ("low_battery", "🪫"),
-    ("low_brightness", "🔅"),
-    ("luggage", "🧳"),
-    ("lungs", "🫁"),
-    ("luxembourg", "🇱🇺"),
-    ("lying_face", "🤥"),
-    ("m", "Ⓜ\u{fe0f}"),
-    ("macau", "🇲🇴"),
-    ("macedonia", "🇲🇰"),
-    ("madagascar", "🇲🇬"),
-    ("mag", "🔍"),
-    ("mag_right", "🔎"),
-    ("mage", "🧙"),
-    ("mage_man", "🧙\u{200d}♂\u{fe0f}"),
-    ("mage_woman", "🧙\u{200d}♀\u{fe0f}"),
-    ("magic_wand", "🪄"),
-    ("magnet", "🧲"),
-    ("mahjong", "🀄"),
-    ("mailbox", "📫"),
-    ("mailbox_closed", "📪"),
-    ("mailbox_with_mail", "📬"),
-    ("mailbox_with_no_mail", "📭"),
-    ("malawi", "🇲🇼"),
-    ("malaysia", "🇲🇾"),
-    ("maldives", "🇲🇻"),
-    ("male_detective", "🕵\u{fe0f}\u{200d}♂\u{fe0f}"),
-    ("male_sign", "♂\u{fe0f}"),
-    ("mali", "🇲🇱"),
-    ("malta", "🇲🇹"),
-    ("mammoth", "🦣"),
-    ("man", "👨"),
-    ("man_artist", "👨\u{200d}🎨"),
-    ("man_astronaut", "👨\u{200d}🚀"),
-    ("man_beard", "🧔\u{200d}♂\u{fe0f}"),
-    ("man_cartwheeling", "🤸\u{200d}♂\u{fe0f}"),
-    ("man_cook", "👨\u{200d}🍳"),
-    ("man_dancing", "🕺"),
-    ("man_facepalming", "🤦\u{200d}♂\u{fe0f}"),
-    ("man_factory_worker", "👨\u{200d}🏭"),
-    ("man_farmer", "👨\u{200d}🌾"),
-    ("man_feeding_baby", "👨\u{200d}🍼"),
-    ("man_firefighter", "👨\u{200d}🚒"),
-    ("man_health_worker", "👨\u{200d}⚕\u{fe0f}"),
-    ("man_in_manual_wheelchair", "👨\u{200d}🦽"),
-    ("man_in_motorized_wheelchair", "👨\u{200d}🦼"),
-    ("man_in_tuxedo", "🤵\u{200d}♂\u{fe0f}"),
-    ("man_judge", "👨\u{200d}⚖\u{fe0f}"),
-    ("man_juggling", "🤹\u{200d}♂\u{fe0f}"),
-    ("man_mechanic", "👨\u{200d}🔧"),
-    ("man_office_worker", "👨\u{200d}💼"),
-    ("man_pilot", "👨\u{200d}✈\u{fe0f}"),
-    ("man_playing_handball", "🤾\u{200d}♂\u{fe0f}"),
-    ("man_playing_water_polo", "🤽\u{200d}♂\u{fe0f}"),
-    ("man_scientist", "👨\u{200d}🔬"),
-    ("man_shrugging", "🤷\u{200d}♂\u{fe0f}"),
-    ("man_singer", "👨\u{200d}🎤"),
-    ("man_student", "👨\u{200d}🎓"),
-    ("man_teacher", "👨\u{200d}🏫"),
-    ("man_technologist", "👨\u{200d}💻"),
-    ("man_with_gua_pi_mao", "👲"),
-    ("man_with_probing_cane", "👨\u{200d}🦯"),
-    ("man_with_turban", "👳\u{200d}♂\u{fe0f}"),
-    ("man_with_veil", "👰\u{200d}♂\u{fe0f}"),
-    ("mandarin", "🍊"),
-    ("mango", "🥭"),
-    ("mans_shoe", "👞"),
-    ("mantelpiece_clock", "🕰\u{fe0f}"),
-    ("manual_wheelchair", "🦽"),
-    ("maple_leaf", "🍁"),
-    ("maracas", "🪇"),
-    ("marshall_islands", "🇲🇭"),
-    ("martial_arts_uniform", "🥋"),
-    ("martinique", "🇲🇶"),
-    ("mask", "😷"),
-    ("massage", "💆"),
-    ("massage_man", "💆\u{200d}♂\u{fe0f}"),
-    ("massage_woman", "💆\u{200d}♀\u{fe0f}"),
-    ("mate", "🧉"),
-    ("mauritania", "🇲🇷"),
-    ("mauritius", "🇲🇺"),
-    ("mayotte", "🇾🇹"),
-    ("meat_on_bone", "🍖"),
-    ("mechanic", "🧑\u{200d}🔧"),
-    ("mechanical_arm", "🦾"),
-    ("mechanical_leg", "🦿"),
-    ("medal_military", "🎖\u{fe0f}"),
-    ("medal_sports", "🏅"),
-    ("medical_symbol", "⚕\u{fe0f}"),
-    ("mega", "📣"),
-    ("melon", "🍈"),
-    ("melting_face", "🫠"),
-    ("memo", "📝"),
-    ("men_wrestling", "🤼\u{200d}♂\u{fe0f}"),
-    ("mending_heart", "❤\u{fe0f}\u{200d}🩹"),
-    ("menorah", "🕎"),
-    ("mens", "🚹"),
-    ("mermaid", "🧜\u{200d}♀\u{fe0f}"),
-    ("merman", "🧜\u{200d}♂\u{fe0f}"),
-    ("merperson", "🧜"),
-    ("metal", "🤘"),
-    ("metro", "🚇"),
-    ("mexico", "🇲🇽"),
-    ("microbe", "🦠"),
-    ("micronesia", "🇫🇲"),
-    ("microphone", "🎤"),
-    ("microscope", "🔬"),
-    ("middle_finger", "🖕"),
-    ("military_helmet", "🪖"),
-    ("milk_glass", "🥛"),
-    ("milky_way", "🌌"),
-    ("minibus", "🚐"),
-    ("minidisc", "💽"),
-    ("mirror", "🪞"),
-    ("mirror_ball", "🪩"),
-    ("mobile_phone_off", "📴"),
-    ("moldova", "🇲🇩"),
-    ("monaco", "🇲🇨"),
-    ("money_mouth_face", "🤑"),
-    ("money_with_wings", "💸"),
-    ("moneybag", "💰"),
-    ("mongolia", "🇲🇳"),
-    ("monkey", "🐒"),
-    ("monkey_face", "🐵"),
-    ("monocle_face", "🧐"),
-    ("monorail", "🚝"),
-    ("montenegro", "🇲🇪"),
-    ("montserrat", "🇲🇸"),
-    ("moon", "🌔"),
-    ("moon_cake", "🥮"),
-    ("moose", "🫎"),
-    ("morocco", "🇲🇦"),
-    ("mortar_board", "🎓"),
-    ("mosque", "🕌"),
-    ("mosquito", "🦟"),
-    ("motor_boat", "🛥\u{fe0f}"),
-    ("motor_scooter", "🛵"),
-    ("motorcycle", "🏍\u{fe0f}"),
-    ("motorized_wheelchair", "🦼"),
-    ("motorway", "🛣\u{fe0f}"),
-    ("mount_fuji", "🗻"),
-    ("mountain", "⛰\u{fe0f}"),
-    ("mountain_bicyclist", "🚵"),
-    ("mountain_biking_man", "🚵\u{200d}♂\u{fe0f}"),
-    ("mountain_biking_woman", "🚵\u{200d}♀\u{fe0f}"),
-    ("mountain_cableway", "🚠"),
-    ("mountain_railway", "🚞"),
-    ("mountain_snow", "🏔\u{fe0f}"),
-    ("mouse", "🐭"),
-    ("mouse2", "🐁"),
-    ("mouse_trap", "🪤"),
-    ("movie_camera", "🎥"),
-    ("moyai", "🗿"),
-    ("mozambique", "🇲🇿"),
-    ("mrs_claus", "🤶"),
-    ("muscle", "💪"),
-    ("mushroom", "🍄"),
-    ("musical_keyboard", "🎹"),
-    ("musical_note", "🎵"),
-    ("musical_score", "🎼"),
-    ("mute", "🔇"),
-    ("mx_claus", "🧑\u{200d}🎄"),
-    ("myanmar", "🇲🇲"),
-    ("nail_care", "💅"),
-    ("name_badge", "📛"),
-    ("namibia", "🇳🇦"),
-    ("national_park", "🏞\u{fe0f}"),
-    ("nauru", "🇳🇷"),
-    ("nauseated_face", "🤢"),
-    ("nazar_amulet", "🧿"),
-    ("necktie", "👔"),
-    ("negative_squared_cross_mark", "❎"),
-    ("nepal", "🇳🇵"),
-    ("nerd_face", "🤓"),
-    ("nest_with_eggs", "🪺"),
-    ("nesting_dolls", "🪆"),
-    ("netherlands", "🇳🇱"),
-    ("neutral_face", "😐"),
-    ("new", "🆕"),
-    ("new_caledonia", "🇳🇨"),
-    ("new_moon", "🌑"),
-    ("new_moon_with_face", "🌚"),
-    ("new_zealand", "🇳🇿"),
-    ("newspaper", "📰"),
-    ("newspaper_roll", "🗞\u{fe0f}"),
-    ("next_track_button", "⏭\u{fe0f}"),
-    ("ng", "🆖"),
-    ("ng_man", "🙅\u{200d}♂\u{fe0f}"),
-    ("ng_woman", "🙅\u{200d}♀\u{fe0f}"),
-    ("nicaragua", "🇳🇮"),
-    ("niger", "🇳🇪"),
-    ("nigeria", "🇳🇬"),
-    ("night_with_stars", "🌃"),
-    ("nine", "9\u{fe0f}⃣"),
-    ("ninja", "🥷"),
-    ("niue", "🇳🇺"),
-    ("no_bell", "🔕"),
-    ("no_bicycles", "🚳"),
-    ("no_entry", "⛔"),
-    ("no_entry_sign", "🚫"),
-    ("no_good", "🙅"),
-    ("no_good_man", "🙅\u{200d}♂\u{fe0f}"),
-    ("no_good_woman", "🙅\u{200d}♀\u{fe0f}"),
-    ("no_mobile_phones", "📵"),
-    ("no_mouth", "😶"),
-    ("no_pedestrians", "🚷"),
-    ("no_smoking", "🚭"),
-    ("non-potable_water", "🚱"),
-    ("norfolk_island", "🇳🇫"),
-    ("north_korea", "🇰🇵"),
-    ("northern_mariana_islands", "🇲🇵"),
-    ("norway", "🇳🇴"),
-    ("nose", "👃"),
-    ("notebook", "📓"),
-    ("notebook_with_decorative_cover", "📔"),
-    ("notes", "🎶"),
-    ("nut_and_bolt", "🔩"),
-    ("o", "⭕"),
-    ("o2", "🅾\u{fe0f}"),
-    ("ocean", "🌊"),
-    ("octopus", "🐙"),
-    ("oden", "🍢"),
-    ("office", "🏢"),
-    ("office_worker", "🧑\u{200d}💼"),
-    ("oil_drum", "🛢\u{fe0f}"),
-    ("ok", "🆗"),
-    ("ok_hand", "👌"),
-    ("ok_man", "🙆\u{200d}♂\u{fe0f}"),
-    ("ok_person", "🙆"),
-    ("ok_woman", "🙆\u{200d}♀\u{fe0f}"),
-    ("old_key", "🗝\u{fe0f}"),
-    ("older_adult", "🧓"),
-    ("older_man", "👴"),
-    ("older_woman", "👵"),
-    ("olive", "🫒"),
-    ("om", "🕉\u{fe0f}"),
-    ("oman", "🇴🇲"),
-    ("on", "🔛"),
-    ("oncoming_automobile", "🚘"),
-    ("oncoming_bus", "🚍"),
-    ("oncoming_police_car", "🚔"),
-    ("oncoming_taxi", "🚖"),
-    ("one", "1\u{fe0f}⃣"),
-    ("one_piece_swimsuit", "🩱"),
-    ("onion", "🧅"),
-    ("open_book", "📖"),
-    ("open_file_folder", "📂"),
-    ("open_hands", "👐"),
-    ("open_mouth", "😮"),
-    ("open_umbrella", "☂\u{fe0f}"),
-    ("ophiuchus", "⛎"),
-    ("orange", "🍊"),
-    ("orange_book", "📙"),
-    ("orange_circle", "🟠"),
-    ("orange_heart", "🧡"),
-    ("orange_square", "🟧"),
-    ("orangutan", "🦧"),
-    ("orthodox_cross", "☦\u{fe0f}"),
-    ("otter", "🦦"),
-    ("outbox_tray", "📤"),
-    ("owl", "🦉"),
-    ("ox", "🐂"),
-    ("oyster", "🦪"),
-    ("package", "📦"),
-    ("page_facing_up", "📄"),
-    ("page_with_curl", "📃"),
-    ("pager", "📟"),
-    ("paintbrush", "🖌\u{fe0f}"),
-    ("pakistan", "🇵🇰"),
-    ("palau", "🇵🇼"),
-    ("palestinian_territories", "🇵🇸"),
-    ("palm_down_hand", "🫳"),
-    ("palm_tree", "🌴"),
-    ("palm_up_hand", "🫴"),
-    ("palms_up_together", "🤲"),
-    ("panama", "🇵🇦"),
-    ("pancakes", "🥞"),
-    ("panda_face", "🐼"),
-    ("paperclip", "📎"),
-    ("paperclips", "🖇\u{fe0f}"),
-    ("papua_new_guinea", "🇵🇬"),
-    ("parachute", "🪂"),
-    ("paraguay", "🇵🇾"),
-    ("parasol_on_ground", "⛱\u{fe0f}"),
-    ("parking", "🅿\u{fe0f}"),
-    ("parrot", "🦜"),
-    ("part_alternation_mark", "〽\u{fe0f}"),
-    ("partly_sunny", "⛅"),
-    ("partying_face", "🥳"),
-    ("passenger_ship", "🛳\u{fe0f}"),
-    ("passport_control", "🛂"),
-    ("pause_button", "⏸\u{fe0f}"),
-    ("paw_prints", "🐾"),
-    ("pea_pod", "🫛"),
-    ("peace_symbol", "☮\u{fe0f}"),
-    ("peach", "🍑"),
-    ("peacock", "🦚"),
-    ("peanuts", "🥜"),
-    ("pear", "🍐"),
-    ("pen", "🖊\u{fe0f}"),
-    ("pencil", "📝"),
-    ("pencil2", "✏\u{fe0f}"),
-    ("penguin", "🐧"),
-    ("pensive", "😔"),
-    ("people_holding_hands", "🧑\u{200d}🤝\u{200d}🧑"),
-    ("people_hugging", "🫂"),
-    ("performing_arts", "🎭"),
-    ("persevere", "😣"),
-    ("person_bald", "🧑\u{200d}🦲"),
-    ("person_curly_hair", "🧑\u{200d}🦱"),
-    ("person_feeding_baby", "🧑\u{200d}🍼"),
-    ("person_fencing", "🤺"),
-    ("person_in_manual_wheelchair", "🧑\u{200d}🦽"),
-    ("person_in_motorized_wheelchair", "🧑\u{200d}🦼"),
-    ("person_in_tuxedo", "🤵"),
-    ("person_red_hair", "🧑\u{200d}🦰"),
-    ("person_white_hair", "🧑\u{200d}🦳"),
-    ("person_with_crown", "🫅"),
-    ("person_with_probing_cane", "🧑\u{200d}🦯"),
-    ("person_with_turban", "👳"),
-    ("person_with_veil", "👰"),
-    ("peru", "🇵🇪"),
-    ("petri_dish", "🧫"),
-    ("philippines", "🇵🇭"),
-    ("phone", "☎\u{fe0f}"),
-    ("pick", "⛏\u{fe0f}"),
-    ("pickup_truck", "🛻"),
-    ("pie", "🥧"),
-    ("pig", "🐷"),
-    ("pig2", "🐖"),
-    ("pig_nose", "🐽"),
-    ("pill", "💊"),
-    ("pilot", "🧑\u{200d}✈\u{fe0f}"),
-    ("pinata", "🪅"),
-    ("pinched_fingers", "🤌"),
-    ("pinching_hand", "🤏"),
-    ("pineapple", "🍍"),
-    ("ping_pong", "🏓"),
-    ("pink_heart", "🩷"),
-    ("pirate_flag", "🏴\u{200d}☠\u{fe0f}"),
-    ("pisces", "♓"),
-    ("pitcairn_islands", "🇵🇳"),
-    ("pizza", "🍕"),
-    ("placard", "🪧"),
-    ("place_of_worship", "🛐"),
-    ("plate_with_cutlery", "🍽\u{fe0f}"),
-    ("play_or_pause_button", "⏯\u{fe0f}"),
-    ("playground_slide", "🛝"),
-    ("pleading_face", "🥺"),
-    ("plunger", "🪠"),
-    ("point_down", "👇"),
-    ("point_left", "👈"),
-    ("point_right", "👉"),
-    ("point_up", "☝\u{fe0f}"),
-    ("point_up_2", "👆"),
-    ("poland", "🇵🇱"),
-    ("polar_bear", "🐻\u{200d}❄\u{fe0f}"),
-    ("police_car", "🚓"),
-    ("police_officer", "👮"),
-    ("policeman", "👮\u{200d}♂\u{fe0f}"),
-    ("policewoman", "👮\u{200d}♀\u{fe0f}"),
-    ("poodle", "🐩"),
-    ("poop", "💩"),
-    ("popcorn", "🍿"),
-    ("portugal", "🇵🇹"),
-    ("post_office", "🏣"),
-    ("postal_horn", "📯"),
-    ("postbox", "📮"),
-    ("potable_water", "🚰"),
-    ("potato", "🥔"),
-    ("potted_plant", "🪴"),
-    ("pouch", "👝"),
-    ("poultry_leg", "🍗"),
-    ("pound", "💷"),
-    ("pouring_liquid", "🫗"),
-    ("pout", "😡"),
-    ("pouting_cat", "😾"),
-    ("pouting_face", "🙎"),
-    ("pouting_man", "🙎\u{200d}♂\u{fe0f}"),
-    ("pouting_woman", "🙎\u{200d}♀\u{fe0f}"),
-    ("pray", "🙏"),
-    ("prayer_beads", "📿"),
-    ("pregnant_man", "🫃"),
-    ("pregnant_person", "🫄"),
-    ("pregnant_woman", "🤰"),
-    ("pretzel", "🥨"),
-    ("previous_track_button", "⏮\u{fe0f}"),
-    ("prince", "🤴"),
-    ("princess", "👸"),
-    ("printer", "🖨\u{fe0f}"),
-    ("probing_cane", "🦯"),
-    ("puerto_rico", "🇵🇷"),
-    ("punch", "👊"),
-    ("purple_circle", "🟣"),
-    ("purple_heart", "💜"),
-    ("purple_square", "🟪"),
-    ("purse", "👛"),
-    ("pushpin", "📌"),
-    ("put_litter_in_its_place", "🚮"),
-    ("qatar", "🇶🇦"),
-    ("question", "❓"),
-    ("rabbit", "🐰"),
-    ("rabbit2", "🐇"),
-    ("raccoon", "🦝"),
-    ("racehorse", "🐎"),
-    ("racing_car", "🏎\u{fe0f}"),
-    ("radio", "📻"),
-    ("radio_button", "🔘"),
-    ("radioactive", "☢\u{fe0f}"),
-    ("rage", "😡"),
-    ("railway_car", "🚃"),
-    ("railway_track", "🛤\u{fe0f}"),
-    ("rainbow", "🌈"),
-    ("rainbow_flag", "🏳\u{fe0f}\u{200d}🌈"),
-    ("raised_back_of_hand", "🤚"),
-    ("raised_eyebrow", "🤨"),
-    ("raised_hand", "✋"),
-    ("raised_hand_with_fingers_splayed", "🖐\u{fe0f}"),
-    ("raised_hands", "🙌"),
-    ("raising_hand", "🙋"),
-    ("raising_hand_man", "🙋\u{200d}♂\u{fe0f}"),
-    ("raising_hand_woman", "🙋\u{200d}♀\u{fe0f}"),
-    ("ram", "🐏"),
-    ("ramen", "🍜"),
-    ("rat", "🐀"),
-    ("razor", "🪒"),
-    ("receipt", "🧾"),
-    ("record_button", "⏺\u{fe0f}"),
-    ("recycle", "♻\u{fe0f}"),
-    ("red_car", "🚗"),
-    ("red_circle", "🔴"),
-    ("red_envelope", "🧧"),
-    ("red_haired_man", "👨\u{200d}🦰"),
-    ("red_haired_woman", "👩\u{200d}🦰"),
-    ("red_square", "🟥"),
-    ("registered", "®\u{fe0f}"),
-    ("relaxed", "☺\u{fe0f}"),
-    ("relieved", "😌"),
-    ("reminder_ribbon", "🎗\u{fe0f}"),
-    ("repeat", "🔁"),
-    ("repeat_one", "🔂"),
-    ("rescue_worker_helmet", "⛑\u{fe0f}"),
-    ("restroom", "🚻"),
-    ("reunion", "🇷🇪"),
-    ("revolving_hearts", "💞"),
-    ("rewind", "⏪"),
-    ("rhinoceros", "🦏"),
-    ("ribbon", "🎀"),
-    ("rice", "🍚"),
-    ("rice_ball", "🍙"),
-    ("rice_cracker", "🍘"),
-    ("rice_scene", "🎑"),
-    ("right_anger_bubble", "🗯\u{fe0f}"),
-    ("rightwards_hand", "🫱"),
-    ("rightwards_pushing_hand", "🫸"),
-    ("ring", "💍"),
-    ("ring_buoy", "🛟"),
-    ("ringed_planet", "🪐"),
-    ("robot", "🤖"),
-    ("rock", "🪨"),
-    ("rocket", "🚀"),
-    ("rofl", "🤣"),
-    ("roll_eyes", "🙄"),
-    ("roll_of_paper", "🧻"),
-    ("roller_coaster", "🎢"),
-    ("roller_skate", "🛼"),
-    ("romania", "🇷🇴"),
-    ("rooster", "🐓"),
-    ("rose", "🌹"),
-    ("rosette", "🏵\u{fe0f}"),
-    ("rotating_light", "🚨"),
-    ("round_pushpin", "📍"),
-    ("rowboat", "🚣"),
-    ("rowing_man", "🚣\u{200d}♂\u{fe0f}"),
-    ("rowing_woman", "🚣\u{200d}♀\u{fe0f}"),
-    ("ru", "🇷🇺"),
-    ("rugby_football", "🏉"),
-    ("runner", "🏃"),
-    ("running", "🏃"),
-    ("running_man", "🏃\u{200d}♂\u{fe0f}"),
-    ("running_shirt_with_sash", "🎽"),
-    ("running_woman", "🏃\u{200d}♀\u{fe0f}"),
-    ("rwanda", "🇷🇼"),
-    ("sa", "🈂\u{fe0f}"),
-    ("safety_pin", "🧷"),
-    ("safety_vest", "🦺"),
-    ("sagittarius", "♐"),
-    ("sailboat", "⛵"),
-    ("sake", "🍶"),
-    ("salt", "🧂"),
-    ("saluting_face", "🫡"),
-    ("samoa", "🇼🇸"),
-    ("san_marino", "🇸🇲"),
-    ("sandal", "👡"),
-    ("sandwich", "🥪"),
-    ("santa", "🎅"),
-    ("sao_tome_principe", "🇸🇹"),
-    ("sari", "🥻"),
-    ("sassy_man", "💁\u{200d}♂\u{fe0f}"),
-    ("sassy_woman", "💁\u{200d}♀\u{fe0f}"),
-    ("satellite", "📡"),
-    ("satisfied", "😆"),
-    ("saudi_arabia", "🇸🇦"),
-    ("sauna_man", "🧖\u{200d}♂\u{fe0f}"),
-    ("sauna_person", "🧖"),
-    ("sauna_woman", "🧖\u{200d}♀\u{fe0f}"),
-    ("sauropod", "🦕"),
-    ("saxophone", "🎷"),
-    ("scarf", "🧣"),
-    ("school", "🏫"),
-    ("school_satchel", "🎒"),
-    ("scientist", "🧑\u{200d}🔬"),
-    ("scissors", "✂\u{fe0f}"),
-    ("scorpion", "🦂"),
-    ("scorpius", "♏"),
-    ("scotland", "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}"),
-    ("scream", "😱"),
-    ("scream_cat", "🙀"),
-    ("screwdriver", "🪛"),
-    ("scroll", "📜"),
-    ("seal", "🦭"),
-    ("seat", "💺"),
-    ("secret", "㊙\u{fe0f}"),
-    ("see_no_evil", "🙈"),
-    ("seedling", "🌱"),
-    ("selfie", "🤳"),
-    ("senegal", "🇸🇳"),
-    ("serbia", "🇷🇸"),
-    ("service_dog", "🐕\u{200d}🦺"),
-    ("seven", "7\u{fe0f}⃣"),
-    ("sewing_needle", "🪡"),
-    ("seychelles", "🇸🇨"),
-    ("shaking_face", "🫨"),
-    ("shallow_pan_of_food", "🥘"),
-    ("shamrock", "☘\u{fe0f}"),
-    ("shark", "🦈"),
-    ("shaved_ice", "🍧"),
-    ("sheep", "🐑"),
-    ("shell", "🐚"),
-    ("shield", "🛡\u{fe0f}"),
-    ("shinto_shrine", "⛩\u{fe0f}"),
-    ("ship", "🚢"),
-    ("shirt", "👕"),
-    ("shit", "💩"),
-    ("shoe", "👞"),
-    ("shopping", "🛍\u{fe0f}"),
-    ("shopping_cart", "🛒"),
-    ("shorts", "🩳"),
-    ("shower", "🚿"),
-    ("shrimp", "🦐"),
-    ("shrug", "🤷"),
-    ("shushing_face", "🤫"),
-    ("sierra_leone", "🇸🇱"),
-    ("signal_strength", "📶"),
-    ("singapore", "🇸🇬"),
-    ("singer", "🧑\u{200d}🎤"),
-    ("sint_maarten", "🇸🇽"),
-    ("six", "6\u{fe0f}⃣"),
-    ("six_pointed_star", "🔯"),
-    ("skateboard", "🛹"),
-    ("ski", "🎿"),
-    ("skier", "⛷\u{fe0f}"),
-    ("skull", "💀"),
-    ("skull_and_crossbones", "☠\u{fe0f}"),
-    ("skunk", "🦨"),
-    ("sled", "🛷"),
-    ("sleeping", "😴"),
-    ("sleeping_bed", "🛌"),
-    ("sleepy", "😪"),
-    ("slightly_frowning_face", "🙁"),
-    ("slightly_smiling_face", "🙂"),
-    ("slot_machine", "🎰"),
-    ("sloth", "🦥"),
-    ("slovakia", "🇸🇰"),
-    ("slovenia", "🇸🇮"),
-    ("small_airplane", "🛩\u{fe0f}"),
-    ("small_blue_diamond", "🔹"),
-    ("small_orange_diamond", "🔸"),
-    ("small_red_triangle", "🔺"),
-    ("small_red_triangle_down", "🔻"),
-    ("smile", "😄"),
-    ("smile_cat", "😸"),
-    ("smiley", "😃"),
-    ("smiley_cat", "😺"),
-    ("smiling_face_with_tear", "🥲"),
-    ("smiling_face_with_three_hearts", "🥰"),
-    ("smiling_imp", "😈"),
-    ("smirk", "😏"),
-    ("smirk_cat", "😼"),
-    ("smoking", "🚬"),
-    ("snail", "🐌"),
-    ("snake", "🐍"),
-    ("sneezing_face", "🤧"),
-    ("snowboarder", "🏂"),
-    ("snowflake", "❄\u{fe0f}"),
-    ("snowman", "⛄"),
-    ("snowman_with_snow", "☃\u{fe0f}"),
-    ("soap", "🧼"),
-    ("sob", "😭"),
-    ("soccer", "⚽"),
-    ("socks", "🧦"),
-    ("softball", "🥎"),
-    ("solomon_islands", "🇸🇧"),
-    ("somalia", "🇸🇴"),
-    ("soon", "🔜"),
-    ("sos", "🆘"),
-    ("sound", "🔉"),
-    ("south_africa", "🇿🇦"),
-    ("south_georgia_south_sandwich_islands", "🇬🇸"),
-    ("south_sudan", "🇸🇸"),
-    ("space_invader", "👾"),
-    ("spades", "♠\u{fe0f}"),
-    ("spaghetti", "🍝"),
-    ("sparkle", "❇\u{fe0f}"),
-    ("sparkler", "🎇"),
-    ("sparkles", "✨"),
-    ("sparkling_heart", "💖"),
-    ("speak_no_evil", "🙊"),
-    ("speaker", "🔈"),
-    ("speaking_head", "🗣\u{fe0f}"),
-    ("speech_balloon", "💬"),
-    ("speedboat", "🚤"),
-    ("spider", "🕷\u{fe0f}"),
-    ("spider_web", "🕸\u{fe0f}"),
-    ("spiral_calendar", "🗓\u{fe0f}"),
-    ("spiral_notepad", "🗒\u{fe0f}"),
-    ("sponge", "🧽"),
-    ("spoon", "🥄"),
-    ("squid", "🦑"),
-    ("sri_lanka", "🇱🇰"),
-    ("st_barthelemy", "🇧🇱"),
-    ("st_helena", "🇸🇭"),
-    ("st_kitts_nevis", "🇰🇳"),
-    ("st_lucia", "🇱🇨"),
-    ("st_martin", "🇲🇫"),
-    ("st_pierre_miquelon", "🇵🇲"),
-    ("st_vincent_grenadines", "🇻🇨"),
-    ("stadium", "🏟\u{fe0f}"),
-    ("standing_man", "🧍\u{200d}♂\u{fe0f}"),
-    ("standing_person", "🧍"),
-    ("standing_woman", "🧍\u{200d}♀\u{fe0f}"),
-    ("star", "⭐"),
-    ("star2", "🌟"),
-    ("star_and_crescent", "☪\u{fe0f}"),
-    ("star_of_david", "✡\u{fe0f}"),
-    ("star_struck", "🤩"),
-    ("stars", "🌠"),
-    ("station", "🚉"),
-    ("statue_of_liberty", "🗽"),
-    ("steam_locomotive", "🚂"),
-    ("stethoscope", "🩺"),
-    ("stew", "🍲"),
-    ("stop_button", "⏹\u{fe0f}"),
-    ("stop_sign", "🛑"),
-    ("stopwatch", "⏱\u{fe0f}"),
-    ("straight_ruler", "📏"),
-    ("strawberry", "🍓"),
-    ("stuck_out_tongue", "😛"),
-    ("stuck_out_tongue_closed_eyes", "😝"),
-    ("stuck_out_tongue_winking_eye", "😜"),
-    ("student", "🧑\u{200d}🎓"),
-    ("studio_microphone", "🎙\u{fe0f}"),
-    ("stuffed_flatbread", "🥙"),
-    ("sudan", "🇸🇩"),
-    ("sun_behind_large_cloud", "🌥\u{fe0f}"),
-    ("sun_behind_rain_cloud", "🌦\u{fe0f}"),
-    ("sun_behind_small_cloud", "🌤\u{fe0f}"),
-    ("sun_with_face", "🌞"),
-    ("sunflower", "🌻"),
-    ("sunglasses", "😎"),
-    ("sunny", "☀\u{fe0f}"),
-    ("sunrise", "🌅"),
-    ("sunrise_over_mountains", "🌄"),
-    ("superhero", "🦸"),
-    ("superhero_man", "🦸\u{200d}♂\u{fe0f}"),
-    ("superhero_woman", "🦸\u{200d}♀\u{fe0f}"),
-    ("supervillain", "🦹"),
-    ("supervillain_man", "🦹\u{200d}♂\u{fe0f}"),
-    ("supervillain_woman", "🦹\u{200d}♀\u{fe0f}"),
-    ("surfer", "🏄"),
-    ("surfing_man", "🏄\u{200d}♂\u{fe0f}"),
-    ("surfing_woman", "🏄\u{200d}♀\u{fe0f}"),
-    ("suriname", "🇸🇷"),
-    ("sushi", "🍣"),
-    ("suspension_railway", "🚟"),
-    ("svalbard_jan_mayen", "🇸🇯"),
-    ("swan", "🦢"),
-    ("swaziland", "🇸🇿"),
-    ("sweat", "😓"),
-    ("sweat_drops", "💦"),
-    ("sweat_smile", "😅"),
-    ("sweden", "🇸🇪"),
-    ("sweet_potato", "🍠"),
-    ("swim_brief", "🩲"),
-    ("swimmer", "🏊"),
-    ("swimming_man", "🏊\u{200d}♂\u{fe0f}"),
-    ("swimming_woman", "🏊\u{200d}♀\u{fe0f}"),
-    ("switzerland", "🇨🇭"),
-    ("symbols", "🔣"),
-    ("synagogue", "🕍"),
-    ("syria", "🇸🇾"),
-    ("syringe", "💉"),
-    ("t-rex", "🦖"),
-    ("taco", "🌮"),
-    ("tada", "🎉"),
-    ("taiwan", "🇹🇼"),
-    ("tajikistan", "🇹🇯"),
-    ("takeout_box", "🥡"),
-    ("tamale", "🫔"),
-    ("tanabata_tree", "🎋"),
-    ("tangerine", "🍊"),
-    ("tanzania", "🇹🇿"),
-    ("taurus", "♉"),
-    ("taxi", "🚕"),
-    ("tea", "🍵"),
-    ("teacher", "🧑\u{200d}🏫"),
-    ("teapot", "🫖"),
-    ("technologist", "🧑\u{200d}💻"),
-    ("teddy_bear", "🧸"),
-    ("telephone", "☎\u{fe0f}"),
-    ("telephone_receiver", "📞"),
-    ("telescope", "🔭"),
-    ("tennis", "🎾"),
-    ("tent", "⛺"),
-    ("test_tube", "🧪"),
-    ("thailand", "🇹🇭"),
-    ("thermometer", "🌡\u{fe0f}"),
-    ("thinking", "🤔"),
-    ("thong_sandal", "🩴"),
-    ("thought_balloon", "💭"),
-    ("thread", "🧵"),
-    ("three", "3\u{fe0f}⃣"),
-    ("thumbsdown", "👎"),
-    ("thumbsup", "👍"),
-    ("ticket", "🎫"),
-    ("tickets", "🎟\u{fe0f}"),
-    ("tiger", "🐯"),
-    ("tiger2", "🐅"),
-    ("timer_clock", "⏲\u{fe0f}"),
-    ("timor_leste", "🇹🇱"),
-    ("tipping_hand_man", "💁\u{200d}♂\u{fe0f}"),
-    ("tipping_hand_person", "💁"),
-    ("tipping_hand_woman", "💁\u{200d}♀\u{fe0f}"),
-    ("tired_face", "😫"),
-    ("tm", "™\u{fe0f}"),
-    ("togo", "🇹🇬"),
-    ("toilet", "🚽"),
-    ("tokelau", "🇹🇰"),
-    ("tokyo_tower", "🗼"),
-    ("tomato", "🍅"),
-    ("tonga", "🇹🇴"),
-    ("tongue", "👅"),
-    ("toolbox", "🧰"),
-    ("tooth", "🦷"),
-    ("toothbrush", "🪥"),
-    ("top", "🔝"),
-    ("tophat", "🎩"),
-    ("tornado", "🌪\u{fe0f}"),
-    ("tr", "🇹🇷"),
-    ("trackball", "🖲\u{fe0f}"),
-    ("tractor", "🚜"),
-    ("traffic_light", "🚥"),
-    ("train", "🚋"),
-    ("train2", "🚆"),
-    ("tram", "🚊"),
-    ("transgender_flag", "🏳\u{fe0f}\u{200d}⚧\u{fe0f}"),
-    ("transgender_symbol", "⚧\u{fe0f}"),
-    ("triangular_flag_on_post", "🚩"),
-    ("triangular_ruler", "📐"),
-    ("trident", "🔱"),
-    ("trinidad_tobago", "🇹🇹"),
-    ("tristan_da_cunha", "🇹🇦"),
-    ("triumph", "😤"),
-    ("troll", "🧌"),
-    ("trolleybus", "🚎"),
-    ("trophy", "🏆"),
-    ("tropical_drink", "🍹"),
-    ("tropical_fish", "🐠"),
-    ("truck", "🚚"),
-    ("trumpet", "🎺"),
-    ("tshirt", "👕"),
-    ("tulip", "🌷"),
-    ("tumbler_glass", "🥃"),
-    ("tunisia", "🇹🇳"),
-    ("turkey", "🦃"),
-    ("turkmenistan", "🇹🇲"),
-    ("turks_caicos_islands", "🇹🇨"),
-    ("turtle", "🐢"),
-    ("tuvalu", "🇹🇻"),
-    ("tv", "📺"),
-    ("twisted_rightwards_arrows", "🔀"),
-    ("two", "2\u{fe0f}⃣"),
-    ("two_hearts", "💕"),
-    ("two_men_holding_hands", "👬"),
-    ("two_women_holding_hands", "👭"),
-    ("u5272", "🈹"),
-    ("u5408", "🈴"),
-    ("u55b6", "🈺"),
-    ("u6307", "🈯"),
-    ("u6708", "🈷\u{fe0f}"),
-    ("u6709", "🈶"),
-    ("u6e80", "🈵"),
-    ("u7121", "🈚"),
-    ("u7533", "🈸"),
-    ("u7981", "🈲"),
-    ("u7a7a", "🈳"),
-    ("uganda", "🇺🇬"),
-    ("uk", "🇬🇧"),
-    ("ukraine", "🇺🇦"),
-    ("umbrella", "☔"),
-    ("unamused", "😒"),
-    ("underage", "🔞"),
-    ("unicorn", "🦄"),
-    ("united_arab_emirates", "🇦🇪"),
-    ("united_nations", "🇺🇳"),
-    ("unlock", "🔓"),
-    ("up", "🆙"),
-    ("upside_down_face", "🙃"),
-    ("uruguay", "🇺🇾"),
-    ("us", "🇺🇸"),
-    ("us_outlying_islands", "🇺🇲"),
-    ("us_virgin_islands", "🇻🇮"),
-    ("uzbekistan", "🇺🇿"),
-    ("v", "✌\u{fe0f}"),
-    ("vampire", "🧛"),
-    ("vampire_man", "🧛\u{200d}♂\u{fe0f}"),
-    ("vampire_woman", "🧛\u{200d}♀\u{fe0f}"),
-    ("vanuatu", "🇻🇺"),
-    ("vatican_city", "🇻🇦"),
-    ("venezuela", "🇻🇪"),
-    ("vertical_traffic_light", "🚦"),
-    ("vhs", "📼"),
-    ("vibration_mode", "📳"),
-    ("video_camera", "📹"),
-    ("video_game", "🎮"),
-    ("vietnam", "🇻🇳"),
-    ("violin", "🎻"),
-    ("virgo", "♍"),
-    ("volcano", "🌋"),
-    ("volleyball", "🏐"),
-    ("vomiting_face", "🤮"),
-    ("vs", "🆚"),
-    ("vulcan_salute", "🖖"),
-    ("waffle", "🧇"),
-    ("wales", "🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}"),
-    ("walking", "🚶"),
-    ("walking_man", "🚶\u{200d}♂\u{fe0f}"),
-    ("walking_woman", "🚶\u{200d}♀\u{fe0f}"),
-    ("wallis_futuna", "🇼🇫"),
-    ("waning_crescent_moon", "🌘"),
-    ("waning_gibbous_moon", "🌖"),
-    ("warning", "⚠\u{fe0f}"),
-    ("wastebasket", "🗑\u{fe0f}"),
-    ("watch", "⌚"),
-    ("water_buffalo", "🐃"),
-    ("water_polo", "🤽"),
-    ("watermelon", "🍉"),
-    ("wave", "👋"),
-    ("wavy_dash", "〰\u{fe0f}"),
-    ("waxing_crescent_moon", "🌒"),
-    ("waxing_gibbous_moon", "🌔"),
-    ("wc", "🚾"),
-    ("weary", "😩"),
-    ("wedding", "💒"),
-    ("weight_lifting", "🏋\u{fe0f}"),
-    ("weight_lifting_man", "🏋\u{fe0f}\u{200d}♂\u{fe0f}"),
-    ("weight_lifting_woman", "🏋\u{fe0f}\u{200d}♀\u{fe0f}"),
-    ("western_sahara", "🇪🇭"),
-    ("whale", "🐳"),
-    ("whale2", "🐋"),
-    ("wheel", "🛞"),
-    ("wheel_of_dharma", "☸\u{fe0f}"),
-    ("wheelchair", "♿"),
-    ("white_check_mark", "✅"),
-    ("white_circle", "⚪"),
-    ("white_flag", "🏳\u{fe0f}"),
-    ("white_flower", "💮"),
-    ("white_haired_man", "👨\u{200d}🦳"),
-    ("white_haired_woman", "👩\u{200d}🦳"),
-    ("white_heart", "🤍"),
-    ("white_large_square", "⬜"),
-    ("white_medium_small_square", "◽"),
-    ("white_medium_square", "◻\u{fe0f}"),
-    ("white_small_square", "▫\u{fe0f}"),
-    ("white_square_button", "🔳"),
-    ("wilted_flower", "🥀"),
-    ("wind_chime", "🎐"),
-    ("wind_face", "🌬\u{fe0f}"),
-    ("window", "🪟"),
-    ("wine_glass", "🍷"),
-    ("wing", "🪽"),
-    ("wink", "😉"),
-    ("wireless", "🛜"),
-    ("wolf", "🐺"),
-    ("woman", "👩"),
-    ("woman_artist", "👩\u{200d}🎨"),
-    ("woman_astronaut", "👩\u{200d}🚀"),
-    ("woman_beard", "🧔\u{200d}♀\u{fe0f}"),
-    ("woman_cartwheeling", "🤸\u{200d}♀\u{fe0f}"),
-    ("woman_cook", "👩\u{200d}🍳"),
-    ("woman_dancing", "💃"),
-    ("woman_facepalming", "🤦\u{200d}♀\u{fe0f}"),
-    ("woman_factory_worker", "👩\u{200d}🏭"),
-    ("woman_farmer", "👩\u{200d}🌾"),
-    ("woman_feeding_baby", "👩\u{200d}🍼"),
-    ("woman_firefighter", "👩\u{200d}🚒"),
-    ("woman_health_worker", "👩\u{200d}⚕\u{fe0f}"),
-    ("woman_in_manual_wheelchair", "👩\u{200d}🦽"),
-    ("woman_in_motorized_wheelchair", "👩\u{200d}🦼"),
-    ("woman_in_tuxedo", "🤵\u{200d}♀\u{fe0f}"),
-    ("woman_judge", "👩\u{200d}⚖\u{fe0f}"),
-    ("woman_juggling", "🤹\u{200d}♀\u{fe0f}"),
-    ("woman_mechanic", "👩\u{200d}🔧"),
-    ("woman_office_worker", "👩\u{200d}💼"),
-    ("woman_pilot", "👩\u{200d}✈\u{fe0f}"),
-    ("woman_playing_handball", "🤾\u{200d}♀\u{fe0f}"),
-    ("woman_playing_water_polo", "🤽\u{200d}♀\u{fe0f}"),
-    ("woman_scientist", "👩\u{200d}🔬"),
-    ("woman_shrugging", "🤷\u{200d}♀\u{fe0f}"),
-    ("woman_singer", "👩\u{200d}🎤"),
-    ("woman_student", "👩\u{200d}🎓"),
-    ("woman_teacher", "👩\u{200d}🏫"),
-    ("woman_technologist", "👩\u{200d}💻"),
-    ("woman_with_headscarf", "🧕"),
-    ("woman_with_probing_cane", "👩\u{200d}🦯"),
-    ("woman_with_turban", "👳\u{200d}♀\u{fe0f}"),
-    ("woman_with_veil", "👰\u{200d}♀\u{fe0f}"),
-    ("womans_clothes", "👚"),
-    ("womans_hat", "👒"),
-    ("women_wrestling", "🤼\u{200d}♀\u{fe0f}"),
-    ("womens", "🚺"),
-    ("wood", "🪵"),
-    ("woozy_face", "🥴"),
-    ("world_map", "🗺\u{fe0f}"),
-    ("worm", "🪱"),
-    ("worried", "😟"),
-    ("wrench", "🔧"),
-    ("wrestling", "🤼"),
-    ("writing_hand", "✍\u{fe0f}"),
-    ("x", "❌"),
-    ("x_ray", "🩻"),
-    ("yarn", "🧶"),
-    ("yawning_face", "🥱"),
-    ("yellow_circle", "🟡"),
-    ("yellow_heart", "💛"),
-    ("yellow_square", "🟨"),
-    ("yemen", "🇾🇪"),
-    ("yen", "💴"),
-    ("yin_yang", "☯\u{fe0f}"),
-    ("yo_yo", "🪀"),
-    ("yum", "😋"),
-    ("zambia", "🇿🇲"),
-    ("zany_face", "🤪"),
-    ("zap", "⚡"),
-    ("zebra", "🦓"),
-    ("zero", "0\u{fe0f}⃣"),
-    ("zimbabwe", "🇿🇼"),
-    ("zipper_mouth_face", "🤐"),
-    ("zombie", "🧟"),
-    ("zombie_man", "🧟\u{200d}♂\u{fe0f}"),
-    ("zombie_woman", "🧟\u{200d}♀\u{fe0f}"),
-    ("zzz", "💤")
-])
+internal func lookupEmoji(alias: String): ?String {
+    return match (alias.size) {
+        case 1 => emojiOfLength1(alias)
+        case 2 => emojiOfLength2(alias)
+        case 3 => emojiOfLength3(alias)
+        case 4 => emojiOfLength4(alias)
+        case 5 => emojiOfLength5(alias)
+        case 6 => emojiOfLength6(alias)
+        case 7 => emojiOfLength7(alias)
+        case 8 => emojiOfLength8(alias)
+        case 9 => emojiOfLength9(alias)
+        case 10 => emojiOfLength10(alias)
+        case 11 => emojiOfLength11(alias)
+        case 12 => emojiOfLength12(alias)
+        case 13 => emojiOfLength13(alias)
+        case 14 => emojiOfLength14(alias)
+        case 15 => emojiOfLength15(alias)
+        case 16 => emojiOfLength16(alias)
+        case 17 => emojiOfLength17(alias)
+        case 18 => emojiOfLength18(alias)
+        case 19 => emojiOfLength19(alias)
+        case 20 => emojiOfLength20(alias)
+        case 21 => emojiOfLength21(alias)
+        case 22 => emojiOfLength22(alias)
+        case 23 => emojiOfLength23(alias)
+        case 24 => emojiOfLength24(alias)
+        case 25 => emojiOfLength25(alias)
+        case 26 => emojiOfLength26(alias)
+        case 27 => emojiOfLength27(alias)
+        case 28 => emojiOfLength28(alias)
+        case 29 => emojiOfLength29(alias)
+        case 30 => emojiOfLength30(alias)
+        case 31 => emojiOfLength31(alias)
+        case 32 => emojiOfLength32(alias)
+        case 36 => emojiOfLength36(alias)
+        case 39 => emojiOfLength39(alias)
+        case 40 => emojiOfLength40(alias)
+        case _ => None
+    }
+}
+
+private func emojiOfLength1(alias: String): ?String {
+    return match (alias) {
+        case "a" => Some("🅰\u{fe0f}")
+        case "b" => Some("🅱\u{fe0f}")
+        case "m" => Some("Ⓜ\u{fe0f}")
+        case "o" => Some("⭕")
+        case "v" => Some("✌\u{fe0f}")
+        case "x" => Some("❌")
+        case _ => None
+    }
+}
+
+private func emojiOfLength2(alias: String): ?String {
+    return match (alias) {
+        case "+1" => Some("👍")
+        case "-1" => Some("👎")
+        case "ab" => Some("🆎")
+        case "cd" => Some("💿")
+        case "cl" => Some("🆑")
+        case "cn" => Some("🇨🇳")
+        case "de" => Some("🇩🇪")
+        case "es" => Some("🇪🇸")
+        case "eu" => Some("🇪🇺")
+        case "fr" => Some("🇫🇷")
+        case "fu" => Some("🖕")
+        case "gb" => Some("🇬🇧")
+        case "id" => Some("🆔")
+        case "it" => Some("🇮🇹")
+        case "jp" => Some("🇯🇵")
+        case "kr" => Some("🇰🇷")
+        case "ng" => Some("🆖")
+        case "o2" => Some("🅾\u{fe0f}")
+        case "ok" => Some("🆗")
+        case "om" => Some("🕉\u{fe0f}")
+        case "on" => Some("🔛")
+        case "ox" => Some("🐂")
+        case "ru" => Some("🇷🇺")
+        case "sa" => Some("🈂\u{fe0f}")
+        case "tm" => Some("™\u{fe0f}")
+        case "tr" => Some("🇹🇷")
+        case "tv" => Some("📺")
+        case "uk" => Some("🇬🇧")
+        case "up" => Some("🆙")
+        case "us" => Some("🇺🇸")
+        case "vs" => Some("🆚")
+        case "wc" => Some("🚾")
+        case _ => None
+    }
+}
+
+private func emojiOfLength3(alias: String): ?String {
+    return match (alias) {
+        case "100" => Some("💯")
+        case "abc" => Some("🔤")
+        case "ant" => Some("🐜")
+        case "art" => Some("🎨")
+        case "atm" => Some("🏧")
+        case "axe" => Some("🪓")
+        case "bat" => Some("🦇")
+        case "bed" => Some("🛏\u{fe0f}")
+        case "bee" => Some("🐝")
+        case "bow" => Some("🙇")
+        case "boy" => Some("👦")
+        case "bug" => Some("🐛")
+        case "bus" => Some("🚌")
+        case "car" => Some("🚗")
+        case "cat" => Some("🐱")
+        case "cop" => Some("👮")
+        case "cow" => Some("🐮")
+        case "cry" => Some("😢")
+        case "dna" => Some("🧬")
+        case "dog" => Some("🐶")
+        case "dvd" => Some("📀")
+        case "ear" => Some("👂")
+        case "egg" => Some("🥚")
+        case "elf" => Some("🧝")
+        case "end" => Some("🔚")
+        case "eye" => Some("👁\u{fe0f}")
+        case "fax" => Some("📠")
+        case "fly" => Some("🪰")
+        case "fog" => Some("🌫\u{fe0f}")
+        case "gem" => Some("💎")
+        case "gun" => Some("🔫")
+        case "hut" => Some("🛖")
+        case "imp" => Some("👿")
+        case "jar" => Some("🫙")
+        case "joy" => Some("😂")
+        case "key" => Some("🔑")
+        case "leg" => Some("🦵")
+        case "leo" => Some("♌")
+        case "mag" => Some("🔍")
+        case "man" => Some("👨")
+        case "new" => Some("🆕")
+        case "one" => Some("1\u{fe0f}⃣")
+        case "owl" => Some("🦉")
+        case "pen" => Some("🖊\u{fe0f}")
+        case "pie" => Some("🥧")
+        case "pig" => Some("🐷")
+        case "ram" => Some("🐏")
+        case "rat" => Some("🐀")
+        case "six" => Some("6\u{fe0f}⃣")
+        case "ski" => Some("🎿")
+        case "sob" => Some("😭")
+        case "sos" => Some("🆘")
+        case "tea" => Some("🍵")
+        case "top" => Some("🔝")
+        case "two" => Some("2\u{fe0f}⃣")
+        case "vhs" => Some("📼")
+        case "yen" => Some("💴")
+        case "yum" => Some("😋")
+        case "zap" => Some("⚡")
+        case "zzz" => Some("💤")
+        case _ => None
+    }
+}
+
+private func emojiOfLength4(alias: String): ?String {
+    return match (alias) {
+        case "1234" => Some("🔢")
+        case "abcd" => Some("🔡")
+        case "baby" => Some("👶")
+        case "back" => Some("🔙")
+        case "bank" => Some("🏦")
+        case "bath" => Some("🛀")
+        case "bear" => Some("🐻")
+        case "beer" => Some("🍺")
+        case "bell" => Some("🔔")
+        case "bike" => Some("🚲")
+        case "bird" => Some("🐦")
+        case "boar" => Some("🐗")
+        case "boat" => Some("⛵")
+        case "bomb" => Some("💣")
+        case "bone" => Some("🦴")
+        case "book" => Some("📖")
+        case "boom" => Some("💥")
+        case "boot" => Some("👢")
+        case "bulb" => Some("💡")
+        case "cake" => Some("🍰")
+        case "cat2" => Some("🐈")
+        case "chad" => Some("🇹🇩")
+        case "clap" => Some("👏")
+        case "coat" => Some("🧥")
+        case "coin" => Some("🪙")
+        case "cook" => Some("🧑\u{200d}🍳")
+        case "cool" => Some("🆒")
+        case "corn" => Some("🌽")
+        case "cow2" => Some("🐄")
+        case "crab" => Some("🦀")
+        case "cuba" => Some("🇨🇺")
+        case "dart" => Some("🎯")
+        case "dash" => Some("💨")
+        case "date" => Some("📅")
+        case "deer" => Some("🦌")
+        case "dodo" => Some("🦤")
+        case "dog2" => Some("🐕")
+        case "door" => Some("🚪")
+        case "dove" => Some("🕊\u{fe0f}")
+        case "drum" => Some("🥁")
+        case "duck" => Some("🦆")
+        case "euro" => Some("💶")
+        case "eyes" => Some("👀")
+        case "feet" => Some("🐾")
+        case "fiji" => Some("🇫🇯")
+        case "fire" => Some("🔥")
+        case "fish" => Some("🐟")
+        case "fist" => Some("✊")
+        case "five" => Some("5\u{fe0f}⃣")
+        case "foot" => Some("🦶")
+        case "four" => Some("4\u{fe0f}⃣")
+        case "free" => Some("🆓")
+        case "frog" => Some("🐸")
+        case "gear" => Some("⚙\u{fe0f}")
+        case "gift" => Some("🎁")
+        case "girl" => Some("👧")
+        case "goat" => Some("🐐")
+        case "golf" => Some("⛳")
+        case "grin" => Some("😁")
+        case "guam" => Some("🇬🇺")
+        case "hand" => Some("✋")
+        case "hash" => Some("#\u{fe0f}⃣")
+        case "herb" => Some("🌿")
+        case "hole" => Some("🕳\u{fe0f}")
+        case "hook" => Some("🪝")
+        case "hugs" => Some("🤗")
+        case "iran" => Some("🇮🇷")
+        case "iraq" => Some("🇮🇶")
+        case "kiss" => Some("💋")
+        case "kite" => Some("🪁")
+        case "knot" => Some("🪢")
+        case "koko" => Some("🈁")
+        case "laos" => Some("🇱🇦")
+        case "link" => Some("🔗")
+        case "lion" => Some("🦁")
+        case "lips" => Some("👄")
+        case "lock" => Some("🔒")
+        case "loop" => Some("➿")
+        case "mage" => Some("🧙")
+        case "mali" => Some("🇲🇱")
+        case "mask" => Some("😷")
+        case "mate" => Some("🧉")
+        case "mega" => Some("📣")
+        case "memo" => Some("📝")
+        case "mens" => Some("🚹")
+        case "moon" => Some("🌔")
+        case "mute" => Some("🔇")
+        case "nine" => Some("9\u{fe0f}⃣")
+        case "niue" => Some("🇳🇺")
+        case "nose" => Some("👃")
+        case "oden" => Some("🍢")
+        case "oman" => Some("🇴🇲")
+        case "pear" => Some("🍐")
+        case "peru" => Some("🇵🇪")
+        case "pick" => Some("⛏\u{fe0f}")
+        case "pig2" => Some("🐖")
+        case "pill" => Some("💊")
+        case "poop" => Some("💩")
+        case "pout" => Some("😡")
+        case "pray" => Some("🙏")
+        case "rage" => Some("😡")
+        case "rice" => Some("🍚")
+        case "ring" => Some("💍")
+        case "rock" => Some("🪨")
+        case "rofl" => Some("🤣")
+        case "rose" => Some("🌹")
+        case "sake" => Some("🍶")
+        case "salt" => Some("🧂")
+        case "sari" => Some("🥻")
+        case "seal" => Some("🦭")
+        case "seat" => Some("💺")
+        case "ship" => Some("🚢")
+        case "shit" => Some("💩")
+        case "shoe" => Some("👞")
+        case "sled" => Some("🛷")
+        case "soap" => Some("🧼")
+        case "soon" => Some("🔜")
+        case "star" => Some("⭐")
+        case "stew" => Some("🍲")
+        case "swan" => Some("🦢")
+        case "taco" => Some("🌮")
+        case "tada" => Some("🎉")
+        case "taxi" => Some("🚕")
+        case "tent" => Some("⛺")
+        case "togo" => Some("🇹🇬")
+        case "tram" => Some("🚊")
+        case "wave" => Some("👋")
+        case "wing" => Some("🪽")
+        case "wink" => Some("😉")
+        case "wolf" => Some("🐺")
+        case "wood" => Some("🪵")
+        case "worm" => Some("🪱")
+        case "yarn" => Some("🧶")
+        case "zero" => Some("0\u{fe0f}⃣")
+        case _ => None
+    }
+}
+
+private func emojiOfLength5(alias: String): ?String {
+    return match (alias) {
+        case "8ball" => Some("🎱")
+        case "adult" => Some("🧑")
+        case "alien" => Some("👽")
+        case "angel" => Some("👼")
+        case "anger" => Some("💢")
+        case "angry" => Some("😠")
+        case "apple" => Some("🍎")
+        case "aries" => Some("♈")
+        case "aruba" => Some("🇦🇼")
+        case "bacon" => Some("🥓")
+        case "bagel" => Some("🥯")
+        case "banjo" => Some("🪕")
+        case "beans" => Some("🫘")
+        case "beers" => Some("🍻")
+        case "benin" => Some("🇧🇯")
+        case "bento" => Some("🍱")
+        case "bison" => Some("🦬")
+        case "blush" => Some("😊")
+        case "books" => Some("📚")
+        case "brain" => Some("🧠")
+        case "bread" => Some("🍞")
+        case "broom" => Some("🧹")
+        case "camel" => Some("🐫")
+        case "candy" => Some("🍬")
+        case "canoe" => Some("🛶")
+        case "chair" => Some("🪑")
+        case "chart" => Some("💹")
+        case "child" => Some("🧒")
+        case "chile" => Some("🇨🇱")
+        case "clamp" => Some("🗜\u{fe0f}")
+        case "cloud" => Some("☁\u{fe0f}")
+        case "clubs" => Some("♣\u{fe0f}")
+        case "comet" => Some("☄\u{fe0f}")
+        case "coral" => Some("🪸")
+        case "crown" => Some("👑")
+        case "cupid" => Some("💘")
+        case "curry" => Some("🍛")
+        case "dango" => Some("🍡")
+        case "dizzy" => Some("💫")
+        case "dolls" => Some("🎎")
+        case "dress" => Some("👗")
+        case "eagle" => Some("🦅")
+        case "egypt" => Some("🇪🇬")
+        case "eight" => Some("8\u{fe0f}⃣")
+        case "email" => Some("📧")
+        case "fairy" => Some("🧚")
+        case "ferry" => Some("⛴\u{fe0f}")
+        case "flags" => Some("🎏")
+        case "flute" => Some("🪈")
+        case "foggy" => Some("🌁")
+        case "fries" => Some("🍟")
+        case "gabon" => Some("🇬🇦")
+        case "genie" => Some("🧞")
+        case "ghana" => Some("🇬🇭")
+        case "ghost" => Some("👻")
+        case "goose" => Some("🪿")
+        case "guard" => Some("💂")
+        case "haiti" => Some("🇭🇹")
+        case "hamsa" => Some("🪬")
+        case "heart" => Some("❤\u{fe0f}")
+        case "hocho" => Some("🔪")
+        case "horse" => Some("🐴")
+        case "hotel" => Some("🏨")
+        case "house" => Some("🏠")
+        case "india" => Some("🇮🇳")
+        case "japan" => Some("🗾")
+        case "jeans" => Some("👖")
+        case "judge" => Some("🧑\u{200d}⚖\u{fe0f}")
+        case "kaaba" => Some("🕋")
+        case "kenya" => Some("🇰🇪")
+        case "knife" => Some("🔪")
+        case "koala" => Some("🐨")
+        case "label" => Some("🏷\u{fe0f}")
+        case "lemon" => Some("🍋")
+        case "libra" => Some("♎")
+        case "libya" => Some("🇱🇾")
+        case "llama" => Some("🦙")
+        case "lotus" => Some("🪷")
+        case "lungs" => Some("🫁")
+        case "macau" => Some("🇲🇴")
+        case "malta" => Some("🇲🇹")
+        case "mango" => Some("🥭")
+        case "melon" => Some("🍈")
+        case "metal" => Some("🤘")
+        case "metro" => Some("🚇")
+        case "moose" => Some("🫎")
+        case "mouse" => Some("🐭")
+        case "moyai" => Some("🗿")
+        case "nauru" => Some("🇳🇷")
+        case "nepal" => Some("🇳🇵")
+        case "niger" => Some("🇳🇪")
+        case "ninja" => Some("🥷")
+        case "notes" => Some("🎶")
+        case "ocean" => Some("🌊")
+        case "olive" => Some("🫒")
+        case "onion" => Some("🧅")
+        case "otter" => Some("🦦")
+        case "pager" => Some("📟")
+        case "palau" => Some("🇵🇼")
+        case "peach" => Some("🍑")
+        case "phone" => Some("☎\u{fe0f}")
+        case "pilot" => Some("🧑\u{200d}✈\u{fe0f}")
+        case "pizza" => Some("🍕")
+        case "pouch" => Some("👝")
+        case "pound" => Some("💷")
+        case "punch" => Some("👊")
+        case "purse" => Some("👛")
+        case "qatar" => Some("🇶🇦")
+        case "radio" => Some("📻")
+        case "ramen" => Some("🍜")
+        case "razor" => Some("🪒")
+        case "robot" => Some("🤖")
+        case "samoa" => Some("🇼🇸")
+        case "santa" => Some("🎅")
+        case "scarf" => Some("🧣")
+        case "seven" => Some("7\u{fe0f}⃣")
+        case "shark" => Some("🦈")
+        case "sheep" => Some("🐑")
+        case "shell" => Some("🐚")
+        case "shirt" => Some("👕")
+        case "shrug" => Some("🤷")
+        case "skier" => Some("⛷\u{fe0f}")
+        case "skull" => Some("💀")
+        case "skunk" => Some("🦨")
+        case "sloth" => Some("🦥")
+        case "smile" => Some("😄")
+        case "smirk" => Some("😏")
+        case "snail" => Some("🐌")
+        case "snake" => Some("🐍")
+        case "socks" => Some("🧦")
+        case "sound" => Some("🔉")
+        case "spoon" => Some("🥄")
+        case "squid" => Some("🦑")
+        case "star2" => Some("🌟")
+        case "stars" => Some("🌠")
+        case "sudan" => Some("🇸🇩")
+        case "sunny" => Some("☀\u{fe0f}")
+        case "sushi" => Some("🍣")
+        case "sweat" => Some("😓")
+        case "syria" => Some("🇸🇾")
+        case "t-rex" => Some("🦖")
+        case "three" => Some("3\u{fe0f}⃣")
+        case "tiger" => Some("🐯")
+        case "tonga" => Some("🇹🇴")
+        case "tooth" => Some("🦷")
+        case "train" => Some("🚋")
+        case "troll" => Some("🧌")
+        case "truck" => Some("🚚")
+        case "tulip" => Some("🌷")
+        case "u5272" => Some("🈹")
+        case "u5408" => Some("🈴")
+        case "u55b6" => Some("🈺")
+        case "u6307" => Some("🈯")
+        case "u6708" => Some("🈷\u{fe0f}")
+        case "u6709" => Some("🈶")
+        case "u6e80" => Some("🈵")
+        case "u7121" => Some("🈚")
+        case "u7533" => Some("🈸")
+        case "u7981" => Some("🈲")
+        case "u7a7a" => Some("🈳")
+        case "virgo" => Some("♍")
+        case "wales" => Some("🏴\u{e0067}\u{e0062}\u{e0077}\u{e006c}\u{e0073}\u{e007f}")
+        case "watch" => Some("⌚")
+        case "weary" => Some("😩")
+        case "whale" => Some("🐳")
+        case "wheel" => Some("🛞")
+        case "woman" => Some("👩")
+        case "x_ray" => Some("🩻")
+        case "yemen" => Some("🇾🇪")
+        case "yo_yo" => Some("🪀")
+        case "zebra" => Some("🦓")
+        case _ => None
+    }
+}
+
+private func emojiOfLength6(alias: String): ?String {
+    return match (alias) {
+        case "abacus" => Some("🧮")
+        case "accept" => Some("🉑")
+        case "anchor" => Some("⚓")
+        case "angola" => Some("🇦🇴")
+        case "artist" => Some("🧑\u{200d}🎨")
+        case "badger" => Some("🦡")
+        case "bamboo" => Some("🎍")
+        case "banana" => Some("🍌")
+        case "barber" => Some("💈")
+        case "basket" => Some("🧺")
+        case "beaver" => Some("🦫")
+        case "beetle" => Some("🪲")
+        case "belize" => Some("🇧🇿")
+        case "bhutan" => Some("🇧🇹")
+        case "bikini" => Some("👙")
+        case "brazil" => Some("🇧🇷")
+        case "bricks" => Some("🧱")
+        case "brunei" => Some("🇧🇳")
+        case "bucket" => Some("🪣")
+        case "butter" => Some("🧈")
+        case "cactus" => Some("🌵")
+        case "camera" => Some("📷")
+        case "canada" => Some("🇨🇦")
+        case "cancer" => Some("♋")
+        case "candle" => Some("🕯\u{fe0f}")
+        case "carrot" => Some("🥕")
+        case "chains" => Some("⛓\u{fe0f}")
+        case "cheese" => Some("🧀")
+        case "church" => Some("⛪")
+        case "cinema" => Some("🎦")
+        case "clock1" => Some("🕐")
+        case "clock2" => Some("🕑")
+        case "clock3" => Some("🕒")
+        case "clock4" => Some("🕓")
+        case "clock5" => Some("🕔")
+        case "clock6" => Some("🕕")
+        case "clock7" => Some("🕖")
+        case "clock8" => Some("🕗")
+        case "clock9" => Some("🕘")
+        case "coffee" => Some("☕")
+        case "coffin" => Some("⚰\u{fe0f}")
+        case "cookie" => Some("🍪")
+        case "couple" => Some("👫")
+        case "crayon" => Some("🖍\u{fe0f}")
+        case "crutch" => Some("🩼")
+        case "cyprus" => Some("🇨🇾")
+        case "dagger" => Some("🗡\u{fe0f}")
+        case "dancer" => Some("💃")
+        case "desert" => Some("🏜\u{fe0f}")
+        case "dollar" => Some("💵")
+        case "donkey" => Some("🫏")
+        case "dragon" => Some("🐉")
+        case "e-mail" => Some("📧")
+        case "family" => Some("👪")
+        case "farmer" => Some("🧑\u{200d}🌾")
+        case "fondue" => Some("🫕")
+        case "gambia" => Some("🇬🇲")
+        case "garlic" => Some("🧄")
+        case "gemini" => Some("♊")
+        case "gloves" => Some("🧤")
+        case "grapes" => Some("🍇")
+        case "greece" => Some("🇬🇷")
+        case "guinea" => Some("🇬🇳")
+        case "guitar" => Some("🎸")
+        case "guyana" => Some("🇬🇾")
+        case "hammer" => Some("🔨")
+        case "hankey" => Some("💩")
+        case "hearts" => Some("♥\u{fe0f}")
+        case "hotdog" => Some("🌭")
+        case "houses" => Some("🏘\u{fe0f}")
+        case "hushed" => Some("😯")
+        case "iphone" => Some("📱")
+        case "israel" => Some("🇮🇱")
+        case "jersey" => Some("🇯🇪")
+        case "jigsaw" => Some("🧩")
+        case "jordan" => Some("🇯🇴")
+        case "khanda" => Some("🪯")
+        case "kimono" => Some("👘")
+        case "kosovo" => Some("🇽🇰")
+        case "kuwait" => Some("🇰🇼")
+        case "ladder" => Some("🪜")
+        case "latvia" => Some("🇱🇻")
+        case "leaves" => Some("🍃")
+        case "ledger" => Some("📒")
+        case "lizard" => Some("🦎")
+        case "magnet" => Some("🧲")
+        case "malawi" => Some("🇲🇼")
+        case "merman" => Some("🧜\u{200d}♂\u{fe0f}")
+        case "mexico" => Some("🇲🇽")
+        case "mirror" => Some("🪞")
+        case "monaco" => Some("🇲🇨")
+        case "monkey" => Some("🐒")
+        case "mosque" => Some("🕌")
+        case "mouse2" => Some("🐁")
+        case "muscle" => Some("💪")
+        case "ng_man" => Some("🙅\u{200d}♂\u{fe0f}")
+        case "norway" => Some("🇳🇴")
+        case "office" => Some("🏢")
+        case "ok_man" => Some("🙆\u{200d}♂\u{fe0f}")
+        case "orange" => Some("🍊")
+        case "oyster" => Some("🦪")
+        case "panama" => Some("🇵🇦")
+        case "parrot" => Some("🦜")
+        case "pencil" => Some("📝")
+        case "pinata" => Some("🪅")
+        case "pisces" => Some("♓")
+        case "poland" => Some("🇵🇱")
+        case "poodle" => Some("🐩")
+        case "potato" => Some("🥔")
+        case "prince" => Some("🤴")
+        case "rabbit" => Some("🐰")
+        case "repeat" => Some("🔁")
+        case "rewind" => Some("⏪")
+        case "ribbon" => Some("🎀")
+        case "rocket" => Some("🚀")
+        case "runner" => Some("🏃")
+        case "rwanda" => Some("🇷🇼")
+        case "sandal" => Some("👡")
+        case "school" => Some("🏫")
+        case "scream" => Some("😱")
+        case "scroll" => Some("📜")
+        case "secret" => Some("㊙\u{fe0f}")
+        case "selfie" => Some("🤳")
+        case "serbia" => Some("🇷🇸")
+        case "shield" => Some("🛡\u{fe0f}")
+        case "shorts" => Some("🩳")
+        case "shower" => Some("🚿")
+        case "shrimp" => Some("🦐")
+        case "singer" => Some("🧑\u{200d}🎤")
+        case "sleepy" => Some("😪")
+        case "smiley" => Some("😃")
+        case "soccer" => Some("⚽")
+        case "spades" => Some("♠\u{fe0f}")
+        case "spider" => Some("🕷\u{fe0f}")
+        case "sponge" => Some("🧽")
+        case "surfer" => Some("🏄")
+        case "sweden" => Some("🇸🇪")
+        case "taiwan" => Some("🇹🇼")
+        case "tamale" => Some("🫔")
+        case "taurus" => Some("♉")
+        case "teapot" => Some("🫖")
+        case "tennis" => Some("🎾")
+        case "thread" => Some("🧵")
+        case "ticket" => Some("🎫")
+        case "tiger2" => Some("🐅")
+        case "toilet" => Some("🚽")
+        case "tomato" => Some("🍅")
+        case "tongue" => Some("👅")
+        case "tophat" => Some("🎩")
+        case "train2" => Some("🚆")
+        case "trophy" => Some("🏆")
+        case "tshirt" => Some("👕")
+        case "turkey" => Some("🦃")
+        case "turtle" => Some("🐢")
+        case "tuvalu" => Some("🇹🇻")
+        case "uganda" => Some("🇺🇬")
+        case "unlock" => Some("🔓")
+        case "violin" => Some("🎻")
+        case "waffle" => Some("🧇")
+        case "whale2" => Some("🐋")
+        case "window" => Some("🪟")
+        case "womens" => Some("🚺")
+        case "wrench" => Some("🔧")
+        case "zambia" => Some("🇿🇲")
+        case "zombie" => Some("🧟")
+        case _ => None
+    }
+}
+
+private func emojiOfLength7(alias: String): ?String {
+    return match (alias) {
+        case "albania" => Some("🇦🇱")
+        case "alembic" => Some("⚗\u{fe0f}")
+        case "algeria" => Some("🇩🇿")
+        case "amphora" => Some("🏺")
+        case "andorra" => Some("🇦🇩")
+        case "armenia" => Some("🇦🇲")
+        case "austria" => Some("🇦🇹")
+        case "avocado" => Some("🥑")
+        case "bahamas" => Some("🇧🇸")
+        case "bahrain" => Some("🇧🇭")
+        case "balloon" => Some("🎈")
+        case "bathtub" => Some("🛁")
+        case "battery" => Some("🔋")
+        case "belarus" => Some("🇧🇾")
+        case "belgium" => Some("🇧🇪")
+        case "bermuda" => Some("🇧🇲")
+        case "blossom" => Some("🌼")
+        case "bolivia" => Some("🇧🇴")
+        case "bouquet" => Some("💐")
+        case "bowling" => Some("🎳")
+        case "bubbles" => Some("🫧")
+        case "burrito" => Some("🌯")
+        case "burundi" => Some("🇧🇮")
+        case "busstop" => Some("🚏")
+        case "calling" => Some("📲")
+        case "camping" => Some("🏕\u{fe0f}")
+        case "chicken" => Some("🐔")
+        case "clapper" => Some("🎬")
+        case "clock10" => Some("🕙")
+        case "clock11" => Some("🕚")
+        case "clock12" => Some("🕛")
+        case "coconut" => Some("🥥")
+        case "comoros" => Some("🇰🇲")
+        case "compass" => Some("🧭")
+        case "cricket" => Some("🦗")
+        case "croatia" => Some("🇭🇷")
+        case "cupcake" => Some("🧁")
+        case "curacao" => Some("🇨🇼")
+        case "custard" => Some("🍮")
+        case "customs" => Some("🛃")
+        case "cyclone" => Some("🌀")
+        case "dancers" => Some("👯")
+        case "denmark" => Some("🇩🇰")
+        case "dolphin" => Some("🐬")
+        case "droplet" => Some("💧")
+        case "ecuador" => Some("🇪🇨")
+        case "elf_man" => Some("🧝\u{200d}♂\u{fe0f}")
+        case "england" => Some("🏴\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}")
+        case "eritrea" => Some("🇪🇷")
+        case "estonia" => Some("🇪🇪")
+        case "factory" => Some("🏭")
+        case "falafel" => Some("🧆")
+        case "fearful" => Some("😨")
+        case "feather" => Some("🪶")
+        case "finland" => Some("🇫🇮")
+        case "flipper" => Some("🐬")
+        case "flushed" => Some("😳")
+        case "georgia" => Some("🇬🇪")
+        case "giraffe" => Some("🦒")
+        case "goggles" => Some("🥽")
+        case "golfing" => Some("🏌\u{fe0f}")
+        case "gorilla" => Some("🦍")
+        case "grenada" => Some("🇬🇩")
+        case "haircut" => Some("💇")
+        case "hamster" => Some("🐹")
+        case "handbag" => Some("👜")
+        case "hungary" => Some("🇭🇺")
+        case "iceland" => Some("🇮🇸")
+        case "ireland" => Some("🇮🇪")
+        case "jamaica" => Some("🇯🇲")
+        case "joy_cat" => Some("😹")
+        case "kissing" => Some("😗")
+        case "lantern" => Some("🏮")
+        case "lebanon" => Some("🇱🇧")
+        case "leopard" => Some("🐆")
+        case "lesotho" => Some("🇱🇸")
+        case "liberia" => Some("🇱🇷")
+        case "lobster" => Some("🦞")
+        case "luggage" => Some("🧳")
+        case "mahjong" => Some("🀄")
+        case "mailbox" => Some("📫")
+        case "mammoth" => Some("🦣")
+        case "maracas" => Some("🪇")
+        case "massage" => Some("💆")
+        case "mayotte" => Some("🇾🇹")
+        case "menorah" => Some("🕎")
+        case "mermaid" => Some("🧜\u{200d}♀\u{fe0f}")
+        case "microbe" => Some("🦠")
+        case "minibus" => Some("🚐")
+        case "moldova" => Some("🇲🇩")
+        case "morocco" => Some("🇲🇦")
+        case "myanmar" => Some("🇲🇲")
+        case "namibia" => Some("🇳🇦")
+        case "necktie" => Some("👔")
+        case "nigeria" => Some("🇳🇬")
+        case "no_bell" => Some("🔕")
+        case "no_good" => Some("🙅")
+        case "octopus" => Some("🐙")
+        case "ok_hand" => Some("👌")
+        case "old_key" => Some("🗝\u{fe0f}")
+        case "package" => Some("📦")
+        case "parking" => Some("🅿\u{fe0f}")
+        case "pea_pod" => Some("🫛")
+        case "peacock" => Some("🦚")
+        case "peanuts" => Some("🥜")
+        case "pencil2" => Some("✏\u{fe0f}")
+        case "penguin" => Some("🐧")
+        case "pensive" => Some("😔")
+        case "placard" => Some("🪧")
+        case "plunger" => Some("🪠")
+        case "popcorn" => Some("🍿")
+        case "postbox" => Some("📮")
+        case "pretzel" => Some("🥨")
+        case "printer" => Some("🖨\u{fe0f}")
+        case "pushpin" => Some("📌")
+        case "rabbit2" => Some("🐇")
+        case "raccoon" => Some("🦝")
+        case "rainbow" => Some("🌈")
+        case "receipt" => Some("🧾")
+        case "recycle" => Some("♻\u{fe0f}")
+        case "red_car" => Some("🚗")
+        case "relaxed" => Some("☺\u{fe0f}")
+        case "reunion" => Some("🇷🇪")
+        case "romania" => Some("🇷🇴")
+        case "rooster" => Some("🐓")
+        case "rosette" => Some("🏵\u{fe0f}")
+        case "rowboat" => Some("🚣")
+        case "running" => Some("🏃")
+        case "senegal" => Some("🇸🇳")
+        case "smoking" => Some("🚬")
+        case "snowman" => Some("⛄")
+        case "somalia" => Some("🇸🇴")
+        case "sparkle" => Some("❇\u{fe0f}")
+        case "speaker" => Some("🔈")
+        case "stadium" => Some("🏟\u{fe0f}")
+        case "station" => Some("🚉")
+        case "student" => Some("🧑\u{200d}🎓")
+        case "sunrise" => Some("🌅")
+        case "swimmer" => Some("🏊")
+        case "symbols" => Some("🔣")
+        case "syringe" => Some("💉")
+        case "teacher" => Some("🧑\u{200d}🏫")
+        case "tickets" => Some("🎟\u{fe0f}")
+        case "tokelau" => Some("🇹🇰")
+        case "toolbox" => Some("🧰")
+        case "tornado" => Some("🌪\u{fe0f}")
+        case "tractor" => Some("🚜")
+        case "trident" => Some("🔱")
+        case "triumph" => Some("😤")
+        case "trumpet" => Some("🎺")
+        case "tunisia" => Some("🇹🇳")
+        case "ukraine" => Some("🇺🇦")
+        case "unicorn" => Some("🦄")
+        case "uruguay" => Some("🇺🇾")
+        case "vampire" => Some("🧛")
+        case "vanuatu" => Some("🇻🇺")
+        case "vietnam" => Some("🇻🇳")
+        case "volcano" => Some("🌋")
+        case "walking" => Some("🚶")
+        case "warning" => Some("⚠\u{fe0f}")
+        case "wedding" => Some("💒")
+        case "worried" => Some("😟")
+        case _ => None
+    }
+}
+
+private func emojiOfLength8(alias: String): ?String {
+    return match (alias) {
+        case "airplane" => Some("✈\u{fe0f}")
+        case "anguilla" => Some("🇦🇮")
+        case "aquarius" => Some("♒")
+        case "arrow_up" => Some("⬆\u{fe0f}")
+        case "asterisk" => Some("*\u{fe0f}⃣")
+        case "bald_man" => Some("👨\u{200d}🦲")
+        case "bangbang" => Some("‼\u{fe0f}")
+        case "barbados" => Some("🇧🇧")
+        case "baseball" => Some("⚾")
+        case "beginner" => Some("🔰")
+        case "birthday" => Some("🎂")
+        case "blowfish" => Some("🐡")
+        case "blue_car" => Some("🚙")
+        case "bookmark" => Some("🔖")
+        case "botswana" => Some("🇧🇼")
+        case "broccoli" => Some("🥦")
+        case "bulgaria" => Some("🇧🇬")
+        case "calendar" => Some("📆")
+        case "cambodia" => Some("🇰🇭")
+        case "cameroon" => Some("🇨🇲")
+        case "cherries" => Some("🍒")
+        case "chestnut" => Some("🌰")
+        case "chipmunk" => Some("🐿\u{fe0f}")
+        case "climbing" => Some("🧗")
+        case "clock130" => Some("🕜")
+        case "clock230" => Some("🕝")
+        case "clock330" => Some("🕞")
+        case "clock430" => Some("🕟")
+        case "clock530" => Some("🕠")
+        case "clock630" => Some("🕡")
+        case "clock730" => Some("🕢")
+        case "clock830" => Some("🕣")
+        case "clock930" => Some("🕤")
+        case "cocktail" => Some("🍸")
+        case "colombia" => Some("🇨🇴")
+        case "computer" => Some("💻")
+        case "confused" => Some("😕")
+        case "cucumber" => Some("🥒")
+        case "deaf_man" => Some("🧏\u{200d}♂\u{fe0f}")
+        case "diamonds" => Some("♦\u{fe0f}")
+        case "djibouti" => Some("🇩🇯")
+        case "dominica" => Some("🇩🇲")
+        case "doughnut" => Some("🍩")
+        case "dumpling" => Some("🥟")
+        case "eggplant" => Some("🍆")
+        case "elephant" => Some("🐘")
+        case "elevator" => Some("🛗")
+        case "envelope" => Some("✉\u{fe0f}")
+        case "ethiopia" => Some("🇪🇹")
+        case "facepalm" => Some("🤦")
+        case "flamingo" => Some("🦩")
+        case "football" => Some("🏈")
+        case "fountain" => Some("⛲")
+        case "fox_face" => Some("🦊")
+        case "frowning" => Some("😦")
+        case "fuelpump" => Some("⛽")
+        case "game_die" => Some("🎲")
+        case "goal_net" => Some("🥅")
+        case "grinning" => Some("😀")
+        case "guernsey" => Some("🇬🇬")
+        case "hedgehog" => Some("🦔")
+        case "hibiscus" => Some("🌺")
+        case "honduras" => Some("🇭🇳")
+        case "honeybee" => Some("🐝")
+        case "hospital" => Some("🏥")
+        case "hot_face" => Some("🥵")
+        case "hyacinth" => Some("🪻")
+        case "ice_cube" => Some("🧊")
+        case "icecream" => Some("🍦")
+        case "infinity" => Some("♾\u{fe0f}")
+        case "innocent" => Some("😇")
+        case "joystick" => Some("🕹\u{fe0f}")
+        case "kangaroo" => Some("🦘")
+        case "keyboard" => Some("⌨\u{fe0f}")
+        case "kiribati" => Some("🇰🇮")
+        case "lab_coat" => Some("🥼")
+        case "lacrosse" => Some("🥍")
+        case "laughing" => Some("😆")
+        case "lipstick" => Some("💄")
+        case "lollipop" => Some("🍭")
+        case "mage_man" => Some("🧙\u{200d}♂\u{fe0f}")
+        case "malaysia" => Some("🇲🇾")
+        case "maldives" => Some("🇲🇻")
+        case "man_cook" => Some("👨\u{200d}🍳")
+        case "mandarin" => Some("🍊")
+        case "mechanic" => Some("🧑\u{200d}🔧")
+        case "minidisc" => Some("💽")
+        case "moneybag" => Some("💰")
+        case "mongolia" => Some("🇲🇳")
+        case "monorail" => Some("🚝")
+        case "mosquito" => Some("🦟")
+        case "motorway" => Some("🛣\u{fe0f}")
+        case "mountain" => Some("⛰\u{fe0f}")
+        case "mushroom" => Some("🍄")
+        case "mx_claus" => Some("🧑\u{200d}🎄")
+        case "new_moon" => Some("🌑")
+        case "ng_woman" => Some("🙅\u{200d}♀\u{fe0f}")
+        case "no_entry" => Some("⛔")
+        case "no_mouth" => Some("😶")
+        case "notebook" => Some("📓")
+        case "oil_drum" => Some("🛢\u{fe0f}")
+        case "ok_woman" => Some("🙆\u{200d}♀\u{fe0f}")
+        case "pakistan" => Some("🇵🇰")
+        case "pancakes" => Some("🥞")
+        case "paraguay" => Some("🇵🇾")
+        case "pig_nose" => Some("🐽")
+        case "point_up" => Some("☝\u{fe0f}")
+        case "portugal" => Some("🇵🇹")
+        case "princess" => Some("👸")
+        case "question" => Some("❓")
+        case "relieved" => Some("😌")
+        case "restroom" => Some("🚻")
+        case "sailboat" => Some("⛵")
+        case "sandwich" => Some("🥪")
+        case "sauropod" => Some("🦕")
+        case "scissors" => Some("✂\u{fe0f}")
+        case "scorpion" => Some("🦂")
+        case "scorpius" => Some("♏")
+        case "scotland" => Some("🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}")
+        case "seedling" => Some("🌱")
+        case "shamrock" => Some("☘\u{fe0f}")
+        case "shopping" => Some("🛍\u{fe0f}")
+        case "sleeping" => Some("😴")
+        case "slovakia" => Some("🇸🇰")
+        case "slovenia" => Some("🇸🇮")
+        case "softball" => Some("🥎")
+        case "sparkler" => Some("🎇")
+        case "sparkles" => Some("✨")
+        case "st_lucia" => Some("🇱🇨")
+        case "suriname" => Some("🇸🇷")
+        case "tanzania" => Some("🇹🇿")
+        case "thailand" => Some("🇹🇭")
+        case "thinking" => Some("🤔")
+        case "thumbsup" => Some("👍")
+        case "umbrella" => Some("☔")
+        case "unamused" => Some("😒")
+        case "underage" => Some("🔞")
+        case "wireless" => Some("🛜")
+        case "yin_yang" => Some("☯\u{fe0f}")
+        case "zimbabwe" => Some("🇿🇼")
+        case _ => None
+    }
+}
+
+private func emojiOfLength9(alias: String): ?String {
+    return match (alias) {
+        case "accordion" => Some("🪗")
+        case "ambulance" => Some("🚑")
+        case "anguished" => Some("😧")
+        case "argentina" => Some("🇦🇷")
+        case "astronaut" => Some("🧑\u{200d}🚀")
+        case "australia" => Some("🇦🇺")
+        case "badminton" => Some("🏸")
+        case "bar_chart" => Some("📊")
+        case "bicyclist" => Some("🚴")
+        case "biohazard" => Some("☣\u{fe0f}")
+        case "black_cat" => Some("🐈\u{200d}⬛")
+        case "black_nib" => Some("✒\u{fe0f}")
+        case "blue_book" => Some("📘")
+        case "boomerang" => Some("🪃")
+        case "briefcase" => Some("💼")
+        case "butterfly" => Some("🦋")
+        case "capricorn" => Some("♑")
+        case "champagne" => Some("🍾")
+        case "cityscape" => Some("🏙\u{fe0f}")
+        case "clipboard" => Some("📋")
+        case "clock1030" => Some("🕥")
+        case "clock1130" => Some("🕦")
+        case "clock1230" => Some("🕧")
+        case "cockroach" => Some("🪳")
+        case "cold_face" => Some("🥶")
+        case "collision" => Some("💥")
+        case "copyright" => Some("©\u{fe0f}")
+        case "crocodile" => Some("🐊")
+        case "croissant" => Some("🥐")
+        case "detective" => Some("🕵\u{fe0f}")
+        case "diya_lamp" => Some("🪔")
+        case "elf_woman" => Some("🧝\u{200d}♀\u{fe0f}")
+        case "facepunch" => Some("👊")
+        case "fairy_man" => Some("🧚\u{200d}♂\u{fe0f}")
+        case "fireworks" => Some("🎆")
+        case "fish_cake" => Some("🍥")
+        case "fist_left" => Some("🤛")
+        case "flat_shoe" => Some("🥿")
+        case "flatbread" => Some("🫓")
+        case "fried_egg" => Some("🍳")
+        case "full_moon" => Some("🌕")
+        case "genie_man" => Some("🧞\u{200d}♂\u{fe0f}")
+        case "gibraltar" => Some("🇬🇮")
+        case "greenland" => Some("🇬🇱")
+        case "grimacing" => Some("😬")
+        case "guardsman" => Some("💂\u{200d}♂\u{fe0f}")
+        case "guatemala" => Some("🇬🇹")
+        case "guide_dog" => Some("🦮")
+        case "hair_pick" => Some("🪮")
+        case "hamburger" => Some("🍔")
+        case "handshake" => Some("🤝")
+        case "headstone" => Some("🪦")
+        case "heartbeat" => Some("💓")
+        case "high_heel" => Some("👠")
+        case "honey_pot" => Some("🍯")
+        case "hong_kong" => Some("🇭🇰")
+        case "hourglass" => Some("⌛")
+        case "ice_cream" => Some("🍨")
+        case "ice_skate" => Some("⛸\u{fe0f}")
+        case "indonesia" => Some("🇮🇩")
+        case "jellyfish" => Some("🪼")
+        case "lithuania" => Some("🇱🇹")
+        case "long_drum" => Some("🪘")
+        case "macedonia" => Some("🇲🇰")
+        case "mag_right" => Some("🔎")
+        case "male_sign" => Some("♂\u{fe0f}")
+        case "man_beard" => Some("🧔\u{200d}♂\u{fe0f}")
+        case "man_judge" => Some("👨\u{200d}⚖\u{fe0f}")
+        case "man_pilot" => Some("👨\u{200d}✈\u{fe0f}")
+        case "mans_shoe" => Some("👞")
+        case "mauritius" => Some("🇲🇺")
+        case "merperson" => Some("🧜")
+        case "milky_way" => Some("🌌")
+        case "moon_cake" => Some("🥮")
+        case "mrs_claus" => Some("🤶")
+        case "nail_care" => Some("💅")
+        case "nerd_face" => Some("🤓")
+        case "newspaper" => Some("📰")
+        case "nicaragua" => Some("🇳🇮")
+        case "ok_person" => Some("🙆")
+        case "older_man" => Some("👴")
+        case "open_book" => Some("📖")
+        case "ophiuchus" => Some("⛎")
+        case "orangutan" => Some("🦧")
+        case "palm_tree" => Some("🌴")
+        case "paperclip" => Some("📎")
+        case "parachute" => Some("🪂")
+        case "persevere" => Some("😣")
+        case "pineapple" => Some("🍍")
+        case "ping_pong" => Some("🏓")
+        case "policeman" => Some("👮\u{200d}♂\u{fe0f}")
+        case "racehorse" => Some("🐎")
+        case "rice_ball" => Some("🍙")
+        case "ring_buoy" => Some("🛟")
+        case "roll_eyes" => Some("🙄")
+        case "sassy_man" => Some("💁\u{200d}♂\u{fe0f}")
+        case "satellite" => Some("📡")
+        case "satisfied" => Some("😆")
+        case "sauna_man" => Some("🧖\u{200d}♂\u{fe0f}")
+        case "saxophone" => Some("🎷")
+        case "scientist" => Some("🧑\u{200d}🔬")
+        case "singapore" => Some("🇸🇬")
+        case "smile_cat" => Some("😸")
+        case "smirk_cat" => Some("😼")
+        case "snowflake" => Some("❄\u{fe0f}")
+        case "spaghetti" => Some("🍝")
+        case "speedboat" => Some("🚤")
+        case "sri_lanka" => Some("🇱🇰")
+        case "st_helena" => Some("🇸🇭")
+        case "st_martin" => Some("🇲🇫")
+        case "stop_sign" => Some("🛑")
+        case "stopwatch" => Some("⏱\u{fe0f}")
+        case "sunflower" => Some("🌻")
+        case "superhero" => Some("🦸")
+        case "swaziland" => Some("🇸🇿")
+        case "synagogue" => Some("🕍")
+        case "tangerine" => Some("🍊")
+        case "telephone" => Some("☎\u{fe0f}")
+        case "telescope" => Some("🔭")
+        case "test_tube" => Some("🧪")
+        case "trackball" => Some("🖲\u{fe0f}")
+        case "venezuela" => Some("🇻🇪")
+        case "wavy_dash" => Some("〰\u{fe0f}")
+        case "wind_face" => Some("🌬\u{fe0f}")
+        case "world_map" => Some("🗺\u{fe0f}")
+        case "wrestling" => Some("🤼")
+        case "zany_face" => Some("🤪")
+        case _ => None
+    }
+}
+
+private func emojiOfLength10(alias: String): ?String {
+    return match (alias) {
+        case "antarctica" => Some("🇦🇶")
+        case "arrow_down" => Some("⬇\u{fe0f}")
+        case "arrow_left" => Some("⬅\u{fe0f}")
+        case "astonished" => Some("😲")
+        case "azerbaijan" => Some("🇦🇿")
+        case "baby_chick" => Some("🐤")
+        case "bald_woman" => Some("👩\u{200d}🦲")
+        case "ballot_box" => Some("🗳\u{fe0f}")
+        case "bangladesh" => Some("🇧🇩")
+        case "basketball" => Some("🏀")
+        case "biking_man" => Some("🚴\u{200d}♂\u{fe0f}")
+        case "billed_cap" => Some("🧢")
+        case "biting_lip" => Some("🫦")
+        case "black_bird" => Some("🐦\u{200d}⬛")
+        case "black_flag" => Some("🏴")
+        case "blue_heart" => Some("💙")
+        case "bowing_man" => Some("🙇\u{200d}♂\u{fe0f}")
+        case "bubble_tea" => Some("🧋")
+        case "cape_verde" => Some("🇨🇻")
+        case "card_index" => Some("📇")
+        case "chess_pawn" => Some("♟\u{fe0f}")
+        case "chopsticks" => Some("🥢")
+        case "clown_face" => Some("🤡")
+        case "cold_sweat" => Some("😰")
+        case "confounded" => Some("😖")
+        case "costa_rica" => Some("🇨🇷")
+        case "couplekiss" => Some("💏")
+        case "curly_loop" => Some("➰")
+        case "deaf_woman" => Some("🧏\u{200d}♀\u{fe0f}")
+        case "dizzy_face" => Some("😵")
+        case "earth_asia" => Some("🌏")
+        case "empty_nest" => Some("🪹")
+        case "eyeglasses" => Some("👓")
+        case "film_strip" => Some("🎞\u{fe0f}")
+        case "fist_right" => Some("🤜")
+        case "flashlight" => Some("🔦")
+        case "footprints" => Some("👣")
+        case "gift_heart" => Some("💝")
+        case "green_book" => Some("📗")
+        case "grey_heart" => Some("🩶")
+        case "guadeloupe" => Some("🇬🇵")
+        case "headphones" => Some("🎧")
+        case "heart_eyes" => Some("😍")
+        case "heartpulse" => Some("💗")
+        case "helicopter" => Some("🚁")
+        case "hot_pepper" => Some("🌶\u{fe0f}")
+        case "hotsprings" => Some("♨\u{fe0f}")
+        case "ice_hockey" => Some("🏒")
+        case "inbox_tray" => Some("📥")
+        case "kazakhstan" => Some("🇰🇿")
+        case "keycap_ten" => Some("🔟")
+        case "kiwi_fruit" => Some("🥝")
+        case "kyrgyzstan" => Some("🇰🇬")
+        case "light_rail" => Some("🚈")
+        case "loud_sound" => Some("🔊")
+        case "love_hotel" => Some("🏩")
+        case "luxembourg" => Some("🇱🇺")
+        case "lying_face" => Some("🤥")
+        case "madagascar" => Some("🇲🇬")
+        case "mage_woman" => Some("🧙\u{200d}♀\u{fe0f}")
+        case "magic_wand" => Some("🪄")
+        case "man_artist" => Some("👨\u{200d}🎨")
+        case "man_farmer" => Some("👨\u{200d}🌾")
+        case "man_singer" => Some("👨\u{200d}🎤")
+        case "maple_leaf" => Some("🍁")
+        case "martinique" => Some("🇲🇶")
+        case "mauritania" => Some("🇲🇷")
+        case "micronesia" => Some("🇫🇲")
+        case "microphone" => Some("🎤")
+        case "microscope" => Some("🔬")
+        case "milk_glass" => Some("🥛")
+        case "montenegro" => Some("🇲🇪")
+        case "montserrat" => Some("🇲🇸")
+        case "motor_boat" => Some("🛥\u{fe0f}")
+        case "motorcycle" => Some("🏍\u{fe0f}")
+        case "mount_fuji" => Some("🗻")
+        case "mouse_trap" => Some("🪤")
+        case "mozambique" => Some("🇲🇿")
+        case "name_badge" => Some("📛")
+        case "no_smoking" => Some("🚭")
+        case "open_hands" => Some("👐")
+        case "open_mouth" => Some("😮")
+        case "paintbrush" => Some("🖌\u{fe0f}")
+        case "panda_face" => Some("🐼")
+        case "paperclips" => Some("🖇\u{fe0f}")
+        case "paw_prints" => Some("🐾")
+        case "petri_dish" => Some("🧫")
+        case "pink_heart" => Some("🩷")
+        case "point_down" => Some("👇")
+        case "point_left" => Some("👈")
+        case "point_up_2" => Some("👆")
+        case "polar_bear" => Some("🐻\u{200d}❄\u{fe0f}")
+        case "police_car" => Some("🚓")
+        case "racing_car" => Some("🏎\u{fe0f}")
+        case "red_circle" => Some("🔴")
+        case "red_square" => Some("🟥")
+        case "registered" => Some("®\u{fe0f}")
+        case "repeat_one" => Some("🔂")
+        case "rhinoceros" => Some("🦏")
+        case "rice_scene" => Some("🎑")
+        case "rowing_man" => Some("🚣\u{200d}♂\u{fe0f}")
+        case "safety_pin" => Some("🧷")
+        case "san_marino" => Some("🇸🇲")
+        case "scream_cat" => Some("🙀")
+        case "seychelles" => Some("🇸🇨")
+        case "shaved_ice" => Some("🍧")
+        case "skateboard" => Some("🛹")
+        case "smiley_cat" => Some("😺")
+        case "spider_web" => Some("🕸\u{fe0f}")
+        case "strawberry" => Some("🍓")
+        case "sunglasses" => Some("😎")
+        case "swim_brief" => Some("🩲")
+        case "tajikistan" => Some("🇹🇯")
+        case "teddy_bear" => Some("🧸")
+        case "thumbsdown" => Some("👎")
+        case "tired_face" => Some("😫")
+        case "toothbrush" => Some("🪥")
+        case "trolleybus" => Some("🚎")
+        case "two_hearts" => Some("💕")
+        case "uzbekistan" => Some("🇺🇿")
+        case "video_game" => Some("🎮")
+        case "volleyball" => Some("🏐")
+        case "water_polo" => Some("🤽")
+        case "watermelon" => Some("🍉")
+        case "wheelchair" => Some("♿")
+        case "white_flag" => Some("🏳\u{fe0f}")
+        case "wind_chime" => Some("🎐")
+        case "wine_glass" => Some("🍷")
+        case "woman_cook" => Some("👩\u{200d}🍳")
+        case "womans_hat" => Some("👒")
+        case "woozy_face" => Some("🥴")
+        case "zombie_man" => Some("🧟\u{200d}♂\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength11(alias: String): ?String {
+    return match (alias) {
+        case "afghanistan" => Some("🇦🇫")
+        case "alarm_clock" => Some("⏰")
+        case "arrow_right" => Some("➡\u{fe0f}")
+        case "atom_symbol" => Some("⚛\u{fe0f}")
+        case "baby_bottle" => Some("🍼")
+        case "baby_symbol" => Some("🚼")
+        case "bell_pepper" => Some("🫑")
+        case "black_heart" => Some("🖤")
+        case "black_joker" => Some("🃏")
+        case "blue_square" => Some("🟦")
+        case "blueberries" => Some("🫐")
+        case "brown_heart" => Some("🤎")
+        case "canned_food" => Some("🥫")
+        case "circus_tent" => Some("🎪")
+        case "city_sunset" => Some("🌆")
+        case "closed_book" => Some("📕")
+        case "credit_card" => Some("💳")
+        case "cut_of_meat" => Some("🥩")
+        case "dancing_men" => Some("👯\u{200d}♂\u{fe0f}")
+        case "deaf_person" => Some("🧏")
+        case "diving_mask" => Some("🤿")
+        case "dragon_face" => Some("🐲")
+        case "ear_of_rice" => Some("🌾")
+        case "el_salvador" => Some("🇸🇻")
+        case "exclamation" => Some("❗")
+        case "fairy_woman" => Some("🧚\u{200d}♀\u{fe0f}")
+        case "fallen_leaf" => Some("🍂")
+        case "female_sign" => Some("♀\u{fe0f}")
+        case "file_folder" => Some("📁")
+        case "fire_engine" => Some("🚒")
+        case "firecracker" => Some("🧨")
+        case "firefighter" => Some("🧑\u{200d}🚒")
+        case "fist_raised" => Some("✊")
+        case "floppy_disk" => Some("💾")
+        case "flying_disc" => Some("🥏")
+        case "funeral_urn" => Some("⚱\u{fe0f}")
+        case "genie_woman" => Some("🧞\u{200d}♀\u{fe0f}")
+        case "ginger_root" => Some("🫚")
+        case "golfing_man" => Some("🏌\u{fe0f}\u{200d}♂\u{fe0f}")
+        case "green_apple" => Some("🍏")
+        case "green_heart" => Some("💚")
+        case "green_salad" => Some("🥗")
+        case "guardswoman" => Some("💂\u{200d}♀\u{fe0f}")
+        case "haircut_man" => Some("💇\u{200d}♂\u{fe0f}")
+        case "heart_hands" => Some("🫶")
+        case "hiking_boot" => Some("🥾")
+        case "interrobang" => Some("⁉\u{fe0f}")
+        case "isle_of_man" => Some("🇮🇲")
+        case "kissing_cat" => Some("😽")
+        case "lady_beetle" => Some("🐞")
+        case "latin_cross" => Some("✝\u{fe0f}")
+        case "leafy_green" => Some("🥬")
+        case "loudspeaker" => Some("📢")
+        case "love_letter" => Some("💌")
+        case "low_battery" => Some("🪫")
+        case "man_dancing" => Some("🕺")
+        case "man_student" => Some("👨\u{200d}🎓")
+        case "man_teacher" => Some("👨\u{200d}🏫")
+        case "massage_man" => Some("💆\u{200d}♂\u{fe0f}")
+        case "mirror_ball" => Some("🪩")
+        case "monkey_face" => Some("🐵")
+        case "netherlands" => Some("🇳🇱")
+        case "new_zealand" => Some("🇳🇿")
+        case "no_bicycles" => Some("🚳")
+        case "no_good_man" => Some("🙅\u{200d}♂\u{fe0f}")
+        case "north_korea" => Some("🇰🇵")
+        case "older_adult" => Some("🧓")
+        case "older_woman" => Some("👵")
+        case "orange_book" => Some("📙")
+        case "outbox_tray" => Some("📤")
+        case "person_bald" => Some("🧑\u{200d}🦲")
+        case "philippines" => Some("🇵🇭")
+        case "pirate_flag" => Some("🏴\u{200d}☠\u{fe0f}")
+        case "point_right" => Some("👉")
+        case "policewoman" => Some("👮\u{200d}♀\u{fe0f}")
+        case "post_office" => Some("🏣")
+        case "postal_horn" => Some("📯")
+        case "poultry_leg" => Some("🍗")
+        case "pouting_cat" => Some("😾")
+        case "pouting_man" => Some("🙎\u{200d}♂\u{fe0f}")
+        case "puerto_rico" => Some("🇵🇷")
+        case "radioactive" => Some("☢\u{fe0f}")
+        case "railway_car" => Some("🚃")
+        case "raised_hand" => Some("✋")
+        case "running_man" => Some("🏃\u{200d}♂\u{fe0f}")
+        case "safety_vest" => Some("🦺")
+        case "sagittarius" => Some("♐")
+        case "sassy_woman" => Some("💁\u{200d}♀\u{fe0f}")
+        case "sauna_woman" => Some("🧖\u{200d}♀\u{fe0f}")
+        case "screwdriver" => Some("🪛")
+        case "see_no_evil" => Some("🙈")
+        case "service_dog" => Some("🐕\u{200d}🦺")
+        case "smiling_imp" => Some("😈")
+        case "snowboarder" => Some("🏂")
+        case "south_sudan" => Some("🇸🇸")
+        case "star_struck" => Some("🤩")
+        case "stethoscope" => Some("🩺")
+        case "stop_button" => Some("⏹\u{fe0f}")
+        case "surfing_man" => Some("🏄\u{200d}♂\u{fe0f}")
+        case "sweat_drops" => Some("💦")
+        case "sweat_smile" => Some("😅")
+        case "switzerland" => Some("🇨🇭")
+        case "takeout_box" => Some("🥡")
+        case "thermometer" => Some("🌡\u{fe0f}")
+        case "timer_clock" => Some("⏲\u{fe0f}")
+        case "timor_leste" => Some("🇹🇱")
+        case "tokyo_tower" => Some("🗼")
+        case "vampire_man" => Some("🧛\u{200d}♂\u{fe0f}")
+        case "walking_man" => Some("🚶\u{200d}♂\u{fe0f}")
+        case "wastebasket" => Some("🗑\u{fe0f}")
+        case "white_heart" => Some("🤍")
+        case "woman_beard" => Some("🧔\u{200d}♀\u{fe0f}")
+        case "woman_judge" => Some("👩\u{200d}⚖\u{fe0f}")
+        case "woman_pilot" => Some("👩\u{200d}✈\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength12(alias: String): ?String {
+    return match (alias) {
+        case "ballet_shoes" => Some("🩰")
+        case "bellhop_bell" => Some("🛎\u{fe0f}")
+        case "beverage_box" => Some("🧃")
+        case "biking_woman" => Some("🚴\u{200d}♀\u{fe0f}")
+        case "black_circle" => Some("⚫")
+        case "blonde_woman" => Some("👱\u{200d}♀\u{fe0f}")
+        case "bowing_woman" => Some("🙇\u{200d}♀\u{fe0f}")
+        case "boxing_glove" => Some("🥊")
+        case "broken_heart" => Some("💔")
+        case "brown_circle" => Some("🟤")
+        case "brown_square" => Some("🟫")
+        case "burkina_faso" => Some("🇧🇫")
+        case "call_me_hand" => Some("🤙")
+        case "camera_flash" => Some("📸")
+        case "capital_abcd" => Some("🔠")
+        case "cartwheeling" => Some("🤸")
+        case "city_sunrise" => Some("🌇")
+        case "climbing_man" => Some("🧗\u{200d}♂\u{fe0f}")
+        case "construction" => Some("🚧")
+        case "cook_islands" => Some("🇨🇰")
+        case "cote_divoire" => Some("🇨🇮")
+        case "cricket_game" => Some("🏏")
+        case "crystal_ball" => Some("🔮")
+        case "cursing_face" => Some("🤬")
+        case "diego_garcia" => Some("🇩🇬")
+        case "disappointed" => Some("😞")
+        case "earth_africa" => Some("🌍")
+        case "eject_button" => Some("⏏\u{fe0f}")
+        case "fast_forward" => Some("⏩")
+        case "ferris_wheel" => Some("🎡")
+        case "field_hockey" => Some("🏑")
+        case "file_cabinet" => Some("🗄\u{fe0f}")
+        case "fleur_de_lis" => Some("⚜\u{fe0f}")
+        case "fountain_pen" => Some("🖋\u{fe0f}")
+        case "fried_shrimp" => Some("🍤")
+        case "frowning_man" => Some("🙍\u{200d}♂\u{fe0f}")
+        case "green_circle" => Some("🟢")
+        case "green_square" => Some("🟩")
+        case "hear_no_evil" => Some("🙉")
+        case "hindu_temple" => Some("🛕")
+        case "hippopotamus" => Some("🦛")
+        case "horse_racing" => Some("🏇")
+        case "kick_scooter" => Some("🛴")
+        case "kneeling_man" => Some("🧎\u{200d}♂\u{fe0f}")
+        case "left_luggage" => Some("🛅")
+        case "level_slider" => Some("🎚\u{fe0f}")
+        case "man_juggling" => Some("🤹\u{200d}♂\u{fe0f}")
+        case "man_mechanic" => Some("👨\u{200d}🔧")
+        case "meat_on_bone" => Some("🍖")
+        case "medal_sports" => Some("🏅")
+        case "melting_face" => Some("🫠")
+        case "monocle_face" => Some("🧐")
+        case "mortar_board" => Some("🎓")
+        case "movie_camera" => Some("🎥")
+        case "musical_note" => Some("🎵")
+        case "nazar_amulet" => Some("🧿")
+        case "neutral_face" => Some("😐")
+        case "nut_and_bolt" => Some("🔩")
+        case "oncoming_bus" => Some("🚍")
+        case "orange_heart" => Some("🧡")
+        case "palm_up_hand" => Some("🫴")
+        case "partly_sunny" => Some("⛅")
+        case "pause_button" => Some("⏸\u{fe0f}")
+        case "peace_symbol" => Some("☮\u{fe0f}")
+        case "pickup_truck" => Some("🛻")
+        case "potted_plant" => Some("🪴")
+        case "pouting_face" => Some("🙎")
+        case "prayer_beads" => Some("📿")
+        case "pregnant_man" => Some("🫃")
+        case "probing_cane" => Some("🦯")
+        case "purple_heart" => Some("💜")
+        case "radio_button" => Some("🔘")
+        case "rainbow_flag" => Some("🏳\u{fe0f}\u{200d}🌈")
+        case "raised_hands" => Some("🙌")
+        case "raising_hand" => Some("🙋")
+        case "red_envelope" => Some("🧧")
+        case "rice_cracker" => Some("🍘")
+        case "roller_skate" => Some("🛼")
+        case "rowing_woman" => Some("🚣\u{200d}♀\u{fe0f}")
+        case "saudi_arabia" => Some("🇸🇦")
+        case "sauna_person" => Some("🧖")
+        case "shaking_face" => Some("🫨")
+        case "sierra_leone" => Some("🇸🇱")
+        case "sint_maarten" => Some("🇸🇽")
+        case "sleeping_bed" => Some("🛌")
+        case "slot_machine" => Some("🎰")
+        case "south_africa" => Some("🇿🇦")
+        case "standing_man" => Some("🧍\u{200d}♂\u{fe0f}")
+        case "supervillain" => Some("🦹")
+        case "sweet_potato" => Some("🍠")
+        case "swimming_man" => Some("🏊\u{200d}♂\u{fe0f}")
+        case "technologist" => Some("🧑\u{200d}💻")
+        case "thong_sandal" => Some("🩴")
+        case "turkmenistan" => Some("🇹🇲")
+        case "vatican_city" => Some("🇻🇦")
+        case "video_camera" => Some("📹")
+        case "white_circle" => Some("⚪")
+        case "white_flower" => Some("💮")
+        case "woman_artist" => Some("👩\u{200d}🎨")
+        case "woman_farmer" => Some("👩\u{200d}🌾")
+        case "woman_singer" => Some("👩\u{200d}🎤")
+        case "writing_hand" => Some("✍\u{fe0f}")
+        case "yawning_face" => Some("🥱")
+        case "yellow_heart" => Some("💛")
+        case "zombie_woman" => Some("🧟\u{200d}♀\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength13(alias: String): ?String {
+    return match (alias) {
+        case "aland_islands" => Some("🇦🇽")
+        case "arrow_forward" => Some("▶\u{fe0f}")
+        case "arrow_up_down" => Some("↕\u{fe0f}")
+        case "athletic_shoe" => Some("👟")
+        case "auto_rickshaw" => Some("🛺")
+        case "baggage_claim" => Some("🛄")
+        case "balance_scale" => Some("⚖\u{fe0f}")
+        case "bookmark_tabs" => Some("📑")
+        case "bouvet_island" => Some("🇧🇻")
+        case "bow_and_arrow" => Some("🏹")
+        case "card_file_box" => Some("🗃\u{fe0f}")
+        case "carpentry_saw" => Some("🪚")
+        case "ceuta_melilla" => Some("🇪🇦")
+        case "chocolate_bar" => Some("🍫")
+        case "cocos_islands" => Some("🇨🇨")
+        case "confetti_ball" => Some("🎊")
+        case "control_knobs" => Some("🎛\u{fe0f}")
+        case "crescent_moon" => Some("🌙")
+        case "crossed_flags" => Some("🎌")
+        case "curling_stone" => Some("🥌")
+        case "dancing_women" => Some("👯\u{200d}♀\u{fe0f}")
+        case "desert_island" => Some("🏝\u{fe0f}")
+        case "do_not_litter" => Some("🚯")
+        case "drooling_face" => Some("🤤")
+        case "drop_of_blood" => Some("🩸")
+        case "electric_plug" => Some("🔌")
+        case "face_exhaling" => Some("😮\u{200d}💨")
+        case "faroe_islands" => Some("🇫🇴")
+        case "fist_oncoming" => Some("👊")
+        case "flying_saucer" => Some("🛸")
+        case "french_guiana" => Some("🇬🇫")
+        case "frowning_face" => Some("☹\u{fe0f}")
+        case "golfing_woman" => Some("🏌\u{fe0f}\u{200d}♀\u{fe0f}")
+        case "grey_question" => Some("❔")
+        case "guinea_bissau" => Some("🇬🇼")
+        case "haircut_woman" => Some("💇\u{200d}♀\u{fe0f}")
+        case "hatched_chick" => Some("🐥")
+        case "health_worker" => Some("🧑\u{200d}⚕\u{fe0f}")
+        case "heart_on_fire" => Some("❤\u{fe0f}\u{200d}🔥")
+        case "japanese_ogre" => Some("👹")
+        case "kissing_heart" => Some("😘")
+        case "liechtenstein" => Some("🇱🇮")
+        case "lotion_bottle" => Some("🧴")
+        case "man_astronaut" => Some("👨\u{200d}🚀")
+        case "man_in_tuxedo" => Some("🤵\u{200d}♂\u{fe0f}")
+        case "man_scientist" => Some("👨\u{200d}🔬")
+        case "man_shrugging" => Some("🤷\u{200d}♂\u{fe0f}")
+        case "man_with_veil" => Some("👰\u{200d}♂\u{fe0f}")
+        case "massage_woman" => Some("💆\u{200d}♀\u{fe0f}")
+        case "men_wrestling" => Some("🤼\u{200d}♂\u{fe0f}")
+        case "mending_heart" => Some("❤\u{fe0f}\u{200d}🩹")
+        case "middle_finger" => Some("🖕")
+        case "motor_scooter" => Some("🛵")
+        case "mountain_snow" => Some("🏔\u{fe0f}")
+        case "musical_score" => Some("🎼")
+        case "national_park" => Some("🏞\u{fe0f}")
+        case "nesting_dolls" => Some("🪆")
+        case "new_caledonia" => Some("🇳🇨")
+        case "no_entry_sign" => Some("🚫")
+        case "no_good_woman" => Some("🙅\u{200d}♀\u{fe0f}")
+        case "office_worker" => Some("🧑\u{200d}💼")
+        case "oncoming_taxi" => Some("🚖")
+        case "open_umbrella" => Some("☂\u{fe0f}")
+        case "orange_circle" => Some("🟠")
+        case "orange_square" => Some("🟧")
+        case "partying_face" => Some("🥳")
+        case "pinching_hand" => Some("🤏")
+        case "pleading_face" => Some("🥺")
+        case "potable_water" => Some("🚰")
+        case "pouting_woman" => Some("🙎\u{200d}♀\u{fe0f}")
+        case "purple_circle" => Some("🟣")
+        case "purple_square" => Some("🟪")
+        case "railway_track" => Some("🛤\u{fe0f}")
+        case "record_button" => Some("⏺\u{fe0f}")
+        case "ringed_planet" => Some("🪐")
+        case "roll_of_paper" => Some("🧻")
+        case "round_pushpin" => Some("📍")
+        case "running_woman" => Some("🏃\u{200d}♀\u{fe0f}")
+        case "saluting_face" => Some("🫡")
+        case "sewing_needle" => Some("🪡")
+        case "shinto_shrine" => Some("⛩\u{fe0f}")
+        case "shopping_cart" => Some("🛒")
+        case "shushing_face" => Some("🤫")
+        case "sneezing_face" => Some("🤧")
+        case "space_invader" => Some("👾")
+        case "speak_no_evil" => Some("🙊")
+        case "speaking_head" => Some("🗣\u{fe0f}")
+        case "st_barthelemy" => Some("🇧🇱")
+        case "star_of_david" => Some("✡\u{fe0f}")
+        case "sun_with_face" => Some("🌞")
+        case "superhero_man" => Some("🦸\u{200d}♂\u{fe0f}")
+        case "surfing_woman" => Some("🏄\u{200d}♀\u{fe0f}")
+        case "tanabata_tree" => Some("🎋")
+        case "traffic_light" => Some("🚥")
+        case "tropical_fish" => Some("🐠")
+        case "tumbler_glass" => Some("🥃")
+        case "vampire_woman" => Some("🧛\u{200d}♀\u{fe0f}")
+        case "vomiting_face" => Some("🤮")
+        case "vulcan_salute" => Some("🖖")
+        case "walking_woman" => Some("🚶\u{200d}♀\u{fe0f}")
+        case "wallis_futuna" => Some("🇼🇫")
+        case "water_buffalo" => Some("🐃")
+        case "wilted_flower" => Some("🥀")
+        case "woman_dancing" => Some("💃")
+        case "woman_student" => Some("👩\u{200d}🎓")
+        case "woman_teacher" => Some("👩\u{200d}🏫")
+        case "yellow_circle" => Some("🟡")
+        case "yellow_square" => Some("🟨")
+        case _ => None
+    }
+}
+
+private func emojiOfLength14(alias: String): ?String {
+    return match (alias) {
+        case "aerial_tramway" => Some("🚡")
+        case "american_samoa" => Some("🇦🇸")
+        case "arrow_backward" => Some("◀\u{fe0f}")
+        case "arrow_up_small" => Some("🔼")
+        case "baguette_bread" => Some("🥖")
+        case "basketball_man" => Some("⛹\u{fe0f}\u{200d}♂\u{fe0f}")
+        case "beach_umbrella" => Some("🏖\u{fe0f}")
+        case "bearded_person" => Some("🧔")
+        case "breast_feeding" => Some("🤱")
+        case "canary_islands" => Some("🇮🇨")
+        case "carousel_horse" => Some("🎠")
+        case "cayman_islands" => Some("🇰🇾")
+        case "checkered_flag" => Some("🏁")
+        case "cherry_blossom" => Some("🌸")
+        case "christmas_tree" => Some("🎄")
+        case "climbing_woman" => Some("🧗\u{200d}♀\u{fe0f}")
+        case "computer_mouse" => Some("🖱\u{fe0f}")
+        case "congo_kinshasa" => Some("🇨🇩")
+        case "couch_and_lamp" => Some("🛋\u{fe0f}")
+        case "crossed_swords" => Some("⚔\u{fe0f}")
+        case "cup_with_straw" => Some("🥤")
+        case "czech_republic" => Some("🇨🇿")
+        case "deciduous_tree" => Some("🌳")
+        case "derelict_house" => Some("🏚\u{fe0f}")
+        case "disguised_face" => Some("🥸")
+        case "earth_americas" => Some("🌎")
+        case "european_union" => Some("🇪🇺")
+        case "evergreen_tree" => Some("🌲")
+        case "exploding_head" => Some("🤯")
+        case "expressionless" => Some("😑")
+        case "face_in_clouds" => Some("😶\u{200d}🌫\u{fe0f}")
+        case "factory_worker" => Some("🧑\u{200d}🏭")
+        case "family_man_boy" => Some("👨\u{200d}👦")
+        case "film_projector" => Some("📽\u{fe0f}")
+        case "flight_arrival" => Some("🛬")
+        case "fork_and_knife" => Some("🍴")
+        case "fortune_cookie" => Some("🥠")
+        case "framed_picture" => Some("🖼\u{fe0f}")
+        case "frowning_woman" => Some("🙍\u{200d}♀\u{fe0f}")
+        case "hatching_chick" => Some("🐣")
+        case "heart_eyes_cat" => Some("😻")
+        case "jack_o_lantern" => Some("🎃")
+        case "kneeling_woman" => Some("🧎\u{200d}♀\u{fe0f}")
+        case "leftwards_hand" => Some("🫲")
+        case "lotus_position" => Some("🧘")
+        case "low_brightness" => Some("🔅")
+        case "mailbox_closed" => Some("📪")
+        case "male_detective" => Some("🕵\u{fe0f}\u{200d}♂\u{fe0f}")
+        case "mechanical_arm" => Some("🦾")
+        case "mechanical_leg" => Some("🦿")
+        case "medal_military" => Some("🎖\u{fe0f}")
+        case "medical_symbol" => Some("⚕\u{fe0f}")
+        case "nauseated_face" => Some("🤢")
+        case "nest_with_eggs" => Some("🪺")
+        case "newspaper_roll" => Some("🗞\u{fe0f}")
+        case "no_pedestrians" => Some("🚷")
+        case "norfolk_island" => Some("🇳🇫")
+        case "orthodox_cross" => Some("☦\u{fe0f}")
+        case "page_facing_up" => Some("📄")
+        case "page_with_curl" => Some("📃")
+        case "palm_down_hand" => Some("🫳")
+        case "passenger_ship" => Some("🛳\u{fe0f}")
+        case "people_hugging" => Some("🫂")
+        case "person_fencing" => Some("🤺")
+        case "police_officer" => Some("👮")
+        case "pouring_liquid" => Some("🫗")
+        case "pregnant_woman" => Some("🤰")
+        case "raised_eyebrow" => Some("🤨")
+        case "red_haired_man" => Some("👨\u{200d}🦰")
+        case "roller_coaster" => Some("🎢")
+        case "rotating_light" => Some("🚨")
+        case "rugby_football" => Some("🏉")
+        case "school_satchel" => Some("🎒")
+        case "small_airplane" => Some("🛩\u{fe0f}")
+        case "speech_balloon" => Some("💬")
+        case "spiral_notepad" => Some("🗒\u{fe0f}")
+        case "st_kitts_nevis" => Some("🇰🇳")
+        case "standing_woman" => Some("🧍\u{200d}♀\u{fe0f}")
+        case "straight_ruler" => Some("📏")
+        case "swimming_woman" => Some("🏊\u{200d}♀\u{fe0f}")
+        case "tropical_drink" => Some("🍹")
+        case "united_nations" => Some("🇺🇳")
+        case "vibration_mode" => Some("📳")
+        case "weight_lifting" => Some("🏋\u{fe0f}")
+        case "western_sahara" => Some("🇪🇭")
+        case "woman_juggling" => Some("🤹\u{200d}♀\u{fe0f}")
+        case "woman_mechanic" => Some("👩\u{200d}🔧")
+        case "womans_clothes" => Some("👚")
+        case _ => None
+    }
+}
+
+private func emojiOfLength15(alias: String): ?String {
+    return match (alias) {
+        case "1st_place_medal" => Some("🥇")
+        case "2nd_place_medal" => Some("🥈")
+        case "3rd_place_medal" => Some("🥉")
+        case "antigua_barbuda" => Some("🇦🇬")
+        case "arrow_double_up" => Some("⏫")
+        case "bowl_with_spoon" => Some("🥣")
+        case "bride_with_veil" => Some("👰\u{200d}♀\u{fe0f}")
+        case "bridge_at_night" => Some("🌉")
+        case "closed_umbrella" => Some("🌂")
+        case "cloud_with_rain" => Some("🌧\u{fe0f}")
+        case "cloud_with_snow" => Some("🌨\u{fe0f}")
+        case "congratulations" => Some("㊗\u{fe0f}")
+        case "cowboy_hat_face" => Some("🤠")
+        case "crossed_fingers" => Some("🤞")
+        case "crying_cat_face" => Some("😿")
+        case "dark_sunglasses" => Some("🕶\u{fe0f}")
+        case "dromedary_camel" => Some("🐪")
+        case "european_castle" => Some("🏰")
+        case "family_man_girl" => Some("👨\u{200d}👧")
+        case "frowning_person" => Some("🙍")
+        case "hammer_and_pick" => Some("⚒\u{fe0f}")
+        case "hand_over_mouth" => Some("🤭")
+        case "handball_person" => Some("🤾")
+        case "heavy_plus_sign" => Some("➕")
+        case "high_brightness" => Some("🔆")
+        case "izakaya_lantern" => Some("🏮")
+        case "japanese_castle" => Some("🏯")
+        case "japanese_goblin" => Some("👺")
+        case "juggling_person" => Some("🤹")
+        case "kneeling_person" => Some("🧎")
+        case "man_facepalming" => Some("🤦\u{200d}♂\u{fe0f}")
+        case "man_firefighter" => Some("👨\u{200d}🚒")
+        case "man_with_turban" => Some("👳\u{200d}♂\u{fe0f}")
+        case "military_helmet" => Some("🪖")
+        case "performing_arts" => Some("🎭")
+        case "person_red_hair" => Some("🧑\u{200d}🦰")
+        case "pinched_fingers" => Some("🤌")
+        case "pregnant_person" => Some("🫄")
+        case "reminder_ribbon" => Some("🎗\u{fe0f}")
+        case "rightwards_hand" => Some("🫱")
+        case "signal_strength" => Some("📶")
+        case "solomon_islands" => Some("🇸🇧")
+        case "sparkling_heart" => Some("💖")
+        case "spiral_calendar" => Some("🗓\u{fe0f}")
+        case "standing_person" => Some("🧍")
+        case "superhero_woman" => Some("🦸\u{200d}♀\u{fe0f}")
+        case "thought_balloon" => Some("💭")
+        case "trinidad_tobago" => Some("🇹🇹")
+        case "wheel_of_dharma" => Some("☸\u{fe0f}")
+        case "woman_astronaut" => Some("👩\u{200d}🚀")
+        case "woman_in_tuxedo" => Some("🤵\u{200d}♀\u{fe0f}")
+        case "woman_scientist" => Some("👩\u{200d}🔬")
+        case "woman_shrugging" => Some("🤷\u{200d}♀\u{fe0f}")
+        case "woman_with_veil" => Some("👰\u{200d}♀\u{fe0f}")
+        case "women_wrestling" => Some("🤼\u{200d}♀\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength16(alias: String): ?String {
+    return match (alias) {
+        case "adhesive_bandage" => Some("🩹")
+        case "anatomical_heart" => Some("🫀")
+        case "arrow_down_small" => Some("🔽")
+        case "arrow_heading_up" => Some("⤴\u{fe0f}")
+        case "arrow_lower_left" => Some("↙\u{fe0f}")
+        case "arrow_right_hook" => Some("↪\u{fe0f}")
+        case "arrow_upper_left" => Some("↖\u{fe0f}")
+        case "arrows_clockwise" => Some("🔃")
+        case "ascension_island" => Some("🇦🇨")
+        case "basketball_woman" => Some("⛹\u{fe0f}\u{200d}♀\u{fe0f}")
+        case "blond_haired_man" => Some("👱\u{200d}♂\u{fe0f}")
+        case "bullettrain_side" => Some("🚄")
+        case "christmas_island" => Some("🇨🇽")
+        case "clinking_glasses" => Some("🥂")
+        case "curly_haired_man" => Some("👨\u{200d}🦱")
+        case "department_store" => Some("🏬")
+        case "desktop_computer" => Some("🖥\u{fe0f}")
+        case "dotted_line_face" => Some("🫥")
+        case "falkland_islands" => Some("🇫🇰")
+        case "family_woman_boy" => Some("👩\u{200d}👦")
+        case "female_detective" => Some("🕵\u{fe0f}\u{200d}♀\u{fe0f}")
+        case "flight_departure" => Some("🛫")
+        case "folding_hand_fan" => Some("🪭")
+        case "four_leaf_clover" => Some("🍀")
+        case "french_polynesia" => Some("🇵🇫")
+        case "grey_exclamation" => Some("❕")
+        case "heart_decoration" => Some("💟")
+        case "heavy_check_mark" => Some("✔\u{fe0f}")
+        case "heavy_minus_sign" => Some("➖")
+        case "left_right_arrow" => Some("↔\u{fe0f}")
+        case "light_blue_heart" => Some("🩵")
+        case "love_you_gesture" => Some("🤟")
+        case "man_cartwheeling" => Some("🤸\u{200d}♂\u{fe0f}")
+        case "man_feeding_baby" => Some("👨\u{200d}🍼")
+        case "man_technologist" => Some("👨\u{200d}💻")
+        case "marshall_islands" => Some("🇲🇭")
+        case "mobile_phone_off" => Some("📴")
+        case "money_mouth_face" => Some("🤑")
+        case "money_with_wings" => Some("💸")
+        case "mountain_railway" => Some("🚞")
+        case "musical_keyboard" => Some("🎹")
+        case "night_with_stars" => Some("🌃")
+        case "no_mobile_phones" => Some("📵")
+        case "open_file_folder" => Some("📂")
+        case "papua_new_guinea" => Some("🇵🇬")
+        case "passport_control" => Some("🛂")
+        case "person_in_tuxedo" => Some("🤵")
+        case "person_with_veil" => Some("👰")
+        case "pitcairn_islands" => Some("🇵🇳")
+        case "place_of_worship" => Some("🛐")
+        case "playground_slide" => Some("🛝")
+        case "raising_hand_man" => Some("🙋\u{200d}♂\u{fe0f}")
+        case "red_haired_woman" => Some("👩\u{200d}🦰")
+        case "revolving_hearts" => Some("💞")
+        case "six_pointed_star" => Some("🔯")
+        case "steam_locomotive" => Some("🚂")
+        case "stuck_out_tongue" => Some("😛")
+        case "supervillain_man" => Some("🦹\u{200d}♂\u{fe0f}")
+        case "tipping_hand_man" => Some("💁\u{200d}♂\u{fe0f}")
+        case "transgender_flag" => Some("🏳\u{fe0f}\u{200d}⚧\u{fe0f}")
+        case "triangular_ruler" => Some("📐")
+        case "tristan_da_cunha" => Some("🇹🇦")
+        case "upside_down_face" => Some("🙃")
+        case "white_check_mark" => Some("✅")
+        case "white_haired_man" => Some("👨\u{200d}🦳")
+        case _ => None
+    }
+}
+
+private func emojiOfLength17(alias: String): ?String {
+    return match (alias) {
+        case "arrow_double_down" => Some("⏬")
+        case "arrow_lower_right" => Some("↘\u{fe0f}")
+        case "arrow_upper_right" => Some("↗\u{fe0f}")
+        case "articulated_lorry" => Some("🚛")
+        case "bouncing_ball_man" => Some("⛹\u{fe0f}\u{200d}♂\u{fe0f}")
+        case "bullettrain_front" => Some("🚅")
+        case "children_crossing" => Some("🚸")
+        case "clipperton_island" => Some("🇨🇵")
+        case "congo_brazzaville" => Some("🇨🇬")
+        case "convenience_store" => Some("🏪")
+        case "couple_with_heart" => Some("💑")
+        case "currency_exchange" => Some("💱")
+        case "equatorial_guinea" => Some("🇬🇶")
+        case "eye_speech_bubble" => Some("👁\u{fe0f}\u{200d}🗨\u{fe0f}")
+        case "family_woman_girl" => Some("👩\u{200d}👧")
+        case "fire_extinguisher" => Some("🧯")
+        case "hammer_and_wrench" => Some("🛠\u{fe0f}")
+        case "heavy_dollar_sign" => Some("💲")
+        case "heavy_equals_sign" => Some("🟰")
+        case "house_with_garden" => Some("🏡")
+        case "incoming_envelope" => Some("📨")
+        case "large_blue_circle" => Some("🔵")
+        case "last_quarter_moon" => Some("🌗")
+        case "lock_with_ink_pen" => Some("🔏")
+        case "mailbox_with_mail" => Some("📬")
+        case "man_health_worker" => Some("👨\u{200d}⚕\u{fe0f}")
+        case "man_office_worker" => Some("👨\u{200d}💼")
+        case "mantelpiece_clock" => Some("🕰\u{fe0f}")
+        case "manual_wheelchair" => Some("🦽")
+        case "mountain_cableway" => Some("🚠")
+        case "next_track_button" => Some("⏭\u{fe0f}")
+        case "non-potable_water" => Some("🚱")
+        case "palms_up_together" => Some("🤲")
+        case "parasol_on_ground" => Some("⛱\u{fe0f}")
+        case "person_curly_hair" => Some("🧑\u{200d}🦱")
+        case "person_white_hair" => Some("🧑\u{200d}🦳")
+        case "person_with_crown" => Some("🫅")
+        case "sao_tome_principe" => Some("🇸🇹")
+        case "snowman_with_snow" => Some("☃\u{fe0f}")
+        case "star_and_crescent" => Some("☪\u{fe0f}")
+        case "statue_of_liberty" => Some("🗽")
+        case "studio_microphone" => Some("🎙\u{fe0f}")
+        case "stuffed_flatbread" => Some("🥙")
+        case "us_virgin_islands" => Some("🇻🇮")
+        case "woman_facepalming" => Some("🤦\u{200d}♀\u{fe0f}")
+        case "woman_firefighter" => Some("👩\u{200d}🚒")
+        case "woman_with_turban" => Some("👳\u{200d}♀\u{fe0f}")
+        case "zipper_mouth_face" => Some("🤐")
+        case _ => None
+    }
+}
+
+private func emojiOfLength18(alias: String): ?String {
+    return match (alias) {
+        case "arrow_heading_down" => Some("⤵\u{fe0f}")
+        case "black_large_square" => Some("⬛")
+        case "black_small_square" => Some("▪\u{fe0f}")
+        case "blond_haired_woman" => Some("👱\u{200d}♀\u{fe0f}")
+        case "bosnia_herzegovina" => Some("🇧🇦")
+        case "bust_in_silhouette" => Some("👤")
+        case "classical_building" => Some("🏛\u{fe0f}")
+        case "couplekiss_man_man" => Some("👨\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨")
+        case "curly_haired_woman" => Some("👩\u{200d}🦱")
+        case "dominican_republic" => Some("🇩🇴")
+        case "family_man_boy_boy" => Some("👨\u{200d}👦\u{200d}👦")
+        case "family_man_man_boy" => Some("👨\u{200d}👨\u{200d}👦")
+        case "first_quarter_moon" => Some("🌓")
+        case "information_source" => Some("ℹ\u{fe0f}")
+        case "large_blue_diamond" => Some("🔷")
+        case "left_speech_bubble" => Some("🗨\u{fe0f}")
+        case "lotus_position_man" => Some("🧘\u{200d}♂\u{fe0f}")
+        case "man_factory_worker" => Some("👨\u{200d}🏭")
+        case "mountain_bicyclist" => Some("🚵")
+        case "new_moon_with_face" => Some("🌚")
+        case "one_piece_swimsuit" => Some("🩱")
+        case "person_with_turban" => Some("👳")
+        case "plate_with_cutlery" => Some("🍽\u{fe0f}")
+        case "raising_hand_woman" => Some("🙋\u{200d}♀\u{fe0f}")
+        case "right_anger_bubble" => Some("🗯\u{fe0f}")
+        case "small_blue_diamond" => Some("🔹")
+        case "small_red_triangle" => Some("🔺")
+        case "st_pierre_miquelon" => Some("🇵🇲")
+        case "supervillain_woman" => Some("🦹\u{200d}♀\u{fe0f}")
+        case "suspension_railway" => Some("🚟")
+        case "svalbard_jan_mayen" => Some("🇸🇯")
+        case "telephone_receiver" => Some("📞")
+        case "tipping_hand_woman" => Some("💁\u{200d}♀\u{fe0f}")
+        case "transgender_symbol" => Some("⚧\u{fe0f}")
+        case "weight_lifting_man" => Some("🏋\u{fe0f}\u{200d}♂\u{fe0f}")
+        case "white_haired_woman" => Some("👩\u{200d}🦳")
+        case "white_large_square" => Some("⬜")
+        case "white_small_square" => Some("▫\u{fe0f}")
+        case "woman_cartwheeling" => Some("🤸\u{200d}♀\u{fe0f}")
+        case "woman_feeding_baby" => Some("👩\u{200d}🍼")
+        case "woman_technologist" => Some("👩\u{200d}💻")
+        case _ => None
+    }
+}
+
+private func emojiOfLength19(alias: String): ?String {
+    return match (alias) {
+        case "black_medium_square" => Some("◼\u{fe0f}")
+        case "black_square_button" => Some("🔲")
+        case "blond_haired_person" => Some("👱")
+        case "bouncing_ball_woman" => Some("⛹\u{fe0f}\u{200d}♀\u{fe0f}")
+        case "busts_in_silhouette" => Some("👥")
+        case "card_index_dividers" => Some("🗂\u{fe0f}")
+        case "construction_worker" => Some("👷")
+        case "envelope_with_arrow" => Some("📩")
+        case "family_man_girl_boy" => Some("👨\u{200d}👧\u{200d}👦")
+        case "family_man_man_girl" => Some("👨\u{200d}👨\u{200d}👧")
+        case "full_moon_with_face" => Some("🌝")
+        case "heavy_division_sign" => Some("➗")
+        case "identification_card" => Some("🪪")
+        case "ideograph_advantage" => Some("🉐")
+        case "kissing_closed_eyes" => Some("😚")
+        case "man_with_gua_pi_mao" => Some("👲")
+        case "mountain_biking_man" => Some("🚵\u{200d}♂\u{fe0f}")
+        case "oncoming_automobile" => Some("🚘")
+        case "oncoming_police_car" => Some("🚔")
+        case "person_feeding_baby" => Some("🧑\u{200d}🍼")
+        case "raised_back_of_hand" => Some("🤚")
+        case "shallow_pan_of_food" => Some("🥘")
+        case "tipping_hand_person" => Some("💁")
+        case "us_outlying_islands" => Some("🇺🇲")
+        case "waning_gibbous_moon" => Some("🌖")
+        case "waxing_gibbous_moon" => Some("🌔")
+        case "white_medium_square" => Some("◻\u{fe0f}")
+        case "white_square_button" => Some("🔳")
+        case "woman_health_worker" => Some("👩\u{200d}⚕\u{fe0f}")
+        case "woman_office_worker" => Some("👩\u{200d}💼")
+        case _ => None
+    }
+}
+
+private func emojiOfLength20(alias: String): ?String {
+    return match (alias) {
+        case "artificial_satellite" => Some("🛰\u{fe0f}")
+        case "bouncing_ball_person" => Some("⛹\u{fe0f}")
+        case "closed_lock_with_key" => Some("🔐")
+        case "cloud_with_lightning" => Some("🌩\u{fe0f}")
+        case "couplekiss_man_woman" => Some("👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👨")
+        case "ear_with_hearing_aid" => Some("🦻")
+        case "european_post_office" => Some("🏤")
+        case "family_man_girl_girl" => Some("👨\u{200d}👧\u{200d}👧")
+        case "family_man_woman_boy" => Some("👨\u{200d}👩\u{200d}👦")
+        case "family_woman_boy_boy" => Some("👩\u{200d}👦\u{200d}👦")
+        case "flower_playing_cards" => Some("🎴")
+        case "globe_with_meridians" => Some("🌐")
+        case "kissing_smiling_eyes" => Some("😙")
+        case "large_orange_diamond" => Some("🔶")
+        case "lotus_position_woman" => Some("🧘\u{200d}♀\u{fe0f}")
+        case "mailbox_with_no_mail" => Some("📭")
+        case "man_playing_handball" => Some("🤾\u{200d}♂\u{fe0f}")
+        case "martial_arts_uniform" => Some("🥋")
+        case "motorized_wheelchair" => Some("🦼")
+        case "people_holding_hands" => Some("🧑\u{200d}🤝\u{200d}🧑")
+        case "play_or_pause_button" => Some("⏯\u{fe0f}")
+        case "rescue_worker_helmet" => Some("⛑\u{fe0f}")
+        case "skull_and_crossbones" => Some("☠\u{fe0f}")
+        case "small_orange_diamond" => Some("🔸")
+        case "turks_caicos_islands" => Some("🇹🇨")
+        case "united_arab_emirates" => Some("🇦🇪")
+        case "waning_crescent_moon" => Some("🌘")
+        case "waxing_crescent_moon" => Some("🌒")
+        case "weight_lifting_woman" => Some("🏋\u{fe0f}\u{200d}♀\u{fe0f}")
+        case "woman_factory_worker" => Some("👩\u{200d}🏭")
+        case "woman_with_headscarf" => Some("🧕")
+        case _ => None
+    }
+}
+
+private func emojiOfLength21(alias: String): ?String {
+    return match (alias) {
+        case "ballot_box_with_check" => Some("☑\u{fe0f}")
+        case "building_construction" => Some("🏗\u{fe0f}")
+        case "caribbean_netherlands" => Some("🇧🇶")
+        case "disappointed_relieved" => Some("😥")
+        case "eight_spoked_asterisk" => Some("✳\u{fe0f}")
+        case "face_with_peeking_eye" => Some("🫣")
+        case "face_with_spiral_eyes" => Some("😵\u{200d}💫")
+        case "face_with_thermometer" => Some("🤒")
+        case "family_man_woman_girl" => Some("👨\u{200d}👩\u{200d}👧")
+        case "family_woman_girl_boy" => Some("👩\u{200d}👧\u{200d}👦")
+        case "fishing_pole_and_fish" => Some("🎣")
+        case "man_with_probing_cane" => Some("👨\u{200d}🦯")
+        case "mountain_biking_woman" => Some("🚵\u{200d}♀\u{fe0f}")
+        case "part_alternation_mark" => Some("〽\u{fe0f}")
+        case "previous_track_button" => Some("⏮\u{fe0f}")
+        case "slightly_smiling_face" => Some("🙂")
+        case "st_vincent_grenadines" => Some("🇻🇨")
+        case "sun_behind_rain_cloud" => Some("🌦\u{fe0f}")
+        case "two_men_holding_hands" => Some("👬")
+        case _ => None
+    }
+}
+
+private func emojiOfLength22(alias: String): ?String {
+    return match (alias) {
+        case "british_virgin_islands" => Some("🇻🇬")
+        case "couplekiss_woman_woman" => Some("👩\u{200d}❤\u{fe0f}\u{200d}💋\u{200d}👩")
+        case "face_with_head_bandage" => Some("🤕")
+        case "family_man_man_boy_boy" => Some("👨\u{200d}👨\u{200d}👦\u{200d}👦")
+        case "family_woman_girl_girl" => Some("👩\u{200d}👧\u{200d}👧")
+        case "family_woman_woman_boy" => Some("👩\u{200d}👩\u{200d}👦")
+        case "heard_mcdonald_islands" => Some("🇭🇲")
+        case "heavy_exclamation_mark" => Some("❗")
+        case "heavy_multiplication_x" => Some("✖\u{fe0f}")
+        case "hourglass_flowing_sand" => Some("⏳")
+        case "leftwards_pushing_hand" => Some("🫷")
+        case "man_playing_water_polo" => Some("🤽\u{200d}♂\u{fe0f}")
+        case "slightly_frowning_face" => Some("🙁")
+        case "smiling_face_with_tear" => Some("🥲")
+        case "sun_behind_large_cloud" => Some("🌥\u{fe0f}")
+        case "sun_behind_small_cloud" => Some("🌤\u{fe0f}")
+        case "sunrise_over_mountains" => Some("🌄")
+        case "vertical_traffic_light" => Some("🚦")
+        case "woman_playing_handball" => Some("🤾\u{200d}♀\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength23(alias: String): ?String {
+    return match (alias) {
+        case "arrows_counterclockwise" => Some("🔄")
+        case "construction_worker_man" => Some("👷\u{200d}♂\u{fe0f}")
+        case "face_holding_back_tears" => Some("🥹")
+        case "family_man_man_girl_boy" => Some("👨\u{200d}👨\u{200d}👧\u{200d}👦")
+        case "family_woman_woman_girl" => Some("👩\u{200d}👩\u{200d}👧")
+        case "heavy_heart_exclamation" => Some("❣\u{fe0f}")
+        case "information_desk_person" => Some("💁")
+        case "palestinian_territories" => Some("🇵🇸")
+        case "put_litter_in_its_place" => Some("🚮")
+        case "rightwards_pushing_hand" => Some("🫸")
+        case "running_shirt_with_sash" => Some("🎽")
+        case "small_red_triangle_down" => Some("🔻")
+        case "triangular_flag_on_post" => Some("🚩")
+        case "two_women_holding_hands" => Some("👭")
+        case "woman_with_probing_cane" => Some("👩\u{200d}🦯")
+        case _ => None
+    }
+}
+
+private func emojiOfLength24(alias: String): ?String {
+    return match (alias) {
+        case "business_suit_levitating" => Some("🕴\u{fe0f}")
+        case "central_african_republic" => Some("🇨🇫")
+        case "chart_with_upwards_trend" => Some("📈")
+        case "eight_pointed_black_star" => Some("✴\u{fe0f}")
+        case "face_with_diagonal_mouth" => Some("🫤")
+        case "family_man_man_girl_girl" => Some("👨\u{200d}👨\u{200d}👧\u{200d}👧")
+        case "family_man_woman_boy_boy" => Some("👨\u{200d}👩\u{200d}👦\u{200d}👦")
+        case "man_in_manual_wheelchair" => Some("👨\u{200d}🦽")
+        case "northern_mariana_islands" => Some("🇲🇵")
+        case "person_with_probing_cane" => Some("🧑\u{200d}🦯")
+        case "woman_playing_water_polo" => Some("🤽\u{200d}♀\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength25(alias: String): ?String {
+    return match (alias) {
+        case "black_medium_small_square" => Some("◾")
+        case "construction_worker_woman" => Some("👷\u{200d}♀\u{fe0f}")
+        case "couple_with_heart_man_man" => Some("👨\u{200d}❤\u{fe0f}\u{200d}👨")
+        case "family_man_woman_girl_boy" => Some("👨\u{200d}👩\u{200d}👧\u{200d}👦")
+        case "leftwards_arrow_with_hook" => Some("↩\u{fe0f}")
+        case "twisted_rightwards_arrows" => Some("🔀")
+        case "white_medium_small_square" => Some("◽")
+        case _ => None
+    }
+}
+
+private func emojiOfLength26(alias: String): ?String {
+    return match (alias) {
+        case "chart_with_downwards_trend" => Some("📉")
+        case "family_man_woman_girl_girl" => Some("👨\u{200d}👩\u{200d}👧\u{200d}👧")
+        case "family_woman_woman_boy_boy" => Some("👩\u{200d}👩\u{200d}👦\u{200d}👦")
+        case "woman_in_manual_wheelchair" => Some("👩\u{200d}🦽")
+        case _ => None
+    }
+}
+
+private func emojiOfLength27(alias: String): ?String {
+    return match (alias) {
+        case "couple_with_heart_woman_man" => Some("👩\u{200d}❤\u{fe0f}\u{200d}👨")
+        case "family_woman_woman_girl_boy" => Some("👩\u{200d}👩\u{200d}👧\u{200d}👦")
+        case "french_southern_territories" => Some("🇹🇫")
+        case "last_quarter_moon_with_face" => Some("🌜")
+        case "man_in_motorized_wheelchair" => Some("👨\u{200d}🦼")
+        case "negative_squared_cross_mark" => Some("❎")
+        case "person_in_manual_wheelchair" => Some("🧑\u{200d}🦽")
+        case _ => None
+    }
+}
+
+private func emojiOfLength28(alias: String): ?String {
+    return match (alias) {
+        case "family_woman_woman_girl_girl" => Some("👩\u{200d}👩\u{200d}👧\u{200d}👧")
+        case "first_quarter_moon_with_face" => Some("🌛")
+        case "index_pointing_at_the_viewer" => Some("🫵")
+        case "stuck_out_tongue_closed_eyes" => Some("😝")
+        case "stuck_out_tongue_winking_eye" => Some("😜")
+        case _ => None
+    }
+}
+
+private func emojiOfLength29(alias: String): ?String {
+    return match (alias) {
+        case "cloud_with_lightning_and_rain" => Some("⛈\u{fe0f}")
+        case "couple_with_heart_woman_woman" => Some("👩\u{200d}❤\u{fe0f}\u{200d}👩")
+        case "woman_in_motorized_wheelchair" => Some("👩\u{200d}🦼")
+        case _ => None
+    }
+}
+
+private func emojiOfLength30(alias: String): ?String {
+    return match (alias) {
+        case "british_indian_ocean_territory" => Some("🇮🇴")
+        case "notebook_with_decorative_cover" => Some("📔")
+        case "person_in_motorized_wheelchair" => Some("🧑\u{200d}🦼")
+        case "smiling_face_with_three_hearts" => Some("🥰")
+        case _ => None
+    }
+}
+
+private func emojiOfLength31(alias: String): ?String {
+    return match (alias) {
+        case "diamond_shape_with_a_dot_inside" => Some("💠")
+        case _ => None
+    }
+}
+
+private func emojiOfLength32(alias: String): ?String {
+    return match (alias) {
+        case "raised_hand_with_fingers_splayed" => Some("🖐\u{fe0f}")
+        case _ => None
+    }
+}
+
+private func emojiOfLength36(alias: String): ?String {
+    return match (alias) {
+        case "south_georgia_south_sandwich_islands" => Some("🇬🇸")
+        case _ => None
+    }
+}
+
+private func emojiOfLength39(alias: String): ?String {
+    return match (alias) {
+        case "face_with_open_eyes_and_hand_over_mouth" => Some("🫢")
+        case _ => None
+    }
+}
+
+private func emojiOfLength40(alias: String): ?String {
+    return match (alias) {
+        case "hand_with_index_finger_and_thumb_crossed" => Some("🫰")
+        case _ => None
+    }
+}
