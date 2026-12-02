@@ -1,7 +1,7 @@
 package markit.core.block
 
 import std.collection.{ArrayList, HashMap}
-import markit.core.nodes.Node
+import markit.core.nodes.{Node, NodeCodec}
 import markit.core.session.ParseSession
 import markit.core.editing.{IncrementalParser}
 
@@ -24,6 +24,8 @@ public enum ContinueResult {
 public interface ContinuationBlockParser <: IncrementalParser {
     prop name: String
     prop ownerPlugin: String
+    func registerEditingCodecs(_: NodeCodec): Unit {}
+    prop acceptsIndentedStart: Bool { get() { return false } }
     prop priority: Int64
     prop startBytes: Array<Byte>
 

@@ -17,6 +17,7 @@ import markit.plugins.standard.block.heading.{parseMappedHeadingContributions, r
 import markit.plugins.standard.block.paragraph.{withMappedParagraphRaw, EditingParagraphNode}
 
 public class I18nBlockParser <: ContinuationBlockParser {
+    public prop acceptsIndentedStart: Bool { get() { return true } }
     private let facet: I18nBlockEditingFacet
     public I18nBlockParser(config!: I18nConfig = I18nConfig(), projectionFactory!: ?(PersistentDocumentVersion, ?NodeExportProjection, Array<Int64>) -> NodeExportProjection = None) {
         facet = I18nBlockEditingFacet(config: config, projectionFactory: projectionFactory)

@@ -1,9 +1,11 @@
 package markit.bundles
 
+import markit.plugins.gfm.inline.emoji.EmojiPlugin
 import markit.core.plugin.{Bundle, Plugin}
 import markit.plugins.anchor.{AutoAnchorConfig, AutoAnchorPlugin}
 import markit.plugins.standard.block.blockquote.BlockquotePlugin
 import markit.plugins.standard.block.divider.DividerPlugin
+import markit.plugins.standard.block.indented_code_block.IndentedCodeBlockPlugin
 import markit.plugins.standard.block.fenced_code_block.{FencedCodeBlockConfig, FencedCodeBlockPlugin}
 import markit.plugins.standard.block.heading.{HeadingClosableConfig, HeadingNumberingConfig, HeadingPlugin, HeadingSlugConfig}
 import markit.plugins.standard.block.list.{ListConfig, ListPlugin}
@@ -62,9 +64,11 @@ public class StandardMarkdownBundle <: Bundle {
                 HeadingPlugin(numberingConfig: headingNumberingConfig, closableConfig: closableConfig, slugConfig: headingSlugConfig),
                 AutoAnchorPlugin(config: AutoAnchorConfig(list: listConfig.autoAnchor, code: fencedCodeBlockConfig.autoAnchor, block: blockAutoAnchor)),
                 DividerPlugin(),
+                IndentedCodeBlockPlugin(),
                 FencedCodeBlockPlugin(config: fencedCodeBlockConfig),
                 ListPlugin(config: listConfig),
                 InlineCodePlugin(),
+                EmojiPlugin(),
                 LinkPlugin(config: linkConfig),
                 ImagePlugin(),
                 ReferenceLinkPlugin(),

@@ -336,6 +336,8 @@ public class ParseSession {
             }
     }
 
+    public prop prefersIndentedBlockStart: Bool { get() { return topLevelIndentedBlockStartsAllowed } }
+
     public func allowDeepIndentedBlockStart(): Bool {
         return detachedParseDepth > 0 || topLevelIndentedBlockStartsAllowed
     }

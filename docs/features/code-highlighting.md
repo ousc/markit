@@ -3,6 +3,19 @@
 
 Markit 的 fenced code block 支持语言标记、行高亮、按语言过滤的代码行、多文件代码组和构建期语法高亮。`markit-cli` 在生成网站时会把代码块渲染成静态 HTML，页面运行时不需要再加载浏览器端高亮运行时。底层高亮由纯仓颉实现的 `codehl` 提供。
 
+## 缩进代码块
+
+段落后留一行空行，再将代码缩进四列。Tab 前进到下一个四列制表位。Markit 移除每行开头的四列缩进，保留额外空格和代码内部的空行。HTML 输出使用 `<pre><code>`，其中的标签和表情短码按字面显示。
+
+```markdown
+一段说明。
+
+    print(":smile:")
+      // 两个额外空格保留在输出中
+```
+
+Standard、CommonMark 和 GFM 均启用 `markit.plugins.standard.block.indented_code_block.IndentedCodeBlockPlugin`。
+
 ## 引入 codehl
 
 `codehl` 已发布到仓颉中心仓。独立使用代码高亮库时，在 `cjpm.toml` 中添加：

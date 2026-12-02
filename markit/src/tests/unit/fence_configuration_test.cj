@@ -74,8 +74,8 @@ private func configurationFresh(snapshot: EditingDocumentSnapshot, config: Fence
                 @Expect(selected.sourceSpan.endByte, diagram.sourceSpan.endByte)
                 let native = MermaidRenderer().renderMarkitHtml(diagram.literal, options: MermaidHtmlOptions(
                     classPrefix: "mk-mermaid", idPrefix: "mk-mermaid-${selected.id}")).html
-                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-css\""), true)
-                @Expect(native.contains("id=\"mk-mermaid-${selected.id}-dark\""), false)
+                @Expect(native.contains("data-mermaid4cj-theme=\"css\""), true)
+                @Expect(native.split("<svg").size, 2)
                 diagram.setString("mermaid4cj.html", native)
             }
         }

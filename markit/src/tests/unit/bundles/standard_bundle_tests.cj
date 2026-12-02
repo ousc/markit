@@ -16,6 +16,26 @@ import markit.tests.utils.{ParseModeResult, ParseModeTestKit}
 @Test
 class StandardBundleTests {
     @TestCase
+    func emojiAliasesAcrossModes() {
+        ParseModeTestKit.assertAcrossModes({ => Markit() }, "中文 :smile::+1: :unknown: `:smile:`", { result: ParseModeResult =>
+            @Expect(result.html, "<p>中文 😄👍 :unknown: <code>:smile:</code></p>")
+            @Expect(result.markdown.contains(":smile::+1:"), true)
+            @Expect(result.typst.contains("😄👍"), true)
+            @Expect(result.root.children[0].children[1].sourceSpan.startByte, 7)
+        })
+    }
+
+    @TestCase
+    func indentedCodeAcrossModes() {
+        ParseModeTestKit.assertAcrossModes({ => Markit() }, " \t<a> :smile:\n\n      # literal\n    \nnext", { result: ParseModeResult =>
+            @Expect(result.root.children[0].kind, "IndentedCodeBlock")
+            @Expect(result.root.children[0].literal, "<a> :smile:\n\n  # literal")
+            @Expect(result.html.contains("<pre><code>&lt;a&gt; :smile:\n\n  # literal\n</code></pre>"), true)
+            @Expect(result.root.children[1].kind, "Paragraph")
+        })
+    }
+
+    @TestCase
     func exposesBundleMetadata() {
         let bundle = StandardMarkdownBundle()
 

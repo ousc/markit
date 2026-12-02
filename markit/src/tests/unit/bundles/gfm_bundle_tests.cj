@@ -10,6 +10,17 @@ import markit.tests.utils.ParseModeTestKit
 @Test
 class GFMBundleTests {
     @TestCase
+    func keepsEmojiInNestedCodeLiteralAcrossModes() {
+        ParseModeTestKit.assertHtmlAcrossModes({ => Markit(GFMBundle()) },
+            ">     :smile:\n\n:smile:", "<blockquote><pre><code>:smile:\n</code></pre></blockquote><p>😄</p>")
+        ParseModeTestKit.assertHtmlAcrossModes({ => Markit(GFMBundle()) },
+            "first\n    # second", "<p>first\n# second</p>")
+        ParseModeTestKit.assertAcrossModes({ => Markit(GFMBundle()) }, "- item\n\n      print()", { result =>
+            @Expect(result.html.contains("<pre><code>print()\n</code></pre>"), true)
+        })
+    }
+
+    @TestCase
     func exposesBundleMetadata() {
         let bundle = GFMBundle()
 

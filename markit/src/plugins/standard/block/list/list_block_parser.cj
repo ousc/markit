@@ -293,7 +293,7 @@ public class ListBlockParser <: ContinuationBlockParser {
             )
         }
 
-        let normalizedDetachedLines = normalizeDetachedLines(session, detachedLines)
+        let normalizedDetachedLines = normalizeDetachedLines(detachedLines, item.firstLineContentSpan.startByte - (item.firstLineSpan.endByte - item.firstLineText.size))
         if (!normalizedDetachedLines.isEmpty()) {
             for (child in session.parseDetachedLines(normalizedDetachedLines)) {
                 itemNode.addChild(child)
@@ -327,25 +327,8 @@ public class ListBlockParser <: ContinuationBlockParser {
         itemNode.addChild(paragraph)
     }
 
-    private func normalizeDetachedLines(session: ParseSession, lines: ArrayList<SourceLine>): ArrayList<SourceLine> {
+    private func normalizeDetachedLines(lines: ArrayList<SourceLine>, indentToRemove: Int64): ArrayList<SourceLine> {
         let normalized = ArrayList<SourceLine>()
-        if (lines.isEmpty()) {
-            return normalized
-        }
-
-        var minIndent: ?Int64 = None
-        for (line in lines) {
-            if (line.text.trimAscii().isEmpty()) {
-                continue
-            }
-            let indent = indentOf(line.text)
-            minIndent = match (minIndent) {
-                case Some(current) => Some(if (indent < current) { indent } else { current })
-                case None => Some(indent)
-            }
-        }
-
-        let indentToRemove = minIndent ?? 0
         for (line in lines) {
             if (line.text.trimAscii().isEmpty()) {
                 normalized.add(SourceLine("", line.span, terminated: line.terminated))

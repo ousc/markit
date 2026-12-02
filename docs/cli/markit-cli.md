@@ -170,7 +170,8 @@ Summary 使用一级标题作为侧边栏分组，列表链接作为章节：
 
 markit-cli 在构建阶段处理常见富内容：
 
-- 代码块由 `codehl` 读取 TextMate grammar 和主题生成 HTML，不需要浏览器端 Shiki。
+- 正文支持 `:smile:` 等表情短码。缩进四列的代码块按纯文本输出。
+- 围栏代码块由 `codehl` 读取 TextMate grammar 和主题生成 HTML，不需要浏览器端 Shiki。
 - 数学公式由 `mathtex` 输出静态 HTML、MathML 或 Typst。
 - Mermaid 图表由 `mermaid4cj` 输出静态 SVG，不需要浏览器端 Mermaid JS。
 - PDF 通过 Typst 管线生成，网站和 PDF 可以共享同一份 Markdown 源内容。

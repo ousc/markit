@@ -124,12 +124,28 @@ public class BlockParsingKernel {
         while (at < line.size && (line[at] == b' ' || line[at] == b'\t')) { at += 1 }
         let head: ?Byte = if (at < line.size) { Some(line[at]) } else { None }
         if (head.isNone()) { flush(BlankLine); return }
-        for (parser in continuations.candidatesForFirstNonSpace(head)) {
-            let started = if (session.editingContext.isSome()) { session.parserAttempt({ => parser.tryStart(session, line) }) }
-                else { parser.tryStart(session, line) }
-            if (let Some(frame) <- started) {
-                flush(BlockBoundary); openParser = Some(parser); openFrame = Some(frame); return
+        if (at > 0 && (at >= 4 || line[..at].contains("\t"))) {
+            let indented = continuations.candidatesForFirstNonSpace(Some(line[0]))
+            if (!indented.isEmpty()) {
+                for (parser in continuations.candidatesForFirstNonSpace(head)) {
+                    if ((parser.acceptsIndentedStart || session.prefersIndentedBlockStart) && startContinuation(parser, line)) { return }
+                }
+                if (session.pendingParagraphLines.isEmpty()) {
+                    for (parser in indented) {
+                        if (let Some(frame) <- parser.tryStart(session, line)) {
+                            openParser = Some(parser)
+                            openFrame = Some(frame)
+                            return
+                        }
+                    }
+                } else {
+                    appendParagraphLine(line)
+                    return
+                }
             }
+        }
+        for (parser in continuations.candidatesForFirstNonSpace(head)) {
+            if (startContinuation(parser, line)) { return }
         }
         for (parser in leaves.candidatesForFirstNonSpace(head)) {
             let parsed = if (session.editingContext.isSome()) { session.parserAttempt({ => parser.tryParse(session, line) }) }
@@ -138,6 +154,20 @@ public class BlockParsingKernel {
                 flush(BlockBoundary); append(node); return
             }
         }
+        appendParagraphLine(line)
+    }
+    private func startContinuation(parser: ContinuationBlockParser, line: String): Bool {
+        let started = if (session.editingContext.isSome()) { session.parserAttempt({ => parser.tryStart(session, line) }) }
+            else { parser.tryStart(session, line) }
+        if (let Some(frame) <- started) {
+            flush(BlockBoundary)
+            openParser = Some(parser)
+            openFrame = Some(frame)
+            return true
+        }
+        return false
+    }
+    private func appendParagraphLine(line: String): Unit {
         if (paragraphs.isEmpty()) { return }
         let canStart = if (session.editingContext.isSome()) {
             session.parserAttempt({ =>

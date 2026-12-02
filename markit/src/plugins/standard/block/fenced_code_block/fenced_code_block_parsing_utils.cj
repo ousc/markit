@@ -107,11 +107,12 @@ public class FencedCodeBlockParsingUtils {
 
             if (current == b'\t') {
                 let remaining = spacesToRemove - removed
-                if (remaining >= 4) {
+                let tabWidth = 4 - removed % 4
+                if (remaining >= tabWidth) {
                     index += 1
-                    removed += 4
+                    removed += tabWidth
                 } else {
-                    let prefix = spaces(4 - remaining)
+                    let prefix = spaces(tabWidth - remaining)
                     let suffix = if (index + 1 < line.size) { line[index + 1..] } else { "" }
                     return prefix + suffix
                 }
@@ -221,7 +222,7 @@ public class FencedCodeBlockParsingUtils {
             if (line[index] == b' ') {
                 width += 1
             } else if (line[index] == b'\t') {
-                width += 4
+                width += 4 - width % 4
             } else {
                 break
             }

@@ -9,6 +9,7 @@ import markit.plugins.commonmark.inline.entity_reference.EntityReferencePlugin
 import markit.plugins.commonmark.inline.html_inline.{HtmlInlineTagPairingConfig, HTMLInlinePlugin}
 import markit.plugins.standard.block.blockquote.BlockquotePlugin
 import markit.plugins.standard.block.divider.DividerPlugin
+import markit.plugins.standard.block.indented_code_block.IndentedCodeBlockPlugin
 import markit.plugins.standard.block.fenced_code_block.{FencedCodeBlockConfig, FencedCodeBlockPlugin}
 import markit.plugins.standard.block.heading.{HeadingClosableConfig, HeadingNumberingConfig, HeadingPlugin, HeadingSlugConfig}
 import markit.plugins.standard.block.list.{ListConfig, ListPlugin}
@@ -81,6 +82,7 @@ public class CommonMarkBundle <: Bundle {
                 SetextHeadingPlugin(),
                 DividerPlugin(),
                 HTMLBlockPlugin(config: htmlBlockConfig),
+                IndentedCodeBlockPlugin(),
                 FencedCodeBlockPlugin(config: fencedCodeBlockConfig),
                 ListPlugin(config: listConfig),
                 InlineCodePlugin(),
