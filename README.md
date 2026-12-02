@@ -26,7 +26,7 @@ Markit is a Cangjie toolkit for parsing, rendering, and publishing Markdown. It 
 | [`markit-kit`](markit-kit/) | Shared CLI/runtime utilities and bundled assets |
 | [`codehl`](codehl/) | Build-time TextMate grammar code highlighting |
 | [`mathtex`](mathtex/) | TeX math to HTML, MathML, and Typst |
-| [`mermaid4cj`](mermaid4cj/) | Build-time Mermaid diagram renderer |
+| [`mermaid4cj`](mermaid4cj/) | Build-time SVG renderer for [33 diagram types](mermaid4cj/README.md#support-matrix), with an [offline gallery comparing 4,340 cases with Mermaid.js](mermaid4cj/mermaid4cj-gallery.html) |
 | [`commandline`](commandline/) | Declarative Cangjie CLI framework |
 | [`fswatch`](fswatch/) | Cross-platform file-system watching |
 | [`live-server`](live-server/) | Local static HTTP server used by `markit-cli serve` |

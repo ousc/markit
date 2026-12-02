@@ -114,7 +114,8 @@ class Task13MathMermaidResourcesTests {
         StandardEditingPilot.renderChanges(before)
         let warm = MermaidRenderer.sharedCacheStats()
         @Expect(warm.parseCalls - initial.parseCalls, 2); @Expect(warm.layoutCalls - initial.layoutCalls, 2)
-        @Expect(warm.writerCalls - initial.writerCalls, 4)
+        // Each diagram emits one CSS-themed SVG; both parsed layouts stay cached.
+        @Expect(warm.writerCalls - initial.writerCalls, 2)
         @Expect(fencedCodeHighlightCalls(), codehlCalls)
         let at = text.indexOf("98101").getOrThrow() + 4
         session.applyEdits(0, [EditingTextEdit(EditingRange(at, at + 1), "3")])
@@ -124,9 +125,9 @@ class Task13MathMermaidResourcesTests {
         let patch = StandardEditingPilot.renderChanges(after, previous: Some(before))
         let changed = MermaidRenderer.sharedCacheStats()
         @Expect(changed.parseCalls - warm.parseCalls, 1); @Expect(changed.layoutCalls - warm.layoutCalls, 1)
-        @Expect(changed.writerCalls - warm.writerCalls, 2)
+        @Expect(changed.writerCalls - warm.writerCalls, 1)
         @Expect(fencedCodeHighlightCalls(), codehlCalls)
-        @Expect(patch.contains("mk-mermaid-${cold.identity.nodeId}-light"), false)
+        @Expect(patch.contains("mk-mermaid-${cold.identity.nodeId}-css"), false)
         let current = text[..at] + "3" + text[at + 1..]
         @Expect(after.tree.materializeLegacy().toHtml(), app.parse(current).html())
         @Expect(before.tree.materializeLegacy().toHtml(), full.html())
@@ -169,7 +170,7 @@ class Task13MathMermaidResourcesTests {
         @Expect(refEq(cold, (restored.tree.root as RawSyntaxNode).getOrThrow().childAt(2)), true)
         let repaired = StandardEditingPilot.renderChanges(restored, previous: Some(middle))
         @Expect(repaired.contains("mermaid4cj-container"), true)
-        @Expect(repaired.contains("mk-mermaid-${cold.identity.nodeId}-light"), false)
+        @Expect(repaired.contains("mk-mermaid-${cold.identity.nodeId}-css"), false)
         @Expect(MermaidRenderer.sharedCacheStats().parseCalls, warm.parseCalls)
         @Expect(MermaidRenderer.sharedCacheStats().layoutCalls, warm.layoutCalls)
         let moved = MermaidRenderer.sharedCacheStats()

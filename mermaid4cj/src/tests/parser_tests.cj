@@ -178,7 +178,7 @@ flowchart TD
     func reportsDanglingEdgeLikeUpstreamDiagramSpec() {
         let parsed = FlowchartParser().parse("graph TD; A-->")
         @Expect(parsed.diagnostics.isEmpty(), false)
-        @Expect(parsed.diagnostics[0].contains("invalid or incomplete flowchart edge"), true)
+        @Expect(parsed.diagnostics[0].contains("Unexpected token or incomplete flowchart statement"), true)
     }
 
     @TestCase
@@ -207,7 +207,7 @@ style B fill:#bbf,stroke:#00f,color:#fff"""
 
     @TestCase
     func migratesUpstreamStyleMultipleClassDefsAndLinkStyleControlStatements() {
-        let parsed = FlowchartParser().parse("""
+        let source = """
 graph TD
 style Q background:#fff
 style R background:#fff,border:1px solid red
@@ -215,7 +215,11 @@ classDef firstClass,secondClass background:#bbb,border:1px solid red
 A-->B1
 A-->B2
 linkStyle 10 stroke-width:1px
-""")
+"""
+        let invalid = FlowchartParser().parse(source)
+        @Expect(invalid.hasErrors(), true)
+        @Expect(invalid.structuredDiagnostics[0].code, "flow.link-style-index")
+        let parsed = FlowchartParser().parse(source.replace("linkStyle 10", "linkStyle 0"))
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.nodeStyles.get("Q").getOrThrow().fill.getOrThrow(), "#fff")
         @Expect(parsed.diagram.nodeStyles.get("R").getOrThrow().stroke.getOrThrow(), "red")
@@ -316,11 +320,13 @@ end
         let parsed = FlowchartParser().parse(source)
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.subgraphDefs.size, 2)
-        @Expect(parsed.diagram.subgraphDefs[0].id, "A")
-        @Expect(parsed.diagram.subgraphDefs[0].parentId.isNone(), true)
-        @Expect(parsed.diagram.subgraphDefs[1].id, "B")
-        @Expect(parsed.diagram.subgraphDefs[1].parentId.getOrThrow(), "A")
-        @Expect(source[parsed.diagram.subgraphDefs[1].title.start..parsed.diagram.subgraphDefs[1].title.end], "Inner")
+        @Expect(parsed.diagram.subgraphDefs[0].facts.declarationIndex, 1)
+        @Expect(parsed.diagram.subgraphDefs[1].facts.declarationIndex, 0)
+        @Expect(parsed.diagram.subgraphDefs[0].id, "B")
+        @Expect(parsed.diagram.subgraphDefs[0].parentId.getOrThrow(), "A")
+        @Expect(parsed.diagram.subgraphDefs[1].id, "A")
+        @Expect(parsed.diagram.subgraphDefs[1].parentId.isNone(), true)
+        @Expect(source[parsed.diagram.subgraphDefs[0].title.start..parsed.diagram.subgraphDefs[0].title.end], "Inner")
         @Expect(parsed.diagram.nodeParents.get("a").getOrThrow(), "A")
         @Expect(parsed.diagram.nodeParents.get("c").getOrThrow(), "B")
         @Expect(parsed.diagram.edges.size, 1)
@@ -378,7 +384,8 @@ end
         @Expect(tabIndented.diagram.nodeParents.get("a1").getOrThrow(), "One")
         @Expect(tabIndented.diagram.nodeParents.get("a2").getOrThrow(), "One")
 
-        let numericId = FlowchartParser().parse("""
+        let numericId = FlowchartParser().parse(
+            """
 graph TD
 A[Christmas] -->|Get money| B(Go shopping)
 subgraph 1test
@@ -603,7 +610,10 @@ AS@{ shape: small-triangle }
 AT@{ shape: brace-r }
 AU@{ shape: braces }
 """
-        let parsed = FlowchartParser().parse(source)
+        let original = FlowchartParser().parse(source)
+        @Expect(original.hasErrors(), true)
+        @Expect(original.diagnostics[0].contains("small-triangle"), true)
+        let parsed = FlowchartParser().parse(source.replace("shape: small-triangle", "shape: triangle"))
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(styleShapeName(parsed.diagram.nodes[0].shape), "rect")
         @Expect(styleShapeName(parsed.diagram.nodes[1].shape), "rounded")
@@ -713,7 +723,8 @@ H>Odd text]
 
     @TestCase
     func migratesUpstreamNodeDataMultilineStringLabels() {
-        let quoted = FlowchartParser().parse("""
+        let quoted = FlowchartParser().parse(
+            """
 flowchart TB
 A@{
   label: "This is a
@@ -724,7 +735,8 @@ A@{
         @Expect(quoted.diagnostics.isEmpty(), true)
         @Expect(quoted.diagram.nodes[0].labelText.getOrThrow(), "This is a\nmultiline string")
 
-        let block = FlowchartParser().parse("""
+        let block = FlowchartParser().parse(
+            """
 flowchart TB
 A@{
   label: |
@@ -781,12 +793,18 @@ A1 e2@--> C1 & D1
 """)
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.edges.size, 6)
-        @Expect(parsed.diagram.edges[0].id.isNone(), true)
-        @Expect(parsed.diagram.edges[1].id.isNone(), true)
+        @Expect(parsed.diagram.edges[0].id.getOrThrow(), "L_A_C_0")
+        @Expect(parsed.diagram.edges[0].facts.isUserDefinedId, false)
+        @Expect(parsed.diagram.edges[1].id.getOrThrow(), "L_A_D_0")
+        @Expect(parsed.diagram.edges[1].facts.isUserDefinedId, false)
         @Expect(parsed.diagram.edges[2].id.getOrThrow(), "e1")
-        @Expect(parsed.diagram.edges[3].id.isNone(), true)
+        @Expect(parsed.diagram.edges[3].id.getOrThrow(), "L_B_D_0")
+        @Expect(parsed.diagram.edges[3].facts.isUserDefinedId, false)
         @Expect(parsed.diagram.edges[4].id.getOrThrow(), "e2")
-        @Expect(parsed.diagram.edges[5].id.isNone(), true)
+        @Expect(parsed.diagram.edges[2].facts.isUserDefinedId, true)
+        @Expect(parsed.diagram.edges[4].facts.isUserDefinedId, true)
+        @Expect(parsed.diagram.edges[5].id.getOrThrow(), "L_A1_D1_0")
+        @Expect(parsed.diagram.edges[5].facts.isUserDefinedId, false)
     }
 
     @TestCase
@@ -799,8 +817,10 @@ A1 e1@--> C1 & D1
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.edges.size, 6)
         @Expect(parsed.diagram.edges[2].id.getOrThrow(), "e1")
-        @Expect(parsed.diagram.edges[4].id.isNone(), true)
-        @Expect(parsed.diagram.edges[5].id.isNone(), true)
+        @Expect(parsed.diagram.edges[4].id.getOrThrow(), "L_A1_C1_0")
+        @Expect(parsed.diagram.edges[4].facts.isUserDefinedId, false)
+        @Expect(parsed.diagram.edges[5].id.getOrThrow(), "L_A1_D1_0")
+        @Expect(parsed.diagram.edges[5].facts.isUserDefinedId, false)
     }
 
     @TestCase
@@ -881,7 +901,8 @@ A1 e1@--> C1 & D1
         let idLabel = idEdge.diagram.edges[0].label.getOrThrow()
         @Expect(idEdge.diagram.source[idLabel.start..idLabel.end], "label")
 
-        for (keyword in ["graph", "flowchart", "style", "default", "linkStyle", "classDef", "class", "href", "call", "click", "end", "subgraph", "kitty"]) {
+        for (keyword in ["graph", "flowchart", "style", "default", "linkStyle", "classDef", "class", "href", "call",
+            "click", "end", "subgraph", "kitty"]) {
             let parsed = FlowchartParser().parse("graph TD;\nA <-- ${keyword} --> B;")
             @Expect(parsed.diagnostics.isEmpty(), true)
             @Expect(parsed.diagram.edges.size, 1)
@@ -913,7 +934,8 @@ A1 e1@--> C1 & D1
         @Expect(parsed.diagram.source[second.start..second.end], "This is the second edge")
     }
 
-    private func expectEdgeLength(source: String, length: Int64, style: String, markerStart: String, markerEnd: String, labelText: String): Unit {
+    private func expectEdgeLength(source: String, length: Int64, style: String, markerStart: String, markerEnd: String,
+        labelText: String): Unit {
         let parsed = FlowchartParser().parse(source)
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.edges.size, 1)
@@ -932,7 +954,8 @@ A1 e1@--> C1 & D1
         }
     }
 
-    private func expectEdgeIdMarkers(source: String, id: String, length: Int64, style: String, markerStart: String, markerEnd: String): Unit {
+    private func expectEdgeIdMarkers(source: String, id: String, length: Int64, style: String, markerStart: String,
+        markerEnd: String): Unit {
         let parsed = FlowchartParser().parse(source)
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(parsed.diagram.edges.size, 1)

@@ -1483,6 +1483,51 @@ html:not([data-theme="dark"]) .codehl-theme-dark {
     color: rgba(125, 133, 144, 0.4);
 }
 
+/* Native SVG colors inherit from the document; geometry stays unchanged. */
+:root {
+    --mmd-bg: #fff;
+    --mmd-fg: #1f1f1f;
+    --mmd-muted: #6e6e6e;
+    --mmd-line: #1f1f1f;
+    --mmd-surface: #f3f3f3;
+    --mmd-surface-alt: #e6e6e6;
+    --mmd-border: #8a8a8a;
+    --mmd-accent: #5b7bd5;
+    --mmd-critical: #e45756;
+    --mmd-fg-on-light: #1f1f1f;
+    --mmd-fg-on-dark: #fff;
+    --mmd-series-1: #4c78a8;
+    --mmd-series-2: #f58518;
+    --mmd-series-3: #54a24b;
+    --mmd-series-4: #e45756;
+    --mmd-series-5: #72b7b2;
+    --mmd-series-6: #eeca3b;
+    --mmd-series-7: #b279a2;
+    --mmd-series-8: #9d755d;
+
+}
+
+[data-theme="dark"] {
+    --mmd-bg: #1f2937;
+    --mmd-fg: #f9fafb;
+    --mmd-muted: #a1a1aa;
+    --mmd-line: #d1d5db;
+    --mmd-surface: #374151;
+    --mmd-surface-alt: #263445;
+    --mmd-border: #64748b;
+    --mmd-accent: #93c5fd;
+    --mmd-critical: #f87171;
+    --mmd-series-1: #94a3b8;
+    --mmd-series-2: #80b2c0;
+    --mmd-series-3: #94b29a;
+    --mmd-series-4: #c2a574;
+    --mmd-series-5: #bd9ab7;
+    --mmd-series-6: #9baed3;
+    --mmd-series-7: #d09c91;
+    --mmd-series-8: #b6b08d;
+
+}
+
 /* Mermaid diagram styles */
 .mermaid-container,
 .mk-mermaid-container,
@@ -1500,14 +1545,6 @@ html:not([data-theme="dark"]) .codehl-theme-dark {
 
 .mk-mermaid-container {
     scrollbar-gutter: stable;
-}
-
-.mk-mermaid-diagram.mk-mermaid-theme-light {
-    --mk-mermaid-edge-label-background: #e8e8e8;
-}
-
-.mk-mermaid-diagram.mk-mermaid-theme-dark {
-    --mk-mermaid-edge-label-background: #374151;
 }
 
 .mk-mermaid-container.mk-mermaid-interactive {
@@ -1536,6 +1573,7 @@ html:not([data-theme="dark"]) .codehl-theme-dark {
 }
 
 .mk-mermaid-diagram {
+    display: flex;
     width: 100%;
     min-width: max-content;
     justify-content: center;
@@ -1554,7 +1592,7 @@ html:not([data-theme="dark"]) .codehl-theme-dark {
 .mk-mermaid-container[data-mermaid4cj="native"] .er-relationship-label,
 .mk-mermaid-container[data-mermaid4cj="native"] .class-relation-label,
 .mk-mermaid-container[data-mermaid4cj="native"] .messageText {
-    stroke: var(--mk-mermaid-edge-label-background);
+    stroke: var(--mmd-bg);
     stroke-width: 6px;
     stroke-linejoin: round;
     paint-order: stroke fill;
@@ -1646,32 +1684,6 @@ html:not([data-theme="dark"]) .codehl-theme-dark {
 [data-theme="dark"] .mk-mermaid-control-btn {
     background: color-mix(in srgb, var(--bg-primary) 84%, transparent);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
-}
-
-.mk-mermaid-diagram.mk-mermaid-theme-dark {
-    display: none;
-}
-
-.mk-mermaid-diagram.mk-mermaid-theme-light {
-    display: flex;
-}
-
-html[data-theme="dark"] .mk-mermaid-diagram.mk-mermaid-theme-light {
-    display: none;
-}
-
-html[data-theme="dark"] .mk-mermaid-diagram.mk-mermaid-theme-dark {
-    display: flex;
-}
-
-html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-light,
-html:not([data-theme="dark"]) .mk-mermaid-diagram.mk-mermaid-theme-light {
-    display: flex;
-}
-
-html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-dark,
-html:not([data-theme="dark"]) .mk-mermaid-diagram.mk-mermaid-theme-dark {
-    display: none;
 }
 
 /* Mermaid theme adaptation */

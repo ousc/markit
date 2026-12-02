@@ -26,7 +26,7 @@ Markit 是一套使用仓颉编写的 Markdown 解析、渲染与发布工具。
 | [`markit-kit`](markit-kit/) | CLI/runtime 共用工具和资源 |
 | [`codehl`](codehl/) | 构建期 TextMate 语法高亮 |
 | [`mathtex`](mathtex/) | TeX 转 HTML、MathML 和 Typst |
-| [`mermaid4cj`](mermaid4cj/) | 构建期 Mermaid 图表渲染 |
+| [`mermaid4cj`](mermaid4cj/) | 构建期将 [33 种图表](mermaid4cj/README.md#support-matrix)渲染为 SVG，可在[离线画廊](mermaid4cj/mermaid4cj-gallery.html)查看与 Mermaid.js 的 4,340 个逐例对照 |
 | [`commandline`](commandline/) | 声明式仓颉 CLI 框架 |
 | [`fswatch`](fswatch/) | 跨平台文件监听 |
 | [`live-server`](live-server/) | `markit-cli serve` 使用的本地 HTTP 服务 |

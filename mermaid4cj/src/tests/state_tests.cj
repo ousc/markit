@@ -3,7 +3,26 @@ package mermaid4cj.tests
 import std.fs.{Path, exists, remove}
 import std.unittest.*
 import std.unittest.testmacro.*
-import mermaid4cj.{MermaidHtmlOptions, MermaidRenderOptions, MermaidRenderer, StateDirection}
+import mermaid4cj.{MermaidHtmlOptions, MermaidRenderOptions, MermaidRenderer, StateDirection, StateNodeKind}
+import mermaid4cj.parser.StateDiagramParser
+import mermaid4cj.core.{MermaidLabelParser, MermaidLabelProfile, MermaidLabelSyntax}
+import mermaid4cj.layout.{GraphPoint, StateLayoutPlan, StateLayoutKind, StateShapeBody, layoutStateDiagram}
+import std.math.abs
+
+private func state24TestOnOutline(plan: StateLayoutPlan, index: Int64, point: GraphPoint): Bool {
+    let shape=plan.physical[index].spec;let origin=plan.origins[index]
+    match(shape.parts[0].body){
+        case StateShapeBody.Circle(c)=>
+            let x=(point.x-origin.x-c.cx)/c.radius;let y=(point.y-origin.y-c.cy)/c.radius
+            return abs(x*x+y*y-1.0)<0.00001
+        case StateShapeBody.Rectangle(rect)=>
+            let x=point.x-origin.x-rect.x;let y=point.y-origin.y-rect.y
+            let inside=x>= -0.00001&&x<=rect.width+0.00001&&y>= -0.00001&&y<=rect.height+0.00001
+            return inside&&min(min(abs(x),abs(x-rect.width)),min(abs(y),abs(y-rect.height)))<0.00001
+        case _=>return false
+    }
+}
+
 
 @Test
 @Tag[Mermaid4cj]
@@ -19,7 +38,7 @@ Moving --> [*] : stop
 """)
         @Expect(parsed.diagnostics.isEmpty(), true)
         @Expect(directionName(parsed.diagram.direction), "LR")
-        @Expect(parsed.diagram.nodes.size, 3)
+        @Expect(parsed.diagram.nodes.size, 4)
         @Expect(parsed.diagram.transitions.size, 3)
         @Expect(parsed.diagram.transitions[1].source, "Still")
         @Expect(parsed.diagram.transitions[1].label, "accelerate")
@@ -52,13 +71,15 @@ Moving --> [*] : stop
         let result = MermaidRenderer().renderSvg(source, options: MermaidRenderOptions(idPrefix: "state1", classPrefix: "mk"))
         @Expect(result.supported, true)
         @Expect(result.svg.contains("class=\"mk-state mermaid4cj-state\""), true)
-        @Expect(result.svg.contains("marker-end=\"url(#state1-state-arrow)\""), true)
-        @Expect(result.svg.contains("accelerate"), true)
+        @Expect(result.svg.contains("marker-end=\"url(#state1-state-arrow-mermaid4cj)\""), true)
+        @Expect(result.svg.contains("<marker id=\"state1-state-arrow-mermaid4cj\""), true)
+        @Expect(mermaidTestSvgLabelText(result.svg).contains("accelerate"), true)
 
         let html = MermaidRenderer().renderMarkitHtml(source, options: MermaidHtmlOptions(classPrefix: "mk-mermaid", idPrefix: "state-html"))
         @Expect(html.supported, true)
-        @Expect(html.html.contains("state-html-light"), true)
-        @Expect(html.html.contains("state-html-dark"), true)
+        // In aligned (CSS) mode the SVG root uses fill="var(--_fg)" instead of id="state-html-css"
+        @Expect(html.html.contains("fill=\"var(--_fg)\""), true)
+        @Expect(html.html.contains("state-html-dark"), false)
 
         let path = Path("build/mermaid4cj-state-test.svg")
         let fileResult = MermaidRenderer().renderSvgFile(source, path)
@@ -69,24 +90,36 @@ Moving --> [*] : stop
 
     @TestCase
     func verticalStateTransitionsStopAtNodeBoundariesAndUseLabelBackgrounds() {
-        let result = MermaidRenderer().renderSvg("""
+        let source = """
 stateDiagram-v2
 [*] --> Draft
 Draft --> Built : render
 Built --> Preview : serve
 Preview --> Published : deploy
-""", options: MermaidRenderOptions(idPrefix: "state-vertical"))
+"""
+        let options = MermaidRenderOptions(idPrefix: "state-vertical")
+        let result = MermaidRenderer().renderSvg(source, options: options)
         @Expect(result.supported, true)
         let svg = result.svg
 
-        @Expect(svg.count("<path class=\"state-transition\" d=\"M 255.000000 75.000000 L 255.000000 174.000000\""), 1)
-        @Expect(svg.count("<path class=\"state-transition\" d=\"M 255.000000 220.000000 L 255.000000 306.000000\""), 1)
+        let parsed = StateDiagramParser().parse(source)
+        @Expect(!parsed.hasErrors())
+        let plan = layoutStateDiagram(parsed.diagram, options.withSourceContext(parsed.context))
+        @Expect(plan.edges.size, 4)
+        @Expect(svg.count("class=\"state-transition\""), plan.edges.size)
+        for (i in 0..plan.edges.size) {
+            let route = plan.geometry.routes[i]
+            @Expect(route.points.size >= 2)
+            @Expect(state24TestOnOutline(plan, plan.edges[i].graph.source, route.points[0]))
+            @Expect(state24TestOnOutline(plan, plan.edges[i].graph.target, route.points[route.points.size - 1]))
+        }
         @Expect(svg.count("<rect class=\"state-edge-label-bg\""), 3)
-        @Expect(svg.count("<rect class=\"state-edge-label-bg\" x=\"228.000000\" y=\"254.000000\" width=\"54.000000\" height=\"18\" rx=\"3\"/>"), 1)
+        let visible = mermaidTestSvgLabelText(svg)
+        for (text in ["Draft", "Built", "Preview", "Published", "render", "serve", "deploy"]) { @Expect(visible.contains(text)) }
     }
 
     @TestCase
-    func horizontalStateTransitionsKeepLabelsAboveEdgesWithoutBackgrounds() {
+    func horizontalStateTransitionsKeepMeasuredLabelsOnBackgrounds() {
         let result = MermaidRenderer().renderSvg("""
 stateDiagram-v2
 direction LR
@@ -95,19 +128,26 @@ Draft --> Built : render
         @Expect(result.supported, true)
         let svg = result.svg
 
-        @Expect(svg.count("<rect class=\"state-edge-label-bg\""), 0)
-        @Expect(svg.count("<text class=\"state-edge-label\" x=\"215.000000\" y=\"105.000000\" text-anchor=\"middle\">render</text>"), 1)
+        @Expect(svg.count("<rect class=\"state-edge-label-bg\""), 1)
+        @Expect(mermaidTestSvgLabelText(svg).contains("render"))
     }
 
     @TestCase
-    func reportsUnsupportedStateChoiceAndNotesClearly() {
-        let choice = MermaidRenderer().renderSvg("stateDiagram-v2\nchoice c")
-        @Expect(choice.supported, false)
-        @Expect(choice.diagnostics[0].contains("choice/fork/join"), true)
+    func parsesOrdinaryChoiceSpellingTypedChoiceAndNoteModelFacts() {
+        // Original ordinary-ID and note sources retained; full note/choice drawing is Task24.
+        let ordinary = StateDiagramParser().parse("stateDiagram-v2\nchoice c")
+        @Expect(ordinary.hasErrors(), false)
+        @Expect(ordinary.diagram.nodes.size, 2)
+        @Expect(ordinary.diagram.nodes[0].id, "choice")
+        @Expect(ordinary.diagram.nodes[1].id, "c")
+        let choice = StateDiagramParser().parse("stateDiagram-v2\nstate c <<choice>>\n")
+        @Expect(choice.hasErrors(), false)
+        @Expect(match (choice.diagram.nodes[0].kind) { case StateNodeKind.Choice => true; case _ => false }, true)
 
-        let note = MermaidRenderer().renderSvg("stateDiagram-v2\nnote right of A: hi")
-        @Expect(note.supported, false)
-        @Expect(note.diagnostics[0].contains("notes are not yet supported"), true)
+        let note = StateDiagramParser().parse("stateDiagram-v2\nnote right of A: hi")
+        @Expect(note.hasErrors(), false)
+        @Expect(note.diagram.nodes[0].id, "A")
+        @Expect(note.diagram.nodes[0].facts.getOrThrow().declarations[0].note.getOrThrow().text, "hi")
     }
 }
 

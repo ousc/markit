@@ -69,7 +69,8 @@ public struct RenderConfig {
         public let pdfTypstPageNumberAlign: String,
         public let customJsAssets: Array<String>,
         public let customCssAssets: Array<String>,
-        public let websiteCodeLigatures: Bool
+        public let websiteCodeLigatures: Bool,
+        public let publicSourcePrefix!: String = ""
     ) {}
 }
 
@@ -79,7 +80,7 @@ public struct RenderConfig {
 public struct RenderResult {
     public RenderResult(
         public let success!: Bool,
-        public let processedFiles!: Array<(String, String)> = [],  // (filename, title) pairs
-        public let errorMessage !: ?String = None
+        public let processedFiles!: Array<(String, String)> = [], // (filename, title) pairs
+        public let errorMessage!: ?String = None
     ) {}
 }

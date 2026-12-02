@@ -10,7 +10,8 @@ import mermaid4cj.{MermaidHtmlOptions, MermaidRenderOptions, MermaidRenderer}
 class MermaidGanttTests {
     @TestCase
     func migratesUpstreamDocsCoreTaskMetadata() {
-        let parsed = MermaidRenderer().parseGantt("""
+        let parsed = MermaidRenderer().parseGantt(
+            """
 gantt
 dateFormat YYYY-MM-DD
 title Adding GANTT diagram functionality to mermaid
@@ -43,7 +44,8 @@ Functionality added             :milestone, isadded, 2014-01-25, 0d
 
     @TestCase
     func migratesUpstreamAfterAndUntilTaskReferences() {
-        let parsed = MermaidRenderer().parseGantt("""
+        let parsed = MermaidRenderer().parseGantt(
+            """
 gantt
 dateFormat YYYY-MM-DD
 section Documentation
@@ -63,7 +65,8 @@ task D: d, after c, until b
 
     @TestCase
     func migratesUpstreamMultipleAfterAndUntilReferences() {
-        let parsed = MermaidRenderer().parseGantt("""
+        let parsed = MermaidRenderer().parseGantt(
+            """
 gantt
 dateFormat YYYY-MM-DD
 section sec1
@@ -75,13 +78,14 @@ task5 : id5, 2013-01-01, until id2 id3 id4
 """)
         @Expect(parsed.diagnostics.isEmpty(), true)
         let tasks = parsed.diagram.tasks
-        @Expect(tasks[0].start, 0)
+        @Expect(tasks[0].scheduledStart, tasks[2].scheduledEnd)
         @Expect(tasks[4].end, tasks[1].start)
     }
 
     @TestCase
     func rendersGanttWithDedicatedSvgStructureAndPrefix() {
-        let result = MermaidRenderer().renderSvg("""
+        let result = MermaidRenderer().renderSvg(
+            """
 gantt
 title Release Plan
 dateFormat YYYY-MM-DD
@@ -90,7 +94,8 @@ section Build
 Design      :done, des1, 2026-01-01, 2026-01-03
 Implement   :active, impl1, after des1, 3d
 Ship        :crit, milestone, ship1, after impl1, 0d
-""", options: MermaidRenderOptions(idPrefix: "g1", classPrefix: "mk"))
+""",
+            options: MermaidRenderOptions(idPrefix: "g1", classPrefix: "mk", nowMillis: Some(1767225600000), timeZone: Some("UTC")))
         @Expect(result.supported, true)
         @Expect(result.svg.contains("id=\"g1\""), true)
         @Expect(result.svg.contains("class=\"mk-gantt mermaid4cj-gantt\""), true)
@@ -104,11 +109,12 @@ Ship        :crit, milestone, ship1, after impl1, 0d
     @TestCase
     func markitHtmlAndSvgFileSupportGantt() {
         let source = "gantt\ntitle Plan\nsection A\nTask : t1, 2026-01-01, 1d"
-        let html = MermaidRenderer().renderMarkitHtml(source, options: MermaidHtmlOptions(classPrefix: "mk-mermaid", idPrefix: "gt"))
+        let html = MermaidRenderer().renderMarkitHtml(source,
+            options: MermaidHtmlOptions(classPrefix: "mk-mermaid", idPrefix: "gt", nowMillis: Some(0), timeZone: Some("UTC")))
         @Expect(html.supported, true)
-        @Expect(html.html.contains("data-mermaid4cj-theme=\"dual\""), true)
-        @Expect(html.html.contains("gt-light"), true)
-        @Expect(html.html.contains("gt-dark"), true)
+        @Expect(html.html.contains("data-mermaid4cj-theme=\"css\""), true)
+        @Expect(html.html.contains("--_bg:var(--mmd-bg,#fff)"), true)
+        @Expect(html.html.contains("gt-dark"), false)
 
         let path = Path("build/mermaid4cj-gantt-test.svg")
         let result = MermaidRenderer().renderSvgFile(source, path, options: MermaidRenderOptions(idPrefix: "gantt-file"))

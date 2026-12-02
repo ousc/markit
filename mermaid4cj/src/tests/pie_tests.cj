@@ -42,8 +42,9 @@ pie title Pets adopted by volunteers
 
         let html = MermaidRenderer().renderMarkitHtml(source, options: MermaidHtmlOptions(classPrefix: "mk-mermaid", idPrefix: "pie-html"))
         @Expect(html.supported, true)
-        @Expect(html.html.contains("pie-html-light"), true)
-        @Expect(html.html.contains("pie-html-dark"), true)
+        // In aligned (CSS) mode the SVG root uses fill="var(--_fg)" instead of id="pie-html-css"
+        @Expect(html.html.contains("fill=\"var(--_fg)\""), true)
+        @Expect(html.html.contains("pie-html-dark"), false)
 
         let path = Path("build/mermaid4cj-pie-test.svg")
         let fileResult = MermaidRenderer().renderSvgFile(source, path)

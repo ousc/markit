@@ -6,9 +6,25 @@ import std.collection.ArrayList
 import std.fs.{Path, exists}
 
 public class TypstDocumentBuilder {
+    // These facts also generate document.typ page dimensions and margins.
+    private static let pageWidthMm = 210.0
+    private static let pageHeightMm = 297.0
+    private static let leftMarginMm = 20.0
+    private static let rightMarginMm = 15.0
+    public static func diagramContentWidthPx(): Float64 {
+        return (pageWidthMm - leftMarginMm - rightMarginMm) * 96.0 / 25.4
+    }
+    public static func diagramMaxHeightMm(): Float64 {
+        // Allow for the document's top/bottom margins and figure caption.
+        return pageHeightMm - 40.0 - 27.0
+    }
     public static func wrapDocument(body: String, title: String, currentPagePath!: String = ""): String {
         let escapedTitle = TypstEscaper.escapeText(title)
-        let normalizedBody = if (body.endsWith("\n")) { body } else { body + "\n" }
+        let normalizedBody = if (body.endsWith("\n")) {
+            body
+        } else {
+            body + "\n"
+        }
         let bodyFonts = "(\"HarmonyOS Sans SC\", \"Libertinus Serif\")"
         let emphasisFonts = "(\"HarmonyOS Sans SC\", \"Libertinus Serif\")"
         let codeFonts = "(\"JetBrains Mono\", \"HarmonyOS Sans SC\")"
@@ -23,6 +39,10 @@ public class TypstDocumentBuilder {
             "document.typ",
             [
                 ("ESCAPED_TITLE", escapedTitle),
+                ("PAGE_WIDTH_MM", "${pageWidthMm}"),
+                ("PAGE_HEIGHT_MM", "${pageHeightMm}"),
+                ("LEFT_MARGIN_MM", "${leftMarginMm}"),
+                ("RIGHT_MARGIN_MM", "${rightMarginMm}"),
                 ("PAGE_NUMBER_CONFIG", pageNumberConfig),
                 ("BODY_FONTS", bodyFonts),
                 ("TEXT_LANG_CONFIG", textLangConfig),
@@ -168,7 +188,8 @@ public class TypstDocumentBuilder {
         if (language.startsWith("ar")) {
             return renderTypstTemplate("paragraph-ar.typ", []) + "\n"
         }
-        if (language.startsWith("hi") || language.startsWith("th") || language.startsWith("vi") || language.startsWith("id") || language.startsWith("ms")) {
+        if (language.startsWith("hi") || language.startsWith("th") || language.startsWith("vi") || language
+            .startsWith("id") || language.startsWith("ms")) {
             return renderTypstTemplate("paragraph-sea.typ", []) + "\n"
         }
         return renderTypstTemplate("paragraph-default.typ", []) + "\n"
@@ -225,12 +246,20 @@ public class TypstDocumentBuilder {
         }
         if (value < 20) {
             let ones = value % 10
-            return if (ones == 0) { "十" } else { "十${digits[ones]}" }
+            return if (ones == 0) {
+                "十"
+            } else {
+                "十${digits[ones]}"
+            }
         }
         if (value < 100) {
             let tens = value / 10
             let ones = value % 10
-            let suffix = if (ones == 0) { "" } else { digits[ones] }
+            let suffix = if (ones == 0) {
+                ""
+            } else {
+                digits[ones]
+            }
             return "${digits[tens]}十${suffix}"
         }
         return value.toString()
@@ -292,7 +321,8 @@ public class TypstDocumentBuilder {
     }
 
     private static func renderTypstTemplate(name: String, replacements: Array<(String, String)>): String {
-        var template = FileHandler.readFileContent(ResourceResolver.resolveResourcePath("assets/typst/templates/${name}").toString())
+        var template = FileHandler.readFileContent(
+            ResourceResolver.resolveResourcePath("assets/typst/templates/${name}").toString())
         for ((key, value) in replacements) {
             template = template.replace("{{${key}}}", value)
         }
@@ -371,7 +401,8 @@ public class TypstDocumentBuilder {
             for (path in config.pdfTypstSyntaxes) {
                 customCandidates.add(path)
             }
-            let customResolved = resolveExistingRelativeAssetPaths(config.outputPath, currentPath, customCandidates.toArray())
+            let customResolved = resolveExistingRelativeAssetPaths(config.outputPath, currentPath,
+                customCandidates.toArray())
             for (path in customResolved) {
                 addResolvedPathIfMissing(resolved, path)
             }
@@ -441,7 +472,8 @@ public class TypstDocumentBuilder {
         return ""
     }
 
-    private static func resolveExistingRelativeAssetPaths(outputPath: String, currentPagePath: String, candidates: Array<String>): Array<String> {
+    private static func resolveExistingRelativeAssetPaths(outputPath: String, currentPagePath: String,
+        candidates: Array<String>): Array<String> {
         let resolved = ArrayList<String>()
         let useSharedPdfAssets = shouldUseSharedPdfAssets(outputPath)
         for (candidate in candidates) {

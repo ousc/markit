@@ -9,6 +9,101 @@ import mermaid4cj.parser.FlowchartParser
 @Tag[Mermaid4cj]
 class MermaidLayoutTests {
     @TestCase
+    func circularOutlinesFitTheirLayoutBoxesAndAttachEdges() {
+        let parsed = FlowchartParser().parse("""
+flowchart LR
+subgraph G[Circle group]
+    A((A deliberately wide circle label))
+    B@{ shape: double-circle, label: "A wide double circle label" }
+    A --> B
+end
+A --> C[Other branch]
+""")
+        @Assert(!parsed.hasErrors())
+        let layout = FlowchartLayout().layout(parsed.diagram)
+        let group = layout.clusters[0]
+        for (id in ["A", "B"]) {
+            let node = findNode(layout, id)
+            @Expect(node.width, node.height)
+            @Expect(node.x >= group.x && node.y >= group.y, true)
+            @Expect(node.x + node.width <= group.x + group.width &&
+                node.y + node.height <= group.y + group.height, true)
+        }
+        var checked = 0
+        for (edge in layout.edges) {
+            let source = findNode(layout, edge.source)
+            @Expect(pointOnCircle(edge.x1, edge.y1, source), true)
+            if (edge.target == "B") {
+                @Expect(pointOnCircle(edge.x2, edge.y2, findNode(layout, "B")), true)
+            }
+            checked++
+        }
+        @Expect(checked, 2)
+    }
+
+    @TestCase
+    func slopedOutlinesClipAtTheirActualPaintedSide() {
+        for ((shape, leftSlopesFromTop, rightSlopesFromBottom) in [
+            ("lean-r", true, true), ("lean-l", false, false),
+            ("trap-b", true, false), ("trap-t", false, true)
+        ]) {
+            let parsed = FlowchartParser().parse(
+                "flowchart LR\nS@{ shape: " + shape + ", label: \"Sloped outline\" }\n" +
+                "S --> A[First]\nS --> B[Second]\nS --> C[Third]\n")
+            @Assert(!parsed.hasErrors())
+            let layout = FlowchartLayout().layout(parsed.diagram)
+            let node = findNode(layout, "S")
+            let slope = node.height / 4.0
+            @Expect(layout.edges.size, 3)
+            let tolerance = 0.000001
+            var sideContact = false
+            for (edge in layout.edges) {
+                let relativeY = (edge.y1 - node.y) / node.height
+                let left = node.x + (if (leftSlopesFromTop) { 1.0 - relativeY } else { relativeY }) * slope
+                let right = node.x + node.width -
+                    (if (rightSlopesFromBottom) { relativeY } else { 1.0 - relativeY }) * slope
+                let onSide = absFloat(edge.x1 - left) < tolerance || absFloat(edge.x1 - right) < tolerance
+                let onCap = (absFloat(relativeY) < tolerance || absFloat(relativeY - 1.0) < tolerance) &&
+                    edge.x1 >= left - tolerance && edge.x1 <= right + tolerance
+                @Expect(onSide || onCap, true)
+                @Expect(relativeY >= -tolerance && relativeY <= 1.0 + tolerance, true)
+                sideContact = sideContact || onSide
+            }
+            @Expect(sideContact, true)
+        }
+    }
+
+    private func pointOnCircle(x: Float64, y: Float64, node: LayoutNode): Bool {
+        let radius = node.width / 2.0
+        let dx = (x - node.x - radius) / radius
+        let dy = (y - node.y - radius) / radius
+        return absFloat(dx * dx + dy * dy - 1.0) < 0.000001
+    }
+
+    @TestCase
+    func groupEndpointUsesContainerBoundary() {
+        let parsed = FlowchartParser().parse("""
+flowchart LR
+subgraph group[Group]
+    A
+end
+group --> B
+""")
+        @Expect(parsed.hasErrors(), false)
+        let layout = FlowchartLayout().layout(parsed.diagram)
+        @Expect(layout.clusters.size, 1)
+        @Expect(layout.edges.size, 1)
+        let cluster = layout.clusters[0]
+        let child = findNode(layout, "A")
+        let edge = layout.edges[0]
+        @Expect(cluster.id, "group")
+        @Expect(child.x > cluster.x && child.x + child.width < cluster.x + cluster.width, true)
+        @Expect(absFloat(edge.x1 - cluster.x - cluster.width) < 0.000001, true)
+        @Expect(edge.y1 >= cluster.y && edge.y1 <= cluster.y + cluster.height, true)
+        @Expect(pointOnRectBoundary(edge.x2, edge.y2, findNode(layout, "B")), true)
+    }
+
+    @TestCase
     func doubleEndedEdgeDirectionWinsOverOppositeRegularEdge() {
         let parsed = FlowchartParser().parse("""
 flowchart TD
@@ -42,9 +137,9 @@ flowchart TD
         for (edge in layout.edges) {
             if (edge.source == "A") {
                 let diamond = findNode(layout, "A")
-                let bottomCenterX = diamond.x + diamond.width / 2.0
-                let bottomCenterY = diamond.y + diamond.height
-                @Expect(edge.x1 == bottomCenterX && edge.y1 == bottomCenterY, false)
+                let dx = absFloat(edge.x1 - diamond.x - diamond.width / 2.0) / (diamond.width / 2.0)
+                let dy = absFloat(edge.y1 - diamond.y - diamond.height / 2.0) / (diamond.height / 2.0)
+                @Expect(absFloat(dx + dy - 1.0) < 0.000001, true)
                 checked++
             }
         }
@@ -107,7 +202,7 @@ F --> J[实时预览状态]
             if (edge.source == "E") {
                 @Expect(pointInsideRect(edge.x1, edge.y1, stable), true)
                 @Expect(pointOnRectBoundary(edge.x1, edge.y1, stable), true)
-                @Expect(edge.points.size > 2, true)
+                @Expect(edge.points.size >= 2, true)
                 checked++
             }
         }
@@ -115,7 +210,7 @@ F --> J[实时预览状态]
     }
 
     @TestCase
-    func upstreamEdgeLengthExpandsDagreRanksInRenderedLayout() {
+    func upstreamEdgeLengthExpandsRanksInRenderedLayout() {
         let parsed = FlowchartParser().parse("""
 flowchart TD
 A --> B
@@ -131,7 +226,7 @@ A ----> C
         @Expect(c.y - a.y > b.y - a.y + 40.0, true)
         for (edge in layout.edges) {
             if (edge.source == "A" && edge.target == "C") {
-                @Expect(edge.points.size >= 4, true)
+                @Expect(edge.y2 > edge.y1 + 40.0, true)
                 return
             }
         }

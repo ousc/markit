@@ -1,60 +1,189 @@
 package mermaid4cj.layout
 
-import std.collection.{ArrayList, HashMap}
-import mermaid4cj.core.{DefaultMermaidTextMeasurer, FlowDirection, FlowEdgeMarker, FlowNodeShape, FlowSubgraph, FlowchartDiagram, MermaidTextMeasurer, TextRange}
-import mermaid4cj.layout.dagre.{
-    DagreEdge,
-    DagreEdgeRef,
-    DagreGraphLabel,
-    DagreLayoutEdge,
-    DagreLayoutGraph,
-    DagreLayoutNode,
-    DagreNode,
-    DagrePoint,
-    MermaidDagreGraph,
-    dagreAcyclicRun,
-    dagreAcyclicUndo,
-    dagreAddBorderSegments,
-    dagreAssignNodeIntersects,
-    dagreAssignRankMinMax,
-    buildFlowchartDagreGraph,
-    dagreAdjustCoordinateSystem,
-    dagreAsNonCompoundGraph,
-    dagreFixupEdgeLabelCoords,
-    dagreInjectEdgeLabelProxies,
-    dagreInsertSelfEdges,
-    dagreMakeSpaceForEdgeLabels,
-    dagreNestingGraphCleanup,
-    dagreNestingGraphRun,
-    dagreNormalizeRun,
-    dagreNormalizeUndo,
-    dagreNormalizeRanks,
-    dagreOrder,
-    dagreParentDummyChains,
-    dagrePosition,
-    dagrePositionSelfEdges,
-    dagreRemoveBorderNodes,
-    dagreRemoveEmptyRanks,
-    dagreRank,
-    dagreRemoveEdgeLabelProxies,
-    dagreRemoveSelfEdges,
-    dagreReversePointsForReversedEdges,
-    dagreTranslateGraph,
-    dagreUndoCoordinateSystem,
-    getEdgesToRender,
-    intersectPolygon,
-    intersectRect,
-    intersectEllipse,
-    intersectCylinder
+import std.collection.{ArrayList, HashMap, HashSet}
+import std.math.{abs, ceil, floor, sqrt}
+import std.regex.Regex
+import mermaid4cj.core.MermaidThemeValue
+import mermaid4cj.core.{DefaultMermaidTextMeasurer, FlowDirection, FlowEdgeStyle, FlowNodeShape,
+    DiagramKind, FlowchartDiagram, FlowNode, FlowSubgraph, FlowLabelKind, MermaidFontStyle, MermaidLabelLayout, MermaidLabelParser,
+    MermaidLabelSyntax, MermaidLabelRun, MermaidParsedLabel,
+    MermaidLabelProfile, MermaidLabelRole, MermaidMeasuredLabel, MermaidMeasuredLine, MermaidRenderOptions, MermaidTextMeasurer,
+    MermaidStyleResolver, MermaidStyleElement, MermaidComputedStyle, mermaidDefaultTextMeasurer, mermaidArialMetrics, mermaidMeasuredLineAdvances, mermaidSafeHref,
+    mermaidThemeRoot, TextRange}
+
+protected func measureFlowchartLabel(text: String, font: MermaidFontStyle, role: MermaidLabelRole,
+    markdown: Bool, width: ?Float64, measurer: MermaidTextMeasurer,
+    html!: Bool = true, compactOptions!: ?MermaidRenderOptions = None): MermaidMeasuredLabel {
+    let marked = text.size > 1 && text.startsWith("`") && text.endsWith("`")
+    let raw = if (marked) { text[1..text.size - 1] } else { text }
+    let source = if (compactOptions.isSome()) { raw.trimAscii() } else { raw }
+    let selected = MermaidLabelProfile.forKind(DiagramKind.Flowchart, role: role, markdown: markdown || marked)
+    let profile = if (html) { selected } else {
+        MermaidLabelProfile(selected.syntax, html: false, backslashBreak: selected.backslashBreak)
+    }
+    let parsed = MermaidLabelParser.parse(source, profile, font: font)
+    if (let Some(options) <- compactOptions) {
+        let trimmed = flowchartTrimLabelLines(parsed)
+        let (normalized, removedIcon) = if (html && source.contains(":fa-")) { flowchartWithoutInlineIcons(trimmed) }
+            else { (trimmed, false) }
+        if (removedIcon && normalized.plainText().isEmpty()) {
+            // An unresolved icon still occupies the line where it was authored.
+            let step = floor(font.size * 1.5 + 0.5)
+            let blank = MermaidParsedLabel(normalized.source, [MermaidLabelRun(" ", font)], diagnostics: normalized.diagnostics)
+            let baseline = step / 2.0 + font.size * 0.35
+            return MermaidMeasuredLabel(blank, [MermaidMeasuredLine([], 0.0, baseline, baseline, step - baseline)],
+                0.0, step, 0.0, false, false, None<String>)
+        }
+        let natural = mermaidMeasuredLabelGeometry(MermaidLabelLayout.measure(normalized, measurer: measurer),
+            font.size, advanceOnly: true)
+        if (let Some(limit) <- width && natural.width > limit) {
+            if (removedIcon) {
+                return mermaidMeasuredLabelGeometry(MermaidLabelLayout.measure(normalized, measurer: measurer,
+                    availableWidth: limit), font.size, advanceOnly: true)
+            }
+            let resolver = MermaidStyleResolver(options, baseFont: font)
+            let wrapped = MermaidLabelLayout.measureStyled(source, profile.withSemanticSpans(), MermaidStyleElement("text"),
+                resolver, measurer: measurer, availableWidth: limit)
+            return mermaidMeasuredLabelGeometry(wrapped, font.size, advanceOnly: true)
+        }
+        return natural
+    }
+    return MermaidLabelLayout.measure(parsed, measurer: measurer, availableWidth: width)
+}
+
+private let flowchartInlineIcon = Regex("fa[bklrs]?:fa-[A-Za-z0-9_-]+")
+private let laneNeutralTags = Regex("(?i)</?(?:a|abbr|address|article|aside|audio|bdi|bdo|big|blockquote|body|button|caption|center|col|colgroup|data|dd|del|details|dialog|div|dl|dt|embed|fieldset|figcaption|figure|font|footer|form|h[1-6]|head|header|hr|html|iframe|img|input|label|legend|li|link|main|map|mark|meta|meter|nav|noscript|object|ol|optgroup|option|output|p|picture|pre|progress|q|rp|rt|ruby|s|script|section|select|small|source|span|strike|style|summary|table|tbody|td|template|textarea|tfoot|th|thead|time|title|tr|track|ul|video|wbr)(?:\\s[^<>]*)?/?>")
+
+private func laneLabelSource(text: String): String {
+    return if (text.contains("<")) { laneNeutralTags.replaceAll(text, "") } else { text }
+}
+
+// Inline icon aliases have no ink or width unless a host provides glyphs.
+// This renderer has no glyph source, so it retains the surrounding styled text.
+private func flowchartWithoutInlineIcons(label: MermaidParsedLabel): (MermaidParsedLabel, Bool) {
+    let runs = ArrayList<MermaidLabelRun>()
+    var changed = false
+    for (run in label.runs) {
+        let text = run.text
+        if (run.font.monospace || !text.contains(":fa-")) {
+            runs.add(run)
+            continue
+        }
+        let visible = StringBuilder()
+        var offset = 0
+        for (item in flowchartInlineIcon.lazyFindAll(text)) {
+            let span = item.matchPosition()
+            let before = text[offset..span.start]
+            visible.append(if (span.end == text.size) { before.trimAsciiEnd() } else { before })
+            offset = span.end
+            if (offset < text.size && text[offset] == b' ') { offset++ }
+            changed = true
+        }
+        if (offset == 0) {
+            runs.add(run)
+        } else {
+            visible.append(text[offset..])
+            let value = visible.toString()
+            if (!value.isEmpty()) { runs.add(flowchartLabelRunWithText(run, value)) }
+        }
+    }
+    return if (changed) { (MermaidParsedLabel(label.source, runs.toArray(), diagnostics: label.diagnostics), true) }
+        else { (label, false) }
+}
+
+// Trim each explicit line after the label lexer has recognized its breaks.
+// This keeps literal HTML and code intact under the caller's label profile.
+private func flowchartTrimLabelLines(label: MermaidParsedLabel): MermaidParsedLabel {
+    if (!label.runs.iterator().any({run => run.text.contains("\n") || run.text.contains("\r")})) { return label }
+    let out = ArrayList<MermaidLabelRun>()
+    let line = ArrayList<MermaidLabelRun>()
+    for (run in label.runs) {
+        if (!run.text.contains("\n") && !run.text.contains("\r")) {
+            line.add(run)
+            continue
+        }
+        let parts = run.text.replace("\r\n", "\n").replace("\r", "\n").split("\n", removeEmpty: false)
+        for (i in 0..parts.size) {
+            if (!parts[i].isEmpty()) { line.add(flowchartLabelRunWithText(run, parts[i])) }
+            if (i + 1 < parts.size) {
+                appendFlowchartTrimmedLine(out, line)
+                out.add(MermaidLabelRun("\n", run.font))
+                line.clear()
+            }
+        }
+    }
+    appendFlowchartTrimmedLine(out, line)
+    return MermaidParsedLabel(label.source, out.toArray(), diagnostics: label.diagnostics)
+}
+
+private func appendFlowchartTrimmedLine(out: ArrayList<MermaidLabelRun>, line: ArrayList<MermaidLabelRun>): Unit {
+    var first = 0
+    var last = line.size
+    while (first < last && line[first].text.trimAscii().isEmpty()) { first++ }
+    while (last > first && line[last - 1].text.trimAscii().isEmpty()) { last-- }
+    for (i in first..last) {
+        let run = line[i]
+        var start = 0
+        var end = run.text.size
+        if (i == first) {
+            while (start < end && run.text[start] <= b' ') { start++ }
+        }
+        if (i + 1 == last) {
+            while (end > start && run.text[end - 1] <= b' ') { end-- }
+        }
+        out.add(if (start == 0 && end == run.text.size) { run } else {
+            flowchartLabelRunWithText(run, run.text[start..end])
+        })
+    }
+}
+
+private func flowchartLabelRunWithText(run: MermaidLabelRun, text: String): MermaidLabelRun {
+    return MermaidLabelRun(text, run.font, underline: run.underline, strike: run.strike, href: run.href, color: run.color)
+}
+
+protected func flowchartNodeClasses(diagram: FlowchartDiagram, node: FlowNode): String {
+    let initial = node.className ?? ""
+    let assigned = diagram.nodeClasses.get(node.id) ?? ""
+    return "node default" + (if (initial.isEmpty()) { "" } else { " " + initial }) +
+        (if (assigned.isEmpty()) { "" } else { " " + assigned })
+}
+
+protected func flowchartCylinderCap(width: Float64): Float64 {
+    return min(12.0, max(6.0, width / 14.0))
+}
+
+protected func flowchartAssetDimension(value: ?Float64, fallback: Float64): Float64 {
+    if (let Some(size) <- value && size > 0.0 && size <= 4000.0) { return size }
+    return fallback
+}
+
+// The vertices are local to the measured node box. SVG and edge clipping
+// both use them, so a change to a sloped side cannot desynchronize ports.
+protected func flowSlopedOutline(shape: FlowNodeShape, width: Float64, height: Float64): Array<GraphPoint> {
+    let slope = min(height / 4.0, width / 2.0)
+    match (shape) {
+        case FlowNodeShape.LeanRight =>
+            [GraphPoint(slope, 0.0), GraphPoint(width, 0.0),
+                GraphPoint(width - slope, height), GraphPoint(0.0, height)]
+        case FlowNodeShape.LeanLeft =>
+            [GraphPoint(0.0, 0.0), GraphPoint(width - slope, 0.0),
+                GraphPoint(width, height), GraphPoint(slope, height)]
+        case FlowNodeShape.Trapezoid =>
+            [GraphPoint(slope, 0.0), GraphPoint(width - slope, 0.0),
+                GraphPoint(width, height), GraphPoint(0.0, height)]
+        case _ =>
+            [GraphPoint(0.0, 0.0), GraphPoint(width, 0.0),
+                GraphPoint(width - slope, height), GraphPoint(slope, height)]
+    }
 }
 
 public class LayoutNode {
-
-    public LayoutNode(public let id: String, public let x: Float64, public let y: Float64, public let width: Float64, public let height: Float64) {}
+    public LayoutNode(public let id: String, public let x: Float64, public let y: Float64, public let width: Float64,
+        public let height: Float64, public let label!: ?MermaidMeasuredLabel = None,
+        public let labelFont!: ?MermaidFontStyle = None, public let sourceIndex!: Int64 = -1) {}
 }
 
 public class LayoutEdge {
-
     public LayoutEdge(
         public let source: String,
         public let target: String,
@@ -64,587 +193,829 @@ public class LayoutEdge {
         public let y2: Float64,
         public let points!: Array<AnchorPoint> = [],
         public let labelX!: ?Float64 = None,
-        public let labelY!: ?Float64 = None
+        public let labelY!: ?Float64 = None,
+        public let label!: ?MermaidMeasuredLabel = None,
+        public let labelFont!: ?MermaidFontStyle = None,
+        public let sourceIndex!: Int64 = -1,
+        public let startSide!: Int64 = -1,
+        public let endSide!: Int64 = -1,
+        public let loopControls!: Array<AnchorPoint> = [],
+        public let sideways!: ?Bool = None
     ) {}
 }
 
-public class LayoutCluster {
+private let flowLoopReach = 26.0
 
-    public LayoutCluster(public let id: String, public let title: TextRange, public let parentId: ?String, public let x: Float64, public let y: Float64, public let width: Float64, public let height: Float64) {}
+public class LayoutCluster {
+    public LayoutCluster(public let id: String, public let title: TextRange, public let parentId: ?String,
+        public let x: Float64, public let y: Float64, public let width: Float64, public let height: Float64,
+        public let titleTop!: Float64 = 8.0, public let label!: ?MermaidMeasuredLabel = None,
+        public let labelFont!: ?MermaidFontStyle = None, public let collapsed!: Bool = false) {}
 }
 
 public class AnchorPoint {
-
     public AnchorPoint(public let x: Float64, public let y: Float64) {}
 }
 
 public class FlowchartLayoutResult {
-
-    public FlowchartLayoutResult(public let width: Float64, public let height: Float64, public let nodes: Array<LayoutNode>, public let edges: Array<LayoutEdge>, public let clusters!: Array<LayoutCluster> = []) {}
+    public FlowchartLayoutResult(public let width: Float64, public let height: Float64,
+        public let nodes: Array<LayoutNode>, public let edges: Array<LayoutEdge>,
+        public let clusters!: Array<LayoutCluster> = [], public let xOffset!: Float64 = 0.0,
+        public let yOffset!: Float64 = 0.0, public let titleTop!: Float64 = 0.0,
+        public let titleLabel!: ?MermaidMeasuredLabel = None, public let laneHeader!: ?Float64 = None, public let laneHorizontal!: ?Bool = None) {}
 }
 
 public class FlowchartLayout {
-
     public FlowchartLayout(let textMeasurer!: MermaidTextMeasurer = DefaultMermaidTextMeasurer()) {}
 
-    public func layout(diagram: FlowchartDiagram): FlowchartLayoutResult {
-        let dagreGraph = buildFlowchartDagreGraph(diagram)
-        let dagreEdges = collectRenderEdges(dagreGraph)
-        let logicalEdges = Array<DagreEdge>(dagreEdges.size, { i => dagreEdges[i].edge })
-        let horizontal = isHorizontal(diagram.direction)
-        let indexes = HashMap<String, Int64>()
-        for (i in 0..diagram.nodes.size) {
-            indexes[diagram.nodes[i].id] = i
+    public func layout(diagram: FlowchartDiagram,
+        options!: MermaidRenderOptions = MermaidRenderOptions()): FlowchartLayoutResult {
+        let swimlane = diagram.header.map({header => header.keyword == "swimlane-beta"}) ?? false
+        let layout = layoutCompound(diagram, options, swimlane)
+        if (!swimlane) { return layout }
+        let available = options.availableWidth ?? 0.0
+        var tightInput: ?FlowchartLayoutResult = None
+        func fitted(turned:Bool):FlowchartLayoutResult {
+            let natural=layoutFlowchartLanes(diagram,layout,options,false,turned)
+            if(available<=0.0 || natural.width<=available){return natural}
+            if(tightInput.isNone()){tightInput=Some(layoutCompound(diagram,options,true,tight:true))}
+            let compact=layoutFlowchartLanes(diagram,tightInput.getOrThrow(),options,true,turned)
+            return if(compact.width<natural.width){compact}else{natural}
         }
-        let officialLayoutGraph = buildOfficialDagreLayoutGraph(diagram, logicalEdges, indexes)
-        dagreMakeSpaceForEdgeLabels(officialLayoutGraph)
-        dagreRemoveSelfEdges(officialLayoutGraph)
-        dagreAcyclicRun(officialLayoutGraph)
-        dagreNestingGraphRun(officialLayoutGraph)
-        dagreRank(dagreAsNonCompoundGraph(officialLayoutGraph))
-        dagreInjectEdgeLabelProxies(officialLayoutGraph)
-        dagreRemoveEmptyRanks(officialLayoutGraph)
-        dagreNestingGraphCleanup(officialLayoutGraph)
-        dagreNormalizeRanks(officialLayoutGraph)
-        dagreAssignRankMinMax(officialLayoutGraph)
-        dagreRemoveEdgeLabelProxies(officialLayoutGraph)
-        let nodeWidths = Array<Float64>(diagram.nodes.size, { i =>
-            let node = diagram.nodes[i]
-            nodeWidth(node.shape, nodeLabelVisualWidth(diagram.source, node.label.start, node.label.end, node.labelText))
-        })
-        let nodeHeights = Array<Float64>(diagram.nodes.size, { i =>
-            let node = diagram.nodes[i]
-            nodeHeight(node.shape, countNodeLabelLines(diagram.source, node.label.start, node.label.end, node.labelText))
-        })
-        setOfficialNodeSizes(officialLayoutGraph, diagram, nodeWidths, nodeHeights)
-        dagreNormalizeRun(officialLayoutGraph)
-        dagreParentDummyChains(officialLayoutGraph)
-        dagreAddBorderSegments(officialLayoutGraph)
-        dagreOrder(officialLayoutGraph)
-        dagreInsertSelfEdges(officialLayoutGraph)
-        dagreAdjustCoordinateSystem(officialLayoutGraph)
-        dagrePosition(officialLayoutGraph)
-        dagrePositionSelfEdges(officialLayoutGraph)
-        dagreRemoveBorderNodes(officialLayoutGraph)
-        dagreNormalizeUndo(officialLayoutGraph)
-        dagreFixupEdgeLabelCoords(officialLayoutGraph)
-        dagreUndoCoordinateSystem(officialLayoutGraph)
-        dagreTranslateGraph(officialLayoutGraph)
-        dagreAssignNodeIntersects(officialLayoutGraph)
-        dagreReversePointsForReversedEdges(officialLayoutGraph)
-        dagreAcyclicUndo(officialLayoutGraph)
-
-        let positions = HashMap<String, LayoutNode>()
-        let layoutNodes = Array<LayoutNode>(diagram.nodes.size, { i =>
-            let node = diagram.nodes[i]
-            let width = nodeWidths[i]
-            let height = nodeHeights[i]
-            let officialNode = officialLayoutGraph.node(node.id).getOrThrow()
-            let x = officialNode.x - width / 2.0
-            let y = officialNode.y - height / 2.0
-            LayoutNode(node.id, x, y, width, height)
-        })
-        for (node in layoutNodes) {
-            positions[node.id] = node
+        let normal=fitted(false)
+        let settings=options.config.familySettings
+        let turn=if(let Some(MermaidThemeValue.Flag(value))<-settings.get("swimlane.hostAutoDirection")){value}else{true}
+        let breakpoint=if(let Some(MermaidThemeValue.Number(value))<-settings.get("swimlane.hostDirectionBreakpoint") && value>0.0){value}else{640.0}
+        if(turn && available>0.0 && available<breakpoint && normal.width>available && (normal.laneHorizontal ?? false)){
+            let down=fitted(true)
+            if(down.width<normal.width){return down}
         }
-
-        applyPositionsToGraph(dagreGraph, positions)
-        let positionedRenderEdges = collectRenderEdges(dagreGraph)
-        let layoutEdges = Array<LayoutEdge>(diagram.edges.size, { i =>
-            let edge = diagram.edges[i]
-            let sourceIndex = indexes.get(edge.source).getOrThrow()
-            let targetIndex = indexes.get(edge.target).getOrThrow()
-            let source = positions.get(edge.source).getOrThrow()
-            let target = positions.get(edge.target).getOrThrow()
-            let edgeOccurrence = countPreviousEdges(diagram, i, edge.source, edge.target)
-            if (let Some(officialEdge) <- findOfficialEdge(officialLayoutGraph, edge.source, edge.target, edgeOccurrence)) {
-                if (!officialEdge.points.isEmpty()) {
-                    let points = ArrayList<AnchorPoint>()
-                    let firstGuideIndex = if (officialEdge.points.size > 2) { 1 } else { 0 }
-                    let lastGuideIndex = if (officialEdge.points.size > 2) { officialEdge.points.size - 2 } else { officialEdge.points.size - 1 }
-                    let firstGuide = officialEdge.points[firstGuideIndex]
-                    let lastGuide = officialEdge.points[lastGuideIndex]
-                    let sourcePoint = boundaryPoint(diagram.nodes[sourceIndex].shape, source, firstGuide.x, firstGuide.y)
-                    let targetPoint = boundaryPoint(diagram.nodes[targetIndex].shape, target, lastGuide.x, lastGuide.y)
-                    points.add(sourcePoint)
-                    let middleStart = if (officialEdge.points.size > 2) { 1 } else { 0 }
-                    let middleEnd = if (officialEdge.points.size > 2) { officialEdge.points.size - 1 } else { officialEdge.points.size }
-                    for (p in middleStart..middleEnd) {
-                        points.add(AnchorPoint(officialEdge.points[p].x, officialEdge.points[p].y))
-                    }
-                    points.add(targetPoint)
-                    return LayoutEdge(
-                        edge.source,
-                        edge.target,
-                        sourcePoint.x,
-                        sourcePoint.y,
-                        targetPoint.x,
-                        targetPoint.y,
-                        points: points.toArray(),
-                        labelX: officialEdge.x,
-                        labelY: officialEdge.y
-                    )
-                }
-            }
-            if (edge.source == edge.target) {
-                if (let Some(renderEdge) <- findRenderEdge(positionedRenderEdges, edge.id ?? ("L_" + edge.source + "_" + edge.target))) {
-                    if (!renderEdge.edge.points.isEmpty()) {
-                        let points = Array<AnchorPoint>(renderEdge.edge.points.size, { p => AnchorPoint(renderEdge.edge.points[p].x, renderEdge.edge.points[p].y) })
-                        return LayoutEdge(
-                            edge.source,
-                            edge.target,
-                            points[0].x,
-                            points[0].y,
-                            points[points.size - 1].x,
-                            points[points.size - 1].y,
-                            points: points,
-                            labelX: renderEdge.edge.x,
-                            labelY: renderEdge.edge.y
-                        )
-                    }
-                }
-                let cx = centerX(source)
-                let cy = centerY(source)
-                return LayoutEdge(edge.source, edge.target, cx, cy, cx, cy)
-            }
-            let sourcePoint = boundaryPoint(diagram.nodes[sourceIndex].shape, source, centerX(target), centerY(target))
-            let targetPoint = boundaryPoint(diagram.nodes[targetIndex].shape, target, centerX(source), centerY(source))
-            let labelPosition = labelPositionForEdge(diagram, edge.source, edge.target, positions, horizontal)
-            let points = ArrayList<AnchorPoint>()
-            points.add(sourcePoint)
-            points.add(targetPoint)
-            LayoutEdge(edge.source, edge.target, sourcePoint.x, sourcePoint.y, targetPoint.x, targetPoint.y, points: points.toArray(), labelX: labelPosition[0], labelY: labelPosition[1])
-        })
-
-        let clusters = layoutClusters(diagram, positions)
-        return padLayout(layoutNodes, layoutEdges, clusters)
+        return normal
     }
 
-    private func padLayout(nodes: Array<LayoutNode>, edges: Array<LayoutEdge>, clusters: Array<LayoutCluster>): FlowchartLayoutResult {
-        let padding = 8.0
-        var minX = 0.0
-        var minY = 0.0
-        var maxX = 0.0
-        var maxY = 0.0
-        var hasBounds = false
-
-        for (node in nodes) {
-            if (!hasBounds) {
-                minX = node.x
-                minY = node.y
-                maxX = node.x + node.width
-                maxY = node.y + node.height
-                hasBounds = true
-            } else {
-                minX = min(minX, node.x)
-                minY = min(minY, node.y)
-                maxX = max(maxX, node.x + node.width)
-                maxY = max(maxY, node.y + node.height)
+    private func layoutCompound(diagram: FlowchartDiagram, options: MermaidRenderOptions, swimlane: Bool,tight!: Bool=false): FlowchartLayoutResult {
+        let indexes = HashMap<String, Int64>()
+        let parents = ArrayList<?Int64>()
+        let visibleGroups = ArrayList<FlowSubgraph>()
+        var hasCollapsed = false
+        for (group in diagram.subgraphDefs) {
+            if (group.facts.view == Some("collapsed")) { hasCollapsed = true }
+        }
+        for (group in diagram.subgraphDefs) {
+            if (!hasCollapsed || diagram.isVisibleNode(group.id)) { visibleGroups.add(group) }
+        }
+        let groups = visibleGroups.size
+        for (i in 0..groups) {
+            indexes[visibleGroups[groups - 1 - i].id] = i
+        }
+        let visibleNodes = ArrayList<Int64>()
+        var next = groups
+        for (i in 0..diagram.nodes.size) {
+            let id = diagram.nodes[i].id
+            if (hasCollapsed && !diagram.isVisibleNode(id)) { continue }
+            // A class or click on a lane creates a DB vertex for its existing group.
+            // laneLayout ranks the group's children, so that alias has no node box.
+            if (swimlane && (indexes.get(id) ?? groups) < groups) { continue }
+            visibleNodes.add(i)
+            if (!indexes.contains(id)) {
+                indexes[id] = next
+                next++
             }
         }
-        for (cluster in clusters) {
-            if (!hasBounds) {
-                minX = cluster.x
-                minY = cluster.y
-                maxX = cluster.x + cluster.width
-                maxY = cluster.y + cluster.height
-                hasBounds = true
-            } else {
-                minX = min(minX, cluster.x)
-                minY = min(minY, cluster.y)
-                maxX = max(maxX, cluster.x + cluster.width)
-                maxY = max(maxY, cluster.y + cluster.height)
-            }
+        for (i in 0..groups) {
+            let group = visibleGroups[groups - 1 - i]
+            parents.add(group.parentId.flatMap({id => indexes.get(id)}))
         }
-        for (edge in edges) {
-            let points = if (edge.points.isEmpty()) { [AnchorPoint(edge.x1, edge.y1), AnchorPoint(edge.x2, edge.y2)] } else { edge.points }
-            for (point in points) {
-                if (!hasBounds) {
-                    minX = point.x
-                    minY = point.y
-                    maxX = point.x
-                    maxY = point.y
-                    hasBounds = true
-                } else {
-                    minX = min(minX, point.x)
-                    minY = min(minY, point.y)
-                    maxX = max(maxX, point.x)
-                    maxY = max(maxY, point.y)
-                }
-            }
-            if (let Some(labelX) <- edge.labelX) {
-                if (let Some(labelY) <- edge.labelY) {
-                    minX = min(minX, labelX)
-                    minY = min(minY, labelY)
-                    maxX = max(maxX, labelX)
-                    maxY = max(maxY, labelY)
-                }
+        for (i in visibleNodes) {
+            let node = diagram.nodes[i]
+            if (indexes[node.id] >= groups) {
+                parents.add(diagram.nodeParents.get(node.id).flatMap({id => indexes.get(id)}))
             }
         }
 
-        if (!hasBounds) {
-            return FlowchartLayoutResult(160.0, 120.0, nodes, edges, clusters: clusters)
+        let visibleEdges = ArrayList<(Int64, String, String)>()
+        for (i in 0..diagram.edges.size) {
+            let edge = diagram.edges[i]
+            let endpoints = if (hasCollapsed) { diagram.visibleEdgeEndpoints(edge) } else { Some((edge.source, edge.target)) }
+            if (let Some((source, target)) <- endpoints) { visibleEdges.add((i, source, target)) }
         }
-
-        let dx = padding - minX
-        let dy = padding - minY
-        let shiftedNodes = Array<LayoutNode>(nodes.size, { i =>
-            let node = nodes[i]
-            LayoutNode(node.id, node.x + dx, node.y + dy, node.width, node.height)
+        let crossed = HashSet<Int64>()
+        for ((_, sourceId, targetId) in visibleEdges) {
+            // Only edges through a group boundary inherit the outer direction.
+            let source = flowAncestors(parents, indexes[sourceId])
+            let target = flowAncestors(parents, indexes[targetId])
+            for (group in source) {
+                if (!target.contains(group)) { crossed.add(group) }
+            }
+            for (group in target) {
+                if (!source.contains(group)) { crossed.add(group) }
+            }
+        }
+        let config = options.config
+        let useMeasuredGeometry = options.cssVariables && (config.flowchart.useMaxWidth ?? true) &&
+            config.themeCSS.isNone() && (config.flowchart.look ?? config.look ?? "classic") == "classic"
+        let labelMeasurer = if (swimlane && useMeasuredGeometry) {
+            mermaidArialMetrics(textMeasurer)
+        } else if (useMeasuredGeometry) {
+            mermaidDefaultTextMeasurer(textMeasurer, extendedArial: true)
+        } else { textMeasurer }
+        let font = MermaidFontStyle(family: config.fontFamily ?? "Arial", size: config.fontSize ?? 16.0)
+        let wrapLimit = if (useMeasuredGeometry && !options.isConfigExplicit("flowchart.wrappingWidth")) {
+            200.0
+        } else { config.flowchart.wrappingWidth ?? 200.0 }
+        let wrap=if(tight){min(100.0,wrapLimit)}else{wrapLimit}
+        let labelOptions = if (useMeasuredGeometry) { Some(options) } else { None<MermaidRenderOptions> }
+        let htmlLabels = config.flowchart.htmlLabels ?? config.htmlLabels ?? true
+        let minNodeWidth = if (options.isConfigExplicit("flowchart.minNodeWidth")) {
+            config.flowchart.minNodeWidth ?? 0.0
+        } else { 0.0 }
+        let canvasPadding = if (options.isConfigExplicit("flowchart.diagramPadding")) {
+            Float64(config.flowchart.diagramPadding ?? 8)
+        } else { 8.0 }
+        let nodePaddingDelta = if (options.isConfigExplicit("flowchart.padding")) {
+            2.0 * ((config.flowchart.padding ?? 15.0) - 15.0)
+        } else { 0.0 }
+        let compactShapeSizing = useMeasuredGeometry && !options.isConfigExplicit("flowchart.padding") &&
+            !options.isConfigExplicit("flowchart.minNodeWidth")
+        let diagramTitleTop = if (options.isConfigExplicit("flowchart.titleTopMargin")) {
+            Float64(config.flowchart.titleTopMargin ?? 0)
+        } else { canvasPadding }
+        let configuredWidth = if (options.isConfigExplicit("flowchart.useWidth")) {
+            config.flowchart.useWidth.flatMap({width => if (width > 0.0) { Some(width) } else { None<Float64> }})
+        } else { None<Float64> }
+        let availableWidth: ?Float64 = if (options.availableWidth.isSome()) {
+            options.availableWidth
+        } else { configuredWidth }
+        let titleMargins = config.flowchart.subGraphTitleMargin
+        let titleTop = if (options.isConfigExplicit("flowchart.subGraphTitleMargin.top")) {
+            max(0.0, Float64(titleMargins.top ?? 0))
+        } else { 0.0 }
+        let titleBottom = if (options.isConfigExplicit("flowchart.subGraphTitleMargin.bottom")) {
+            max(0.0, Float64(titleMargins.bottom ?? 0))
+        } else { 0.0 }
+        let inheritedDirection: ?FlowDirection = if (options.isConfigExplicit("flowchart.inheritDir") &&
+            (config.flowchart.inheritDir ?? false)) { Some(diagram.direction) } else { None }
+        let groupDirections = Array<?FlowDirection>(groups, {
+            i =>
+                if (swimlane || crossed.contains(i)) { return None }
+                let declared = visibleGroups[groups - 1 - i].dir
+                return if (declared.isSome()) { declared } else { inheritedDirection }
         })
-        let shiftedEdges = Array<LayoutEdge>(edges.size, { i =>
-            let edge = edges[i]
-            let shiftedPoints = Array<AnchorPoint>(edge.points.size, { p =>
-                AnchorPoint(edge.points[p].x + dx, edge.points[p].y + dy)
+        let configuredFont: ?MermaidFontStyle = if (options.isConfigExplicit("fontFamily") ||
+            options.isConfigExplicit("fontSize")) { Some(font) } else { None }
+        let hasAuthoredFonts = config.themeCSS.isSome() || !diagram.classStyles.isEmpty() || !diagram.nodeStyles.isEmpty()
+        let resolver: ?MermaidStyleResolver = if (hasAuthoredFonts) {
+            Some(MermaidStyleResolver(options, baseFont: font))
+        } else { None }
+        let rootStyle = resolver.map({_ => mermaidThemeRoot(options, DiagramKind.Flowchart)})
+        let layers = resolver.map({_ =>
+            let svg = MermaidStyleElement("svg", id: options.idPrefix,
+                classes: (options.classPrefix + " mermaid4cj-flowchart").split(" ", removeEmpty: true))
+            let root = MermaidStyleElement("g", classes: ["root"], parent: svg)
+            (MermaidStyleElement("g", classes: ["clusters", options.classPrefix + "-subgraphs"], parent: root),
+                MermaidStyleElement("g", classes: ["nodes"], parent: root),
+                MermaidStyleElement("g", classes: ["edgeLabels"], parent: root))
+        })
+        let labels = Array<?MermaidMeasuredLabel>(next, repeat: None<MermaidMeasuredLabel>)
+        let fonts = Array<?MermaidFontStyle>(next, repeat: None<MermaidFontStyle>)
+        let nodes = ArrayList<GraphNode>()
+        let shapes = Array<?FlowNodeShape>(next, repeat: None<FlowNodeShape>)
+        let themeFont = mermaidThemeRoot(options, DiagramKind.Flowchart).font
+        let alignedGroups = options.cssVariables && (config.flowchart.useMaxWidth ?? true) &&
+            config.themeCSS.isNone() && (config.flowchart.look ?? config.look ?? "classic") == "classic" &&
+            themeFont.weight == 400 && !themeFont.italic && themeFont.letterSpacing == 0.0
+        let authoredGroupMargins = options.isConfigExplicit("flowchart.subGraphTitleMargin.top") ||
+            options.isConfigExplicit("flowchart.subGraphTitleMargin.bottom")
+        for (i in 0..groups) {
+            let group = visibleGroups[groups - 1 - i]
+            let title = group.facts.titleText ?? diagram.source[group.title.start..group.title.end]
+            let direction = groupDirections[i].map({value => compoundDirection(value)})
+            let markdown = if (let FlowLabelKind.Markdown <- group.facts.labelKind) { true } else { false }
+            let authoredFont = resolver.map({value =>
+                let attrs = HashMap<String, String>()
+                attrs["data-id"] = group.id
+                let parent = MermaidStyleElement("g", id: options.idPrefix + "-" + group.id,
+                    classes: ["cluster"], attributes: attrs, parent: layers.map({value => value[0]}))
+                let inherited = value.resolve(parent, inherited: rootStyle)
+                value.resolve(MermaidStyleElement("text", classes: ["cluster-label"], parent: parent),
+                    inherited: inherited).font
             })
-            LayoutEdge(
-                edge.source,
-                edge.target,
-                edge.x1 + dx,
-                edge.y1 + dy,
-                edge.x2 + dx,
-                edge.y2 + dy,
-                points: shiftedPoints,
-                labelX: shiftOption(edge.labelX, dx),
-                labelY: shiftOption(edge.labelY, dy)
-            )
-        })
-        let shiftedClusters = Array<LayoutCluster>(clusters.size, { i =>
-            let cluster = clusters[i]
-            LayoutCluster(cluster.id, cluster.title, cluster.parentId, cluster.x + dx, cluster.y + dy, cluster.width, cluster.height)
-        })
-
-        let width = max(160.0, maxX - minX + padding * 2.0)
-        let height = max(120.0, maxY - minY + padding * 2.0)
-        return FlowchartLayoutResult(width, height, shiftedNodes, shiftedEdges, clusters: shiftedClusters)
-    }
-
-    private func shiftOption(value: ?Float64, delta: Float64): ?Float64 {
-        if (let Some(v) <- value) {
-            return Some(v + delta)
-        }
-        return None
-    }
-
-    private func collectRenderEdges(graph: MermaidDagreGraph): Array<DagreEdgeRef> {
-        let out = ArrayList<DagreEdgeRef>()
-        appendRenderEdges(out, graph)
-        return out.toArray()
-    }
-
-    private func appendRenderEdges(out: ArrayList<DagreEdgeRef>, graph: MermaidDagreGraph): Unit {
-        for (edge in getEdgesToRender(graph)) {
-            out.add(edge)
-        }
-        for (id in graph.nodes()) {
-            if (let Some(node) <- graph.node(id)) {
-                if (let Some(childGraph) <- node.graph) {
-                    appendRenderEdges(out, childGraph)
+            let label = measureFlowchartLabel(if(swimlane){laneLabelSource(title)}else{title}, authoredFont ?? font, MermaidLabelRole.Title, markdown,
+                if(tight){Some(max(80.0,((options.availableWidth ?? 4000.0)-16.0)/2.0))}else{None<Float64>}, labelMeasurer, html: htmlLabels, compactOptions: labelOptions)
+            labels[i] = Some(label)
+            fonts[i] = if (authoredFont.isSome()) { authoredFont } else { configuredFont }
+            if (group.facts.view == Some("collapsed")) {
+                nodes.add(GraphNode(label.width + 44.0, label.height + 32.0, parent: parents[i]))
+            } else {
+                let lineSize = (authoredFont ?? font).size
+                let alignedHeight = if (label.lines.isEmpty()) { 0.0 } else {
+                    floor(lineSize * (if (label.lines.size > 1) { 1.3 } else { 1.5 }) + 0.5) * Float64(label.lines.size)
                 }
+                let header = if (title.isEmpty()) { 0.0 }
+                    else if (alignedGroups && !authoredGroupMargins) { max(0.0, alignedHeight - 4.0) }
+                    else { titleTop + label.height + titleBottom }
+                nodes.add(GraphNode(0.0, 0.0, parent: parents[i], container: true, localDirection: direction,
+                    headerWidth: if (alignedGroups) { mermaidLabelAdvanceWidth(label) } else { label.width },
+                    headerHeight: header, padding: 20.0, algorithm: group.facts.algorithm))
             }
         }
-    }
-
-    private func applyPositionsToGraph(graph: MermaidDagreGraph, positions: HashMap<String, LayoutNode>): Unit {
-        for (id in graph.nodes()) {
-            if (let Some(node) <- graph.node(id)) {
-                if (let Some(placed) <- positions.get(id)) {
-                    graph.setNode(id, DagreNode(
-                        id,
-                        x: Some(centerX(placed)),
-                        y: Some(centerY(placed)),
-                        width: Some(placed.width),
-                        height: Some(placed.height),
-                        clusterNode: node.clusterNode,
-                        graph: node.graph,
-                        dir: node.dir,
-                        explicitDir: node.explicitDir
-                    ))
-                }
-                if (let Some(childGraph) <- node.graph) {
-                    applyPositionsToGraph(childGraph, positions)
-                }
-            }
-        }
-    }
-
-    private func findRenderEdge(edges: Array<DagreEdgeRef>, id: String): ?DagreEdgeRef {
-        for (edge in edges) {
-            if (edge.edge.id == id) {
-                return Some(edge)
-            }
-        }
-        return None
-    }
-
-    private func buildOfficialDagreLayoutGraph(diagram: FlowchartDiagram, edges: Array<DagreEdge>, indexes: HashMap<String, Int64>): DagreLayoutGraph {
-        let label = DagreGraphLabel(ranker: Some("network-simplex"), rankdir: dagreRankdir(diagram.direction))
-        let graph = DagreLayoutGraph(label: label)
-        for (subgraph in diagram.subgraphDefs) {
-            graph.setNode(subgraph.id, node: DagreLayoutNode(subgraph.id))
-            if (let Some(parentId) <- subgraph.parentId) {
-                graph.setParent(subgraph.id, parentId)
-            }
-        }
-        for (node in diagram.nodes) {
-            graph.setNode(node.id, node: DagreLayoutNode(node.id))
-            if (let Some(parentId) <- diagram.nodeParents.get(node.id)) {
-                graph.setParent(node.id, parentId)
-            }
-        }
-        for (edge in edges) {
-            if (isReverseOfDoubleEndedEdge(diagram, edge.start, edge.end)) {
-                continue
-            }
-            if (indexes.get(edge.start).isNone() || indexes.get(edge.end).isNone()) {
-                continue
-            }
-            graph.setEdge(
-                edge.start,
-                edge.end,
-                edge: buildOfficialDagreLayoutEdge(diagram, edge),
-                name: edge.id
-            )
-        }
-        return graph
-    }
-
-    private func buildOfficialDagreLayoutEdge(diagram: FlowchartDiagram, edge: DagreEdge): DagreLayoutEdge {
-        let out = DagreLayoutEdge(edge.id, minlen: edge.length, weight: 1.0)
-        if (let Some(label) <- labelRangeForEdge(diagram, edge)) {
-            out.width = edgeLabelWidth(diagram.source, label.start, label.end)
-            out.height = 24.0
-        }
-        return out
-    }
-
-    private func labelRangeForEdge(diagram: FlowchartDiagram, dagreEdge: DagreEdge): ?TextRange {
-        for (edge in diagram.edges) {
-            if ((edge.id ?? "") == dagreEdge.id && edge.label.isSome()) {
-                return edge.label
-            }
-        }
-        for (edge in diagram.edges) {
-            if (edge.source == dagreEdge.start && edge.target == dagreEdge.end && edge.label.isSome()) {
-                return edge.label
-            }
-        }
-        return None
-    }
-
-    private func setOfficialNodeSizes(graph: DagreLayoutGraph, diagram: FlowchartDiagram, nodeWidths: Array<Float64>, nodeHeights: Array<Float64>): Unit {
-        for (i in 0..diagram.nodes.size) {
-            if (let Some(node) <- graph.node(diagram.nodes[i].id)) {
-                node.width = nodeWidths[i]
-                node.height = nodeHeights[i]
-            }
-        }
-    }
-
-    private func dagreRankdir(direction: FlowDirection): String {
-        match (direction) {
-            case FlowDirection.TB => "TB"
-            case FlowDirection.TD => "TB"
-            case FlowDirection.BT => "BT"
-            case FlowDirection.LR => "LR"
-            case FlowDirection.RL => "RL"
-        }
-    }
-
-    private func ranksFromOfficialGraph(diagram: FlowchartDiagram, graph: DagreLayoutGraph): Array<Int64> {
-        return Array<Int64>(diagram.nodes.size, { i =>
-            graph.node(diagram.nodes[i].id).getOrThrow().rank ?? 0
-        })
-    }
-
-    private func orderHintsFromOfficialGraph(diagram: FlowchartDiagram, graph: DagreLayoutGraph): Array<Float64> {
-        return Array<Float64>(diagram.nodes.size, { i =>
-            Float64(graph.node(diagram.nodes[i].id).getOrThrow().order ?? i)
-        })
-    }
-
-    private func countPreviousEdges(diagram: FlowchartDiagram, endIndex: Int64, source: String, target: String): Int64 {
-        var count: Int64 = 0
-        for (i in 0..endIndex) {
-            let edge = diagram.edges[i]
-            if (edge.source == source && edge.target == target) {
-                count++
-            }
-        }
-        return count
-    }
-
-    private func findOfficialEdge(graph: DagreLayoutGraph, source: String, target: String, occurrence: Int64): ?DagreLayoutEdge {
-        var count: Int64 = 0
-        for (key in graph.edges()) {
-            if (key.start == source && key.end == target) {
-                if (count == occurrence) {
-                    return graph.edge(key)
-                }
-                count++
-            }
-        }
-        return None
-    }
-
-    private func layoutClusters(diagram: FlowchartDiagram, positions: HashMap<String, LayoutNode>): Array<LayoutCluster> {
-        if (diagram.subgraphDefs.isEmpty()) {
-            return []
-        }
-        let out = ArrayList<LayoutCluster>()
-        var offset = diagram.subgraphDefs.size - 1
-        while (offset >= 0) {
-            let subgraph = diagram.subgraphDefs[offset]
-            if (let Some(cluster) <- layoutCluster(diagram, subgraph, positions, out)) {
-                out.add(cluster)
-            }
-            offset--
-        }
-        let ordered = ArrayList<LayoutCluster>()
-        var index = out.size - 1
-        while (index >= 0) {
-            ordered.add(out[index])
-            index--
-        }
-        return ordered.toArray()
-    }
-
-    private func layoutCluster(diagram: FlowchartDiagram, subgraph: FlowSubgraph, positions: HashMap<String, LayoutNode>, existing: ArrayList<LayoutCluster>): ?LayoutCluster {
-        var hasMember = false
-        var minX = 0.0
-        var minY = 0.0
-        var maxX = 0.0
-        var maxY = 0.0
-        for (nodeId in diagram.nodeParents.keys()) {
-            if (diagram.nodeParents.get(nodeId).getOrThrow() == subgraph.id) {
-                if (let Some(node) <- positions.get(nodeId)) {
-                    if (!hasMember) {
-                        minX = node.x
-                        minY = node.y
-                        maxX = node.x + node.width
-                        maxY = node.y + node.height
-                        hasMember = true
+        for (i in visibleNodes) {
+            let node = diagram.nodes[i]
+            let index = indexes[node.id]
+            if (index >= groups) {
+                let markdown = if (let FlowLabelKind.Markdown <- node.facts.labelKind) { true } else { false }
+                let limit: ?Float64 = if ((useMeasuredGeometry || markdown) && wrap > 0.0) { Some(wrap) } else { None }
+                let authoredFont = resolver.map({value =>
+                    flowchartLabelFont(diagram, node, i, options.idPrefix, layers.map({value => value[1]}), rootStyle, value)
+                })
+                let text = node.labelText ?? diagram.source[node.label.start..node.label.end]
+                let measured = measureFlowchartLabel(if(swimlane){laneLabelSource(text)}else{text},
+                    authoredFont ?? font, MermaidLabelRole.Node, markdown, limit, labelMeasurer, html: htmlLabels,
+                    compactOptions: labelOptions)
+                let label=if(swimlane && useMeasuredGeometry){mermaidMeasuredLineAdvances(measured,labelMeasurer)}else{measured}
+                labels[index] = Some(label)
+                fonts[index] = if (authoredFont.isSome()) { authoredFont } else { configuredFont }
+                let labelWidth = if (options.cssVariables) { mermaidLabelAdvanceWidth(label) } else { label.width }
+                let compactSize: ?(Float64, Float64) = if (useMeasuredGeometry &&
+                    (node.facts.image.isSome() || node.facts.icon.isSome())) {
+                    let fallback = if (node.facts.image.isSome()) { 80.0 } else { 48.0 }
+                    let width = flowchartAssetDimension(node.facts.assetWidth, fallback)
+                    let height = flowchartAssetDimension(node.facts.assetHeight, fallback)
+                    let labelRoom = if (label.height > 0.0) { label.height + 6.0 } else { 0.0 }
+                    Some((max(minNodeWidth, max(width, labelWidth + 8.0)), height + labelRoom))
+                } else if (compactShapeSizing) {
+                    flowchartCompactShapeSize(node.shape, labelWidth, label.height)
+                } else { None }
+                let (boxWidth, boxHeight) = if (let Some(size) <- compactSize) { size } else {
+                    let extra = if (flowchartUsesNodePadding(node.shape)) { nodePaddingDelta } else { 0.0 }
+                    let lines = max(1, label.lines.size)
+                    let budget = if (useMeasuredGeometry && lines > 1) { label.height } else { Float64(lines) * 24.0 }
+                    let width = if (let FlowNodeShape.Anchor <- node.shape) { 2.0 } else {
+                        max(minNodeWidth, nodeWidth(node.shape, labelWidth, labelHeight: budget) + extra)
+                    }
+                    let fontOverflow = if (flowchartUsesNodePadding(node.shape) && label.height > budget &&
+                        label.parsed.runs.iterator().any({run => run.font.size * run.font.lineHeight > 24.0})) {
+                        label.height - budget
+                    } else { 0.0 }
+                    let height = if (let FlowNodeShape.Diamond <- node.shape) {
+                        let fitted = (labelWidth + 16.0) / 1.6 + budget + 8.0
+                        (if (lines > 1) { max(fitted, budget + 48.0) } else { fitted }) + extra + fontOverflow
                     } else {
-                        minX = min(minX, node.x)
-                        minY = min(minY, node.y)
-                        maxX = max(maxX, node.x + node.width)
-                        maxY = max(maxY, node.y + node.height)
+                        nodeHeight(node.shape, budget) + extra + fontOverflow
+                    }
+                    let measuredWidth = if (extra < 0.0) { max(width, label.width) } else { width }
+                    let measuredHeight = if (extra < 0.0) { max(height, label.height) } else { height }
+                    match (node.shape) {
+                        case FlowNodeShape.Circle | FlowNodeShape.DoubleCircle | FlowNodeShape.SmallCircle |
+                            FlowNodeShape.FramedCircle | FlowNodeShape.FilledCircle | FlowNodeShape.CrossedCircle |
+                            FlowNodeShape.Anchor =>
+                            let diameter = max(measuredWidth, measuredHeight)
+                            (diameter, diameter)
+                        case _ => (measuredWidth, measuredHeight)
                     }
                 }
-            }
-        }
-        for (cluster in existing) {
-            if (let Some(parentId) <- cluster.parentId) {
-                if (parentId == subgraph.id) {
-                    if (!hasMember) {
-                        minX = cluster.x
-                        minY = cluster.y
-                        maxX = cluster.x + cluster.width
-                        maxY = cluster.y + cluster.height
-                        hasMember = true
-                    } else {
-                        minX = min(minX, cluster.x)
-                        minY = min(minY, cluster.y)
-                        maxX = max(maxX, cluster.x + cluster.width)
-                        maxY = max(maxY, cluster.y + cluster.height)
-                    }
+                shapes[index] = Some(node.shape)
+                let direction = flowNodeDirection(parents, groupDirections, index, diagram.direction)
+                let sideways = if (let FlowDirection.LR | FlowDirection.RL <- direction) { true } else { false }
+                let outline = if (useMeasuredGeometry) { GraphOutline.Rectangle } else {
+                    flowGraphOutline(node.shape, boxWidth, boxHeight)
                 }
+                let span: ?Float64 = if (useMeasuredGeometry) {
+                    Some(if (node.facts.image.isSome() || node.facts.icon.isSome()) { 0.0 } else {
+                        flowShapeSpan(node.shape, boxWidth, boxHeight, sideways)
+                    })
+                } else { match (node.shape) {
+                    case FlowNodeShape.Rectangle | FlowNodeShape.Rounded | FlowNodeShape.Subroutine =>
+                        let across = if (sideways) { boxHeight } else { boxWidth }
+                        Some(max(0.0, across - 24.0))
+                    case _ => None
+                } }
+                nodes.add(GraphNode(boxWidth, boxHeight, parent: parents[index], outline: outline, sideSpan: span))
             }
         }
-        if (!hasMember) {
-            return None
+        let defaultEdgeFont = MermaidFontStyle(family: font.family, size: floor(font.size * 0.875 + 0.5))
+        let edgeFont = if (useMeasuredGeometry) { defaultEdgeFont } else {
+            resolver.map({value =>
+                value.resolve(MermaidStyleElement("text", classes: ["edgeLabel"], parent: layers.map({value => value[2]})),
+                    inherited: rootStyle).font
+            }) ?? defaultEdgeFont
         }
-        let padX = 24.0
-        let padTop = 38.0
-        let padBottom = 20.0
-        return Some(LayoutCluster(subgraph.id, subgraph.title, subgraph.parentId, minX - padX, minY - padTop, (maxX - minX) + padX * 2.0, (maxY - minY) + padTop + padBottom))
-    }
-
-    private func minHint(hints: Array<Float64>): Float64 {
-        if (hints.isEmpty()) {
-            return 0.0
-        }
-        var value = hints[0]
-        for (hint in hints) {
-            value = min(value, hint)
-        }
-        return value
-    }
-
-    private func computeRanks(diagram: FlowchartDiagram): Array<Int64> {
-        let indexes = HashMap<String, Int64>()
-        for (i in 0..diagram.nodes.size) {
-            indexes[diagram.nodes[i].id] = i
-        }
-        let ranks = Array<Int64>(diagram.nodes.size, repeat: 0)
-        for (_ in 0..diagram.nodes.size) {
-            var changed = false
-            for (edge in diagram.edges) {
-                if (let Some(sourceIndex) <- indexes.get(edge.source)) {
-                    if (let Some(targetIndex) <- indexes.get(edge.target)) {
-                        if (isReverseOfDoubleEndedEdge(diagram, edge.source, edge.target)) {
-                            continue
-                        }
-                        if (targetIndex <= sourceIndex && !hasStartMarker(edge.markerStart)) {
-                            continue
-                        }
-                        let nextRank = ranks[sourceIndex] + 1
-                        if (nextRank > ranks[targetIndex]) {
-                            ranks[targetIndex] = nextRank
-                            changed = true
-                        }
+        let edgeLabels = Array<?MermaidMeasuredLabel>(visibleEdges.size, {
+            i =>
+                let edge = diagram.edges[visibleEdges[i][0]]
+                edge.label.flatMap({range =>
+                    if (range.isEmpty()) { None<MermaidMeasuredLabel> } else {
+                        let markdown = if (let FlowLabelKind.Markdown <- edge.facts.labelKind) { true } else { false }
+                        let text = if (edge.facts.text.isEmpty()) { diagram.source[range.start..range.end] } else { edge.facts.text }
+                        let label = measureFlowchartLabel(if(swimlane){laneLabelSource(text)}else{text}, edgeFont, MermaidLabelRole.Edge, markdown,
+                            wrap, labelMeasurer, html: htmlLabels, compactOptions: labelOptions)
+                        Some(if(swimlane && useMeasuredGeometry){mermaidMeasuredLineAdvances(label,labelMeasurer)}else{label})
                     }
+                })
+        })
+        let drawNodes = nodes.toArray()
+        let loopReserve = Array<Float64>(drawNodes.size, repeat: 0.0)
+        let loopIndex = Array<Int64>(visibleEdges.size, repeat: -1)
+        let authoredSideways = Array<Bool>(drawNodes.size, {
+            i => if (let FlowDirection.LR | FlowDirection.RL <- flowNodeDirection(parents, groupDirections, i, diagram.direction)) {
+                true
+            } else { false }
+        })
+        let layoutAlgorithm = config.flowchart.layout ?? config.layout ?? "dagre"
+        let canTurnCompound = useMeasuredGeometry && layoutAlgorithm == "dagre" && groups > 0 &&
+            (availableWidth ?? 640.0) < 640.0 && graphHorizontal(compoundDirection(diagram.direction))
+        let turnedSideways: Array<Bool> = if (canTurnCompound) {
+            Array<Bool>(drawNodes.size, {i =>
+                graphHorizontal(compoundDirection(flowNodeDirection(parents, groupDirections, i, FlowDirection.TB)))
+            })
+        } else { [] }
+        let turnedReserve = Array<Float64>(turnedSideways.size, repeat: 0.0)
+        let loopsSeen = Array<Int64>(drawNodes.size, repeat: 0)
+        let parallelPairs = HashSet<Int64>()
+        var parallelPorts = false
+        if (useMeasuredGeometry) {
+            for (i in 0..visibleEdges.size) {
+                let (sourceIndex, source, target) = visibleEdges[i]
+                let owner = indexes[source]
+                if (source != target) {
+                    let pair = owner * drawNodes.size + indexes[target]
+                    if (parallelPairs.contains(pair)) { parallelPorts = true }
+                    parallelPairs.add(pair)
+                    continue
                 }
-            }
-            if (!changed) {
-                break
+                if (drawNodes[owner].container) { continue }
+                loopReserve[owner] += flowLoopReserve(edgeLabels[i], authoredSideways[owner])
+                if (canTurnCompound) {
+                    turnedReserve[owner] += flowLoopReserve(edgeLabels[i], turnedSideways[owner])
+                }
+                if (let FlowEdgeStyle.Invisible <- diagram.edges[sourceIndex].style) { continue }
+                loopIndex[i] = loopsSeen[owner]
+                loopsSeen[owner]++
             }
         }
-        return ranks
-    }
-
-    private func computeDagreRanks(diagram: FlowchartDiagram, edges: Array<DagreEdge>): Array<Int64> {
-        let indexes = HashMap<String, Int64>()
-        for (i in 0..diagram.nodes.size) {
-            indexes[diagram.nodes[i].id] = i
-        }
-        let ranks = Array<Int64>(diagram.nodes.size, repeat: 0)
-        for (_ in 0..diagram.nodes.size) {
-            var changed = false
+        let rankNodes = Array<GraphNode>(drawNodes.size, {i =>
+            flowReserveNode(drawNodes[i], authoredSideways[i], loopReserve[i], drawNodes[i].sideSpan)
+        })
+        let turnedNodes: ?Array<GraphNode> = if (canTurnCompound) {
+            let updated = rankNodes.clone()
+            for (sourceIndex in visibleNodes) {
+                let model = diagram.nodes[sourceIndex]
+                let i = indexes[model.id]
+                if (i < groups || authoredSideways[i] == turnedSideways[i]) { continue }
+                let node = drawNodes[i]
+                let span = if (model.facts.image.isSome() || model.facts.icon.isSome()) { 0.0 } else {
+                    flowShapeSpan(model.shape, node.width, node.height, turnedSideways[i])
+                }
+                updated[i] = flowReserveNode(node, turnedSideways[i], turnedReserve[i], Some(span))
+            }
+            Some(updated)
+        } else { None }
+        let wideFanTracks = useMeasuredGeometry && layoutAlgorithm == "dagre" &&
+            !options.isConfigExplicit("flowchart.rankSpacing") && !options.isConfigExplicit("flowchart.nodeSpacing") &&
+            (diagram.defaultCurve ?? config.flowchart.curve ?? "basis") == "basis" &&
+            visibleEdges.iterator().all({edge => (diagram.edges[edge[0]].facts.curve ?? "basis") == "basis"})
+        // the renderer reserves the ordinary arrowhead at a label-only rank so the label
+        // stays centered in the visible route between the neighboring bands.
+        let labelHeadRoom = if (useMeasuredGeometry && (layoutAlgorithm == "dagre" || layoutAlgorithm == "elk")) {
+            7.0
+        } else { 0.0 }
+        let edges = Array<GraphEdge>(visibleEdges.size, {
+            i =>
+                let (sourceIndex, source, target) = visibleEdges[i]
+                let edge = diagram.edges[sourceIndex]
+                let label = edgeLabels[i]
+                GraphEdge(indexes[source], indexes[target], labelWidth: label.map({value => value.width + 12.0}) ?? 0.0,
+                    labelHeight: label.map({value => value.height + 4.0}) ?? 0.0, minRankLength: edge.length,
+                    targetClearance: if (label.isSome() && source != target) { labelHeadRoom } else { 0.0 })
+        })
+        let directCompoundEntries = Array<Bool>(groups, repeat: false)
+        if (useMeasuredGeometry && layoutAlgorithm == "dagre") {
             for (edge in edges) {
-                if (edge.start == edge.end) {
-                    continue
+                if (edge.target < groups && edge.source != edge.target && parents[edge.target].isSome() &&
+                    parents[edge.source] == parents[edge.target]) {
+                    directCompoundEntries[edge.target] = true
                 }
-                if (isReverseOfDoubleEndedEdge(diagram, edge.start, edge.end)) {
-                    continue
-                }
-                if (let Some(sourceIndex) <- indexes.get(edge.start)) {
-                    if (let Some(targetIndex) <- indexes.get(edge.end)) {
-                        if (targetIndex <= sourceIndex) {
-                            continue
-                        }
-                        let nextRank = ranks[sourceIndex] + edge.length
-                        if (nextRank > ranks[targetIndex]) {
-                            ranks[targetIndex] = nextRank
-                            changed = true
-                        }
-                    }
-                }
-            }
-            if (!changed) {
-                break
             }
         }
-        return ranks
+        let layout = graphLayoutReserved(rankNodes, edges, GraphLayoutOptions(
+            direction: compoundDirection(diagram.direction), layout: layoutAlgorithm,
+            nodeSpacing: if (options.isConfigExplicit("flowchart.nodeSpacing")) {
+                Float64(config.flowchart.nodeSpacing ?? 40)
+            } else { 40.0 },
+            rankSpacing: if (options.isConfigExplicit("flowchart.rankSpacing")) {
+                Float64(config.flowchart.rankSpacing ?? 48)
+            } else { 48.0 },
+            edgeSpacing: 16.0, padding: canvasPadding, availableWidth: availableWidth, compoundPortSpacing: 20.0,
+            orderedRelationPorts: parallelPorts, spreadSidePortsFirst: useMeasuredGeometry,
+            orderContainersByMembers: useMeasuredGeometry && layoutAlgorithm == "dagre", wideFanTracks: wideFanTracks),
+            [], turnedNodes: turnedNodes, selfLoopsAlreadyMeasured: useMeasuredGeometry && layoutAlgorithm == "elk")
+        if (layout.nodes.size != nodes.size || layout.routes.size != edges.size) {
+            throw IllegalArgumentException("Unable to lay out flowchart")
+        }
+        let turned = canTurnCompound && !graphHorizontal(layout.effectiveDirection)
+        let flowSideways = if (turned) { turnedSideways } else { authoredSideways }
+        let reserves = if (turned) { turnedReserve } else { loopReserve }
+        let placed = Array<LayoutNode>(visibleNodes.size, {
+            i =>
+                let sourceIndex = visibleNodes[i]
+                let node = diagram.nodes[sourceIndex]
+                let index = indexes[node.id]
+                let box = flowVisualBox(layout.nodes[index], drawNodes[index], reserves[index])
+                LayoutNode(node.id, box.x, box.y, box.width, box.height, label: labels[index], labelFont: fonts[index],
+                    sourceIndex: sourceIndex)
+        })
+        let clusters = Array<LayoutCluster>(groups, {
+            i =>
+                let group = visibleGroups[i]
+                let index = indexes[group.id]
+                let box = layout.nodes[index]
+                LayoutCluster(group.id, group.title, group.parentId, box.x, box.y, box.width, box.height,
+                    titleTop: 8.0 + titleTop, label: labels[index], labelFont: fonts[index],
+                    collapsed: group.facts.view == Some("collapsed"))
+        })
+        let routes = Array<LayoutEdge>(edges.size, {
+            i =>
+                let (sourceIndex, source, target) = visibleEdges[i]
+                let route = layout.routes[i]
+                let endpoints = edges[i]
+                let from = endpoints.source
+                let to = endpoints.target
+                let sideways = flowSideways[from]
+                if (loopIndex[i] >= 0) {
+                    let box = flowVisualBox(layout.nodes[from], drawNodes[from], reserves[from])
+                    let (anchors, center) = flowLoopAnchors(box, loopIndex[i], sideways, if(sideways){edges[i].labelHeight}else{edges[i].labelWidth})
+                    return LayoutEdge(source, target, anchors[0].x, anchors[0].y, anchors[3].x, anchors[3].y,
+                        points: [anchors[0], anchors[3]], labelX: Some(center.x), labelY: Some(center.y),
+                        label: edgeLabels[i], labelFont: edgeFont, sourceIndex: sourceIndex,
+                        loopControls: [anchors[1], anchors[2]], sideways: Some(sideways))
+                }
+                let startSide = flowPortSide(route.points[0], layout.nodes[from])
+                let endSide = flowPortSide(route.points[route.points.size - 1], layout.nodes[to])
+                let points = Array<AnchorPoint>(route.points.size, {
+                    j =>
+                        let point = route.points[j]
+                        let owner: ?Int64 = if (j == 0) { Some(endpoints.source) } else if (j == route.points.size - 1) {
+                            Some(endpoints.target)
+                        } else { None }
+                        if (let Some(index) <- owner) {
+                            if (let Some(shape) <- shapes[index]) {
+                                let box = flowVisualBox(layout.nodes[index], drawNodes[index], reserves[index])
+                                return flowInsetAtSide(point, layout.nodes[index], shape, box, useMeasuredGeometry)
+                            }
+                        }
+                        AnchorPoint(point.x, point.y)
+                })
+                let first = points[0]
+                let last = points[points.size - 1]
+                let routeSideways: ?Bool = if (parents[from] == parents[to]) { Some(sideways) } else if (
+                    useMeasuredGeometry && layoutAlgorithm == "dagre" && !route.feedback &&
+                    flowUsesHorizontalCompoundEntry(parents, groupDirections, directCompoundEntries, from, to)) {
+                    Some(true)
+                } else if (turned) {
+                    Some(graphHorizontal(layout.effectiveDirection))
+                } else { None }
+                LayoutEdge(source, target, first.x, first.y, last.x, last.y, points: points,
+                    labelX: route.labelCenter.map({point => point.x}), labelY: route.labelCenter.map({point => point.y}),
+                    label: edgeLabels[i], labelFont: edgeFont,
+                    sourceIndex: sourceIndex, startSide: startSide, endSide: endSide,
+                    sideways: routeSideways)
+        })
+        let title = options.title.flatMap({title =>
+            if (title.isEmpty()) { None<MermaidMeasuredLabel> } else {
+                let titleFont = MermaidFontStyle(family: font.family, size: font.size, weight: 700)
+                let limit = availableWidth.map({width => max(1.0, width - 2.0 * canvasPadding)})
+                let parsed = MermaidLabelParser.parse(title, MermaidLabelProfile(MermaidLabelSyntax.Literal),
+                    font: titleFont)
+                let label = if(swimlane){
+                    measureFlowchartLabel(laneLabelSource(title),titleFont,MermaidLabelRole.Title,false,
+                        if(tight){limit}else{Some(4000.0)},labelMeasurer,compactOptions:labelOptions)
+                }else{MermaidLabelLayout.measure(parsed, measurer: labelMeasurer, availableWidth: limit)}
+                Some(if (!swimlane && useMeasuredGeometry && !options.isConfigExplicit("flowchart.titleTopMargin")) {
+                    mermaidMeasuredLabelGeometry(label, titleFont.size)
+                } else { label })
+            }
+        })
+        let titleWidth = title.map({label => label.width + 2.0 * canvasPadding}) ?? 0.0
+        let titleHeight = title.map({label => diagramTitleTop + label.height + 4.0}) ?? 0.0
+        let naturalWidth = ceil(layout.bounds.width)
+        let width = ceil(max(layout.bounds.width, max(configuredWidth ?? 0.0, titleWidth)))
+        return FlowchartLayoutResult(width, ceil(layout.bounds.height + titleHeight), placed, routes,
+            clusters: clusters, xOffset: (width - naturalWidth) / 2.0, yOffset: titleHeight,
+            titleTop: diagramTitleTop, titleLabel: title)
     }
 
-    private func nodeWidth(shape: FlowNodeShape, textWidth: Float64): Float64 {
+    private func flowchartLabelFont(diagram: FlowchartDiagram, node: FlowNode, index: Int64, idPrefix: String,
+        layer: ?MermaidStyleElement, rootStyle: ?MermaidComputedStyle, resolver: MermaidStyleResolver): MermaidFontStyle {
+        let classes = flowchartNodeClasses(diagram, node).split(" ", removeEmpty: true)
+        let attributes = HashMap<String, String>()
+        attributes["data-id"] = node.id
+        let parent = MermaidStyleElement("g", id: idPrefix + "-flowchart-" + node.id + "-" + index.toString(),
+            classes: classes, attributes: attributes, parent: layer)
+        let declarations = ArrayList<String>()
+        for (name in classes) {
+            if (let Some(style) <- diagram.classStyles.get(name)) {
+                for (value in style.effectiveDeclarations()) { declarations.add(value) }
+                for (value in style.textDeclarations) { declarations.add(value) }
+            }
+        }
+        if (let Some(style) <- diagram.nodeStyles.get(node.id)) {
+            for (value in style.effectiveDeclarations()) { declarations.add(value) }
+            for (value in style.textDeclarations) { declarations.add(value) }
+        }
+        let inherited = resolver.resolve(parent, inherited: rootStyle,
+            inlineStyle: String.join(declarations.toArray(), delimiter: ";"))
+        let textParent = if (let Some(href) <- node.facts.link.flatMap({value => mermaidSafeHref(value)})) {
+            let link = HashMap<String, String>()
+            link["href"] = href
+            MermaidStyleElement("a", attributes: link, parent: parent)
+        } else { parent }
+        return resolver.resolve(MermaidStyleElement("text", classes: ["nodeLabel"], parent: textParent),
+            inherited: inherited).font
+    }
+
+    private func flowLoopReserve(label: ?MermaidMeasuredLabel, sideways: Bool): Float64 {
+        let content = label.map({value => if (sideways) { value.height + 8.0 } else { value.width + 12.0 }}) ?? 0.0
+        return 2.0 * (flowLoopReach + content)
+    }
+
+    private func flowReserveNode(node: GraphNode, sideways: Bool, extra: Float64, span: ?Float64): GraphNode {
+        if (extra == 0.0 && span == node.sideSpan) { return node }
+        let width = node.width + (if (sideways) { 0.0 } else { extra })
+        let height = node.height + (if (sideways) { extra } else { 0.0 })
+        return GraphNode(width, height, parent: node.parent, outline: GraphOutline.Rectangle, sideSpan: span)
+    }
+
+    private func flowVisualBox(box: GraphNodeBox, node: GraphNode, reserved: Float64): GraphNodeBox {
+        if (reserved == 0.0) { return box }
+        return GraphNodeBox(box.x + (box.width - node.width) / 2.0, box.y + (box.height - node.height) / 2.0,
+            node.width, node.height)
+    }
+
+    internal static func flowLoopAnchors(box: GraphNodeBox, ordinal: Int64, sideways: Bool,
+        labelExtent: Float64): (Array<AnchorPoint>, AnchorPoint) {
+        let x = box.x + box.width / 2.0
+        let y = box.y + box.height / 2.0
+        let half = (if (sideways) { box.width } else { box.height }) / 2.0
+        let spread = min(half - 4.0, 8.0 + Float64(ordinal) * 6.0)
+        let reach = flowLoopReach + Float64(ordinal) * 8.0
+        let at = {out: Float64, along: Float64 =>
+            if (sideways) { AnchorPoint(x + along, y + box.height / 2.0 + out) }
+            else { AnchorPoint(x + box.width / 2.0 + out, y + along) }
+        }
+        return ([at(0.0, -spread), at(reach, -2.0 * spread), at(reach, 2.0 * spread), at(0.0, spread)],
+            at(reach + 4.0 + labelExtent / 2.0, 0.0))
+    }
+
+    private func flowPortSide(point: GraphPoint, box: GraphNodeBox): Int64 {
+        let dx = point.x - (box.x + box.width / 2.0)
+        let dy = point.y - (box.y + box.height / 2.0)
+        if (abs(abs(dy) - box.height / 2.0) < 0.5) { return if (dy < 0.0) { 0 } else { 2 } }
+        if (abs(abs(dx) - box.width / 2.0) < 0.5) { return if (dx < 0.0) { 3 } else { 1 } }
+        return -1
+    }
+
+    private func flowShapeSpan(shape: FlowNodeShape, width: Float64, height: Float64, sideways: Bool): Float64 {
+        let across = if (sideways) { height } else { width }
+        let span = match (shape) {
+            case FlowNodeShape.Rectangle | FlowNodeShape.Rounded | FlowNodeShape.Subroutine | FlowNodeShape.Text |
+                FlowNodeShape.Card | FlowNodeShape.ShadedProcess | FlowNodeShape.DividedProcess | FlowNodeShape.WindowPane |
+                FlowNodeShape.NotchedPentagon | FlowNodeShape.Datastore | FlowNodeShape.Console |
+                FlowNodeShape.Browser | FlowNodeShape.TaggedProcess => across - 24.0
+            case FlowNodeShape.Stadium => if (sideways) { height * 0.6 } else { width - height }
+            case FlowNodeShape.Circle | FlowNodeShape.DoubleCircle | FlowNodeShape.Ellipse | FlowNodeShape.Diamond |
+                FlowNodeShape.Choice | FlowNodeShape.SmallCircle | FlowNodeShape.FilledCircle |
+                FlowNodeShape.FramedCircle | FlowNodeShape.CrossedCircle => across * 0.6
+            case FlowNodeShape.Cylinder => if (sideways) { height - 36.0 } else { width * 0.6 }
+            case FlowNodeShape.LinedCylinder => if (sideways) { height - 44.0 } else { width * 0.6 }
+            case FlowNodeShape.Hexagon => if (sideways) { height / 2.0 } else { width - height / 2.0 - 12.0 }
+            case FlowNodeShape.Odd => if (sideways) { 0.0 } else { width - 24.0 }
+            case FlowNodeShape.LeanLeft | FlowNodeShape.LeanRight | FlowNodeShape.Trapezoid |
+                FlowNodeShape.InvTrapezoid => if (sideways) { 0.0 } else { width - height / 2.0 - 24.0 }
+            case FlowNodeShape.Fork => across - 8.0
+            case FlowNodeShape.MultiProcess => across - 32.0
+            case _ => 0.0
+        }
+        return max(0.0, span)
+    }
+
+    // Retain the route's tangent coordinate while moving a port towards the painted outline.
+    private func flowInsetAtSide(point: GraphPoint, reserved: GraphNodeBox, shape: FlowNodeShape,
+        box: GraphNodeBox, useMeasuredGeometry: Bool): AnchorPoint {
+        let side = flowPortSide(point, reserved)
+        if (side < 0) { return AnchorPoint(point.x, point.y) }
+        let vertical = side == 0 || side == 2
+        let horizontal = !vertical
+        let dx = point.x - (box.x + box.width / 2.0)
+        let dy = point.y - (box.y + box.height / 2.0)
+        let inset = match (shape) {
+            case FlowNodeShape.Stadium =>
+                if (horizontal) { flowShapeBulge(dy, box.height / 2.0, box.height / 2.0) } else { 0.0 }
+            case FlowNodeShape.Cylinder | FlowNodeShape.LinedCylinder =>
+                if (vertical) { flowShapeBulge(dx, box.width / 2.0, flowchartCylinderCap(box.width)) } else { 0.0 }
+            case FlowNodeShape.Datastore =>
+                if (vertical && !useMeasuredGeometry) {
+                    flowShapeBulge(dx, box.width / 2.0, min(12.0, max(6.0, box.width / 14.0)))
+                } else { 0.0 }
+            case FlowNodeShape.Circle | FlowNodeShape.DoubleCircle | FlowNodeShape.Ellipse | FlowNodeShape.SmallCircle |
+                FlowNodeShape.FramedCircle | FlowNodeShape.FilledCircle | FlowNodeShape.CrossedCircle =>
+                if (!useMeasuredGeometry) { 0.0 } else if (vertical) {
+                    flowShapeBulge(dx, box.width / 2.0, box.height / 2.0)
+                } else { flowShapeBulge(dy, box.height / 2.0, box.width / 2.0) }
+            case FlowNodeShape.Diamond | FlowNodeShape.Choice =>
+                if (!useMeasuredGeometry) { 0.0 } else if (vertical) {
+                    abs(dx) * box.height / box.width
+                } else { abs(dy) * box.width / box.height }
+            case FlowNodeShape.Hexagon => if (useMeasuredGeometry && horizontal) { abs(dy) / 2.0 } else { 0.0 }
+            case FlowNodeShape.Odd => if (useMeasuredGeometry && side == 3) { box.height / 4.0 } else { 0.0 }
+            case FlowNodeShape.LeanLeft | FlowNodeShape.LeanRight | FlowNodeShape.Trapezoid |
+                FlowNodeShape.InvTrapezoid => if (useMeasuredGeometry && horizontal) { box.height / 8.0 } else { 0.0 }
+            case FlowNodeShape.Triangle | FlowNodeShape.FlippedTriangle =>
+                if (useMeasuredGeometry && horizontal) { box.width / 4.0 } else { 0.0 }
+            case FlowNodeShape.Document | FlowNodeShape.MultiDocument | FlowNodeShape.LinedDocument |
+                FlowNodeShape.TaggedDocument =>
+                if (vertical && dy > 0.0) { 10.0 } else { 0.0 }
+            case FlowNodeShape.Flag => if (vertical) { 8.0 } else { 0.0 }
+            case FlowNodeShape.Bucket => if (horizontal) { box.height / 12.0 } else { 0.0 }
+            case FlowNodeShape.SlopedRectangle => if (vertical && dy < 0.0) { 5.0 } else { 0.0 }
+            case FlowNodeShape.Hourglass => if (horizontal) { box.width / 2.0 } else { 0.0 }
+            case FlowNodeShape.LightningBolt => if (horizontal) { box.width / 4.0 } else { 0.0 }
+            case FlowNodeShape.BowTieRectangle => if (horizontal && dx > 0.0) { box.height * 0.2 } else { 0.0 }
+            case FlowNodeShape.Bang => 3.0
+            case FlowNodeShape.Cloud => if (horizontal) { 2.0 } else { 1.0 }
+            case _ => 0.0
+        }
+        if (vertical) {
+            let amount = inset + (reserved.height - box.height) / 2.0
+            return AnchorPoint(point.x, point.y + (if (side == 0) { amount } else { -amount }))
+        }
+        let amount = inset + (reserved.width - box.width) / 2.0
+        return AnchorPoint(point.x + (if (side == 3) { amount } else { -amount }), point.y)
+    }
+
+    private func flowShapeBulge(offset: Float64, half: Float64, depth: Float64): Float64 {
+        if (half <= 0.0) { return 0.0 }
+        let ratio = min(1.0, abs(offset) / half)
+        return depth * (1.0 - sqrt(1.0 - ratio * ratio))
+    }
+
+    private func flowGraphOutline(shape: FlowNodeShape, width: Float64, height: Float64): GraphOutline {
+        let points = match (shape) {
+            case FlowNodeShape.Diamond | FlowNodeShape.Choice =>
+                [GraphPoint(width / 2.0, 0.0), GraphPoint(width, height / 2.0),
+                    GraphPoint(width / 2.0, height), GraphPoint(0.0, height / 2.0)]
+            case FlowNodeShape.LeanRight | FlowNodeShape.LeanLeft | FlowNodeShape.Trapezoid |
+                FlowNodeShape.InvTrapezoid => flowSlopedOutline(shape, width, height)
+            case FlowNodeShape.Hexagon => hexagonPoints(width, height)
+            case FlowNodeShape.Card => cardPoints(width, height)
+            case FlowNodeShape.Triangle => trianglePoints(width, height)
+            case FlowNodeShape.FlippedTriangle => flippedTrianglePoints(width, height)
+            case FlowNodeShape.NotchedPentagon => notchedPentagonPoints(width, height)
+            case FlowNodeShape.Odd => oddPoints(width, height)
+            case FlowNodeShape.Circle | FlowNodeShape.DoubleCircle | FlowNodeShape.Ellipse |
+                FlowNodeShape.SmallCircle | FlowNodeShape.FramedCircle | FlowNodeShape.FilledCircle |
+                FlowNodeShape.CrossedCircle | FlowNodeShape.Anchor => return GraphOutline.Ellipse
+            case _ => return GraphOutline.Rectangle
+        }
+        return GraphOutline.Polygon(Array<GraphPoint>(points.size, {
+            i => GraphPoint(points[i].x / width, points[i].y / height)
+        }))
+    }
+
+    private func flowAncestors(parents: ArrayList<?Int64>, node: Int64): HashSet<Int64> {
+        let ancestors = HashSet<Int64>()
+        var next = parents[node]
+        while (let Some(parent) <- next) {
+            if (ancestors.contains(parent)) { break }
+            ancestors.add(parent)
+            next = parents[parent]
+        }
+        return ancestors
+    }
+
+    private func flowNodeDirection(parents: ArrayList<?Int64>, directions: Array<?FlowDirection>, node: Int64,
+        defaultDirection: FlowDirection): FlowDirection {
+        var current = parents[node]
+        var remaining = directions.size
+        while (let Some(parent) <- current) {
+            if (remaining == 0) { break }
+            if (let Some(direction) <- directions[parent]) { return direction }
+            current = parents[parent]
+            remaining--
+        }
+        return defaultDirection
+    }
+
+    private func flowUsesHorizontalCompoundEntry(parents: ArrayList<?Int64>, directions: Array<?FlowDirection>,
+        directEntries: Array<Bool>, source: Int64, target: Int64): Bool {
+        if (let Some(scope) <- parents[source]) {
+            if (let Some(FlowDirection.LR) | Some(FlowDirection.RL) <- directions[scope]) {
+                var owner = target
+                var remaining = directions.size
+                while (let Some(parent) <- parents[owner]) {
+                    if (remaining == 0) { return false }
+                    if (parent == scope) {
+                        return owner != target && directEntries[owner]
+                    }
+                    owner = parent
+                    remaining--
+                }
+            }
+        }
+        return false
+    }
+
+    private func compoundDirection(direction: FlowDirection): GraphDirection {
+        match (direction) {
+            case FlowDirection.BT => GraphDirection.BT
+            case FlowDirection.LR => GraphDirection.LR
+            case FlowDirection.RL => GraphDirection.RL
+            case _ => GraphDirection.TB
+        }
+    }
+
+    private func flowchartUsesNodePadding(shape: FlowNodeShape): Bool {
         match (shape) {
+            case FlowNodeShape.Text | FlowNodeShape.SmallCircle | FlowNodeShape.FramedCircle |
+                FlowNodeShape.FilledCircle | FlowNodeShape.Fork | FlowNodeShape.CrossedCircle |
+                FlowNodeShape.Hourglass | FlowNodeShape.LightningBolt | FlowNodeShape.Anchor => false
+            case _ => true
+        }
+    }
+
+    private func flowchartCompactShapeSize(shape: FlowNodeShape, textWidth: Float64,
+        textHeight: Float64): ?(Float64, Float64) {
+        let height = textHeight + 24.0
+        let width = textWidth + 36.0
+        match (shape) {
+            case FlowNodeShape.Card | FlowNodeShape.Datastore | FlowNodeShape.TaggedProcess =>
+                Some((max(width, 48.0), height))
+            case FlowNodeShape.Text => Some((textWidth + 8.0, textHeight + 8.0))
+            case FlowNodeShape.ShadedProcess => Some((width + 8.0, height))
+            case FlowNodeShape.DividedProcess => Some((width, height + 8.0))
+            case FlowNodeShape.WindowPane | FlowNodeShape.MultiProcess => Some((width + 8.0, height + 8.0))
+            case FlowNodeShape.CurlyBraceLeft | FlowNodeShape.CurlyBraceRight => Some((width + 12.0, height))
+            case FlowNodeShape.CurlyBraces => Some((width + 24.0, height))
+            case FlowNodeShape.FramedCircle => Some((18.0, 18.0))
+            case FlowNodeShape.Fork => Some((72.0, 8.0))
+            case FlowNodeShape.Hourglass => Some((32.0, 40.0))
+            case FlowNodeShape.LightningBolt => Some((36.0, 56.0))
+            case FlowNodeShape.CrossedCircle => Some((44.0, 44.0))
+            case FlowNodeShape.Document | FlowNodeShape.TaggedDocument | FlowNodeShape.SlopedRectangle =>
+                Some((width, height + 10.0))
+            case FlowNodeShape.LinedDocument => Some((width + 8.0, height + 10.0))
+            case FlowNodeShape.MultiDocument => Some((width + 8.0, height + 18.0))
+            case FlowNodeShape.Flag => Some((width, height + 16.0))
+            case FlowNodeShape.Folder => Some((max(width, 64.0), height + 8.0))
+            case FlowNodeShape.Bucket => Some((width + 20.0, height + 10.0))
+            case FlowNodeShape.Console | FlowNodeShape.Browser => Some((max(width, 72.0), height + 12.0))
+            case FlowNodeShape.Person => Some((max(width, 56.0), height + 26.0))
+            case FlowNodeShape.Delay => Some((width + height / 4.0, height))
+            case FlowNodeShape.HorizontalCylinder => Some((width + 2.0 * min(12.0, height / 4.0), height))
+            case FlowNodeShape.CurvedTrapezoid => Some((width + height * 0.6, height))
+            case FlowNodeShape.BowTieRectangle => Some((width + height * 0.4, height))
+            case FlowNodeShape.Cloud => Some((width + 32.0, height + 24.0))
+            case FlowNodeShape.Bang => Some((width + 28.0, height + 24.0))
+            case FlowNodeShape.NotchedPentagon => Some((width, height))
+            case FlowNodeShape.Triangle | FlowNodeShape.FlippedTriangle =>
+                let base = max(1.6 * textWidth + 40.0, 80.0)
+                Some((base, (textHeight + 10.0) / (1.0 - (textWidth + 8.0) / base)))
+            case FlowNodeShape.Odd => Some((width + height / 4.0, height))
+            case FlowNodeShape.Subroutine => Some((width + 16.0, height))
+            case FlowNodeShape.Ellipse => Some((textWidth * 1.3 + 36.0, textHeight * 1.2 + 24.0))
+            case FlowNodeShape.Diamond | FlowNodeShape.Choice =>
+                let across = textWidth + 16.0
+                let along = textHeight + 8.0
+                Some((across + 1.6 * along, across / 1.6 + along))
+            case FlowNodeShape.LeanRight | FlowNodeShape.LeanLeft | FlowNodeShape.Trapezoid |
+                FlowNodeShape.InvTrapezoid | FlowNodeShape.Hexagon => Some((width + height / 2.0, height))
+            case FlowNodeShape.Stadium => Some((width + height / 2.0 - 8.0, height))
+            case FlowNodeShape.Cylinder | FlowNodeShape.LinedCylinder =>
+                let bodyWidth = max(width, 56.0)
+                let capHeight = 2.0 * flowchartCylinderCap(bodyWidth)
+                let rimHeight = if (let FlowNodeShape.LinedCylinder <- shape) { 8.0 } else { 0.0 }
+                Some((bodyWidth, height + capHeight + rimHeight))
+            case FlowNodeShape.Circle | FlowNodeShape.DoubleCircle =>
+                let labelDiagonal = sqrt(textWidth * textWidth + textHeight * textHeight)
+                let diameter = if (let FlowNodeShape.DoubleCircle <- shape) { max(labelDiagonal + 26.0, 54.0) } else {
+                    max(labelDiagonal + 16.0, 44.0)
+                }
+                Some((diameter, diameter))
+            case _ => None
+        }
+    }
+
+    private func nodeWidth(shape: FlowNodeShape, textWidth: Float64, labelHeight!: Float64 = 24.0): Float64 {
+        match (shape) {
+            case FlowNodeShape.Folder => return max(64.0, textWidth + 32.0)
+            case FlowNodeShape.Console | FlowNodeShape.Browser => return max(72.0, textWidth + 32.0)
+            case FlowNodeShape.Bucket => return textWidth + 52.0
+            case FlowNodeShape.Person => return max(56.0, textWidth + 32.0)
             case FlowNodeShape.Stadium => return max(62.0, textWidth + 28.0)
             case FlowNodeShape.Cylinder => return max(58.0, textWidth + 30.0)
             case FlowNodeShape.Datastore => return max(72.0, textWidth + 34.0)
             case FlowNodeShape.Subroutine => return max(74.0, textWidth + 37.0)
-            case FlowNodeShape.Diamond => return max(108.0, textWidth + 34.0)
+            case FlowNodeShape.Rectangle | FlowNodeShape.Rounded => return max(48.0, textWidth + 36.0)
+            case FlowNodeShape.Diamond => return textWidth + 16.0 + 1.6 * (labelHeight + 8.0)
             case FlowNodeShape.Hexagon => return max(84.0, textWidth + 46.0)
             case FlowNodeShape.LeanRight => return max(84.0, textWidth + 46.0)
             case FlowNodeShape.LeanLeft => return max(84.0, textWidth + 46.0)
@@ -690,10 +1061,13 @@ public class FlowchartLayout {
         }
     }
 
-    private func nodeHeight(shape: FlowNodeShape, labelLines: Int64): Float64 {
-        let labelHeight = Float64(max(1, labelLines)) * 24.0
+    private func nodeHeight(shape: FlowNodeShape, labelHeight: Float64): Float64 {
         match (shape) {
-            case FlowNodeShape.Diamond => return max(88.0, labelHeight + 48.0)
+            case FlowNodeShape.Folder => return labelHeight + 28.0
+            case FlowNodeShape.Bucket => return labelHeight + 30.0
+            case FlowNodeShape.Browser | FlowNodeShape.Console => return labelHeight + 32.0
+            case FlowNodeShape.Person => return labelHeight + 46.0
+            case FlowNodeShape.Rectangle | FlowNodeShape.Rounded => return labelHeight + 24.0
             case FlowNodeShape.Hexagon => return max(58.0, labelHeight + 30.0)
             case FlowNodeShape.LeanRight => return max(58.0, labelHeight + 30.0)
             case FlowNodeShape.LeanLeft => return max(58.0, labelHeight + 30.0)
@@ -706,6 +1080,7 @@ public class FlowchartLayout {
             case FlowNodeShape.Text => return max(24.0, labelHeight)
             case FlowNodeShape.Card => return max(54.0, labelHeight + 30.0)
             case FlowNodeShape.ShadedProcess => return max(54.0, labelHeight + 30.0)
+            case FlowNodeShape.Anchor => return 2.0
             case FlowNodeShape.SmallCircle => return 14.0
             case FlowNodeShape.FramedCircle => return 14.0
             case FlowNodeShape.FilledCircle => return 14.0
@@ -741,1036 +1116,63 @@ public class FlowchartLayout {
         }
     }
 
-    private func computeDagreRankSizes(
-        diagram: FlowchartDiagram,
-        indexes: HashMap<String, Int64>,
-        visualRanks: Array<Int64>,
-        nodeWidths: Array<Float64>,
-        nodeHeights: Array<Float64>,
-        maxRank: Int64,
-        horizontal: Bool
-    ): Array<Float64> {
-        let rankSizes = Array<Float64>(maxRank + 1, repeat: 0.0)
-        for (i in 0..diagram.nodes.size) {
-            let rank = visualRanks[i]
-            let size = if (horizontal) { nodeWidths[i] } else { nodeHeights[i] }
-            rankSizes[rank] = max(rankSizes[rank], size)
-        }
-        for (edge in diagram.edges) {
-            if (let Some(label) <- edge.label) {
-                if (let Some(sourceIndex) <- indexes.get(edge.source)) {
-                    if (let Some(targetIndex) <- indexes.get(edge.target)) {
-                        let sourceRank = visualRanks[sourceIndex]
-                        let targetRank = visualRanks[targetIndex]
-                        if (sourceRank == targetRank) {
-                            continue
-                        }
-                        let labelRank = (sourceRank + targetRank) / 2
-                        if (labelRank >= 0 && labelRank < rankSizes.size) {
-                            let size = if (horizontal) { edgeLabelWidth(diagram.source, label.start, label.end) } else { 24.0 }
-                            rankSizes[labelRank] = max(rankSizes[labelRank], size)
-                        }
-                    }
-                }
-            }
-        }
-        return rankSizes
-    }
-
-    private func computeRankHasRealNode(visualRanks: Array<Int64>, maxRank: Int64): Array<Bool> {
-        let values = Array<Bool>(maxRank + 1, repeat: false)
-        for (rank in visualRanks) {
-            values[rank] = true
-        }
-        return values
-    }
-
-    private func computeDagreRankOffsets(rankSizes: Array<Float64>, rankHasRealNode: Array<Bool>, margin: Float64): Array<Float64> {
-        let offsets = Array<Float64>(rankSizes.size, repeat: margin)
-        for (rank in 1..offsets.size) {
-            let rankSep = if (!rankHasRealNode[rank - 1] || !rankHasRealNode[rank]) { 32.0 } else { 50.0 }
-            offsets[rank] = offsets[rank - 1] + rankSizes[rank - 1] + rankSep
-        }
-        return offsets
-    }
-
-    private func edgeMinLen(diagram: FlowchartDiagram, source: String, target: String): Int64 {
-        for (edge in diagram.edges) {
-            if (edge.source == source && edge.target == target && edge.label.isSome()) {
-                return 2
-            }
-        }
-        for (edge in diagram.edges) {
-            if (edge.source == source && edge.label.isSome()) {
-                return 2
-            }
-        }
-        return 1
-    }
-
-    private func computeDagreCrossCenters(
-        diagram: FlowchartDiagram,
-        visualRanks: Array<Int64>,
-        slotHints: Array<Float64>,
-        minSlotHint: Float64,
-        nodeWidths: Array<Float64>,
-        nodeHeights: Array<Float64>,
-        horizontal: Bool,
-        margin: Float64
-    ): Array<Float64> {
-        let normalizedSlots = Array<Float64>(slotHints.size, { i => slotHints[i] - minSlotHint })
-        let templateRank = densestRank(visualRanks)
-        let templateIndexes = indexesForRank(visualRanks, templateRank)
-        sortIndexesByHint(templateIndexes, normalizedSlots)
-        let templateSlots = ArrayList<Float64>()
-        let templateCenters = ArrayList<Float64>()
-        var cursor = margin
-        for (idx in templateIndexes) {
-            let size = if (horizontal) { nodeHeights[idx] } else { nodeWidths[idx] }
-            templateSlots.add(normalizedSlots[idx])
-            templateCenters.add(cursor + size / 2.0)
-            cursor += size + 50.0
-        }
-        if (templateCenters.isEmpty()) {
-            return Array<Float64>(diagram.nodes.size, repeat: margin + 27.0)
-        }
-        return Array<Float64>(diagram.nodes.size, { i =>
-            centerForSlot(normalizedSlots[i], templateSlots, templateCenters)
-        })
-    }
-
-    private func densestRank(ranks: Array<Int64>): Int64 {
-        let seen = ArrayList<Int64>()
-        var bestRank: Int64 = 0
-        var bestCount: Int64 = 0
-        for (rank in ranks) {
-            if (containsInt64(seen, rank)) {
-                continue
-            }
-            seen.add(rank)
-            var count: Int64 = 0
-            for (candidate in ranks) {
-                if (candidate == rank) {
-                    count++
-                }
-            }
-            if (count > bestCount || (count == bestCount && rank > bestRank)) {
-                bestCount = count
-                bestRank = rank
-            }
-        }
-        return bestRank
-    }
-
-    private func indexesForRank(ranks: Array<Int64>, rank: Int64): ArrayList<Int64> {
-        let indexes = ArrayList<Int64>()
-        for (i in 0..ranks.size) {
-            if (ranks[i] == rank) {
-                indexes.add(i)
-            }
-        }
-        return indexes
-    }
-
-    private func sortIndexesByHint(indexes: ArrayList<Int64>, hints: Array<Float64>): Unit {
-        for (i in 0..indexes.size) {
-            var best = i
-            var j = i + 1
-            while (j < indexes.size) {
-                if (hints[indexes[j]] < hints[indexes[best]]) {
-                    best = j
-                }
-                j++
-            }
-            if (best != i) {
-                let temp = indexes[i]
-                indexes[i] = indexes[best]
-                indexes[best] = temp
-            }
-        }
-    }
-
-    private func centerForSlot(slot: Float64, templateSlots: ArrayList<Float64>, templateCenters: ArrayList<Float64>): Float64 {
-        if (templateSlots.size == 1) {
-            return templateCenters[0]
-        }
-        if (slot <= templateSlots[0]) {
-            return extrapolateSlot(slot, templateSlots[0], templateCenters[0], templateSlots[1], templateCenters[1])
-        }
-        var i: Int64 = 1
-        while (i < templateSlots.size) {
-            if (slot <= templateSlots[i]) {
-                return extrapolateSlot(slot, templateSlots[i - 1], templateCenters[i - 1], templateSlots[i], templateCenters[i])
-            }
-            i++
-        }
-        let last = templateSlots.size - 1
-        return extrapolateSlot(slot, templateSlots[last - 1], templateCenters[last - 1], templateSlots[last], templateCenters[last])
-    }
-
-    private func extrapolateSlot(slot: Float64, leftSlot: Float64, leftCenter: Float64, rightSlot: Float64, rightCenter: Float64): Float64 {
-        let deltaSlot = rightSlot - leftSlot
-        if (deltaSlot == 0.0) {
-            return leftCenter
-        }
-        return leftCenter + (slot - leftSlot) * (rightCenter - leftCenter) / deltaSlot
-    }
-
-    private func labelPositionForEdge(diagram: FlowchartDiagram, sourceId: String, targetId: String, positions: HashMap<String, LayoutNode>, horizontal: Bool): Array<?Float64> {
-        var hasLabel = false
-        for (edge in diagram.edges) {
-            if (edge.source == sourceId && edge.target == targetId && edge.label.isSome()) {
-                hasLabel = true
-                break
-            }
-        }
-        if (!hasLabel) {
-            return [None, None]
-        }
-        let source = positions.get(sourceId).getOrThrow()
-        let target = positions.get(targetId).getOrThrow()
-        if (horizontal) {
-            return [Some((centerX(source) + centerX(target)) / 2.0), Some(centerY(target))]
-        }
-        return [Some(centerX(target)), Some((centerY(source) + centerY(target)) / 2.0)]
-    }
-
-    private func resolveRankOverlaps(nodes: Array<LayoutNode>, ranks: Array<Int64>, horizontal: Bool, margin: Float64, gap: Float64): Unit {
-        let seenRanks = ArrayList<Int64>()
-        for (rank in ranks) {
-            if (!containsInt64(seenRanks, rank)) {
-                seenRanks.add(rank)
-            }
-        }
-        for (rank in seenRanks) {
-            let indexes = ArrayList<Int64>()
-            for (i in 0..ranks.size) {
-                if (ranks[i] == rank) {
-                    indexes.add(i)
-                }
-            }
-            sortLayoutIndexesBySlot(indexes, nodes, horizontal)
-            var nextStart = margin
-            for (idx in indexes) {
-                let node = nodes[idx]
-                if (horizontal) {
-                    let y = max(node.y, nextStart)
-                    nodes[idx] = LayoutNode(node.id, node.x, y, node.width, node.height)
-                    nextStart = y + node.height + gap
-                } else {
-                    let x = max(node.x, nextStart)
-                    nodes[idx] = LayoutNode(node.id, x, node.y, node.width, node.height)
-                    nextStart = x + node.width + gap
-                }
-            }
-        }
-    }
-
-    private func computeRankOffsets(
-        diagram: FlowchartDiagram,
-        indexes: HashMap<String, Int64>,
-        visualRanks: Array<Int64>,
-        nodeWidths: Array<Float64>,
-        nodeHeights: Array<Float64>,
-        maxRank: Int64,
-        horizontal: Bool
-    ): Array<Float64> {
-        let baseRankGap = 128.0
-        let offsets = Array<Float64>(maxRank + 1, { i => Float64(i) * baseRankGap })
-        var changed = true
-        while (changed) {
-            changed = false
-            for (rank in 1..offsets.size) {
-                let required = offsets[rank - 1] + baseRankGap
-                if (offsets[rank] < required) {
-                    offsets[rank] = required
-                    changed = true
-                }
-            }
-            for (edge in diagram.edges) {
-                if (edge.label.isNone()) {
-                    continue
-                }
-                if (let Some(sourceIndex) <- indexes.get(edge.source)) {
-                    if (let Some(targetIndex) <- indexes.get(edge.target)) {
-                        let sourceRank = visualRanks[sourceIndex]
-                        let targetRank = visualRanks[targetIndex]
-                        if (sourceRank == targetRank) {
-                            continue
-                        }
-                        let lowerRank = min(sourceRank, targetRank)
-                        let upperRank = max(sourceRank, targetRank)
-                        if (upperRank != lowerRank + 1) {
-                            continue
-                        }
-                        let lowerIndex = if (sourceRank < targetRank) { sourceIndex } else { targetIndex }
-                        let labelRange = edge.label.getOrThrow()
-                        let labelSpace = estimatedEdgeLabelWidth(diagram.source, labelRange.start, labelRange.end) + 16.0
-                        let nodeSpan = if (horizontal) { nodeWidths[lowerIndex] } else { nodeHeights[lowerIndex] }
-                        let required = offsets[lowerRank] + nodeSpan + labelSpace
-                        if (offsets[upperRank] < required) {
-                            offsets[upperRank] = required
-                            changed = true
-                        }
-                    }
-                }
-            }
-        }
-        return offsets
-    }
-
-    private func estimatedEdgeLabelWidth(source: String, start: Int64, end: Int64): Float64 {
-        return edgeLabelWidth(source, start, end)
-    }
-
-    private func edgeLabelWidth(source: String, start: Int64, end: Int64): Float64 {
-        return max(24.0, textMeasurer.measureText(source[start..end]) + 12.0)
-    }
-
-    private func sortLayoutIndexesBySlot(indexes: ArrayList<Int64>, nodes: Array<LayoutNode>, horizontal: Bool): Unit {
-        for (i in 0..indexes.size) {
-            var best = i
-            var j = i + 1
-            while (j < indexes.size) {
-                let current = nodes[indexes[j]]
-                let selected = nodes[indexes[best]]
-                let currentSlot = if (horizontal) { current.y } else { current.x }
-                let selectedSlot = if (horizontal) { selected.y } else { selected.x }
-                if (currentSlot < selectedSlot) {
-                    best = j
-                }
-                j++
-            }
-            if (best != i) {
-                let temp = indexes[i]
-                indexes[i] = indexes[best]
-                indexes[best] = temp
-            }
-        }
-    }
-
-    private func containsInt64(values: ArrayList<Int64>, value: Int64): Bool {
-        for (item in values) {
-            if (item == value) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private func centerX(node: LayoutNode): Float64 {
-        return node.x + node.width / 2.0
-    }
-
-    private func centerY(node: LayoutNode): Float64 {
-        return node.y + node.height / 2.0
-    }
-
-    private func boundaryPoint(shape: FlowNodeShape, node: LayoutNode, towardX: Float64, towardY: Float64): AnchorPoint {
-        let cx = centerX(node)
-        let cy = centerY(node)
-        let dx = towardX - cx
-        let dy = towardY - cy
-        if (dx == 0.0 && dy == 0.0) {
-            return AnchorPoint(cx, cy)
-        }
-        match (shape) {
-            case FlowNodeShape.Diamond =>
-                let diamond = [
-                    DagrePoint(node.width / 2.0, 0.0),
-                    DagrePoint(node.width, node.height / 2.0),
-                    DagrePoint(node.width / 2.0, node.height),
-                    DagrePoint(0.0, node.height / 2.0)
-                ]
-                let point = intersectPolygon(toDagreNode(node), diamond, DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Circle =>
-                let radius = max(node.width, node.height) / 2.0
-                let point = intersectEllipse(toDagreNode(node), radius, radius, DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Ellipse =>
-                let point = intersectEllipse(toDagreNode(node), node.width / 2.0, node.height / 2.0, DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.DoubleCircle | FlowNodeShape.SmallCircle | FlowNodeShape.FramedCircle | FlowNodeShape.FilledCircle | FlowNodeShape.CrossedCircle =>
-                let radius = max(node.width, node.height) / 2.0
-                let point = intersectEllipse(toDagreNode(node), radius, radius, DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Cylinder =>
-                let point = intersectCylinder(toDagreNode(node), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.LinedCylinder =>
-                let point = intersectCylinder(toDagreNode(node), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.HorizontalCylinder =>
-                return intersectHorizontalCylinder(node, towardX, towardY)
-            case FlowNodeShape.Hexagon =>
-                let point = intersectPolygon(toDagreNode(node), hexagonPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.LeanRight =>
-                let point = intersectPolygon(toDagreNode(node), leanRightPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.LeanLeft =>
-                let point = intersectPolygon(toDagreNode(node), leanLeftPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Trapezoid =>
-                let point = intersectPolygon(toDagreNode(node), trapezoidPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.InvTrapezoid =>
-                let point = intersectPolygon(toDagreNode(node), invTrapezoidPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Card =>
-                let point = intersectPolygon(toDagreNode(node), cardPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Document =>
-                let point = intersectPolygon(toDagreNode(node), documentPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.MultiProcess =>
-                let point = intersectPolygon(toDagreNode(node), multiProcessOuterPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Triangle =>
-                let point = intersectPolygon(toDagreNode(node), trianglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.SlopedRectangle =>
-                let point = intersectPolygon(toDagreNode(node), slopedRectanglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.TaggedProcess =>
-                let point = intersectPolygon(toDagreNode(node), taggedRectPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.TaggedDocument | FlowNodeShape.Flag =>
-                let point = intersectPolygon(toDagreNode(node), waveRectanglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.LinedDocument =>
-                let point = intersectPolygon(toDagreNode(node), waveRectanglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.MultiDocument =>
-                let point = intersectPolygon(toDagreNode(node), multiDocumentOuterPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Hourglass =>
-                let point = intersectPolygon(toDagreNode(node), hourglassPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.NotchedPentagon =>
-                let point = intersectPolygon(toDagreNode(node), notchedPentagonPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.FlippedTriangle =>
-                let point = intersectPolygon(toDagreNode(node), flippedTrianglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Delay =>
-                let point = intersectPolygon(toDagreNode(node), delayPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.CurvedTrapezoid =>
-                let point = intersectPolygon(toDagreNode(node), curvedTrapezoidPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.WindowPane =>
-                let point = intersectPolygon(toDagreNode(node), windowPaneOuterPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.LightningBolt =>
-                let point = intersectPolygon(toDagreNode(node), lightningBoltPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.BowTieRectangle =>
-                let point = intersectPolygon(toDagreNode(node), bowTieRectanglePoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.CurlyBraceLeft =>
-                let point = intersectPolygon(toDagreNode(node), curlyBraceLeftBounds(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.CurlyBraceRight =>
-                let point = intersectPolygon(toDagreNode(node), curlyBraceRightBounds(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.CurlyBraces =>
-                let point = intersectPolygon(toDagreNode(node), windowPaneOuterPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case FlowNodeShape.Odd =>
-                let point = intersectPolygon(toDagreNode(node), oddPoints(node.width, node.height), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-            case _ =>
-                let point = intersectRect(toDagreNode(node), DagrePoint(towardX, towardY))
-                return AnchorPoint(point.x, point.y)
-        }
-    }
-
-    private func hexagonPoints(width: Float64, height: Float64): Array<DagrePoint> {
+    private func hexagonPoints(width: Float64, height: Float64): Array<GraphPoint> {
         let m = height / 4.0
         return [
-            DagrePoint(m, 0.0),
-            DagrePoint(width - m, 0.0),
-            DagrePoint(width, height / 2.0),
-            DagrePoint(width - m, height),
-            DagrePoint(m, height),
-            DagrePoint(0.0, height / 2.0)
+            GraphPoint(m, 0.0),
+            GraphPoint(width - m, 0.0),
+            GraphPoint(width, height / 2.0),
+            GraphPoint(width - m, height),
+            GraphPoint(m, height),
+            GraphPoint(0.0, height / 2.0)
         ]
     }
 
-    private func leanRightPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint((2.0 * height) / 6.0, 0.0),
-            DagrePoint(width + height / 6.0, 0.0),
-            DagrePoint(width - (2.0 * height) / 6.0, height),
-            DagrePoint(0.0 - height / 6.0, height)
-        ]
-    }
-
-    private func leanLeftPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0 - (2.0 * height) / 6.0, 0.0),
-            DagrePoint(width - height / 6.0, 0.0),
-            DagrePoint(width + (2.0 * height) / 6.0, height),
-            DagrePoint(height / 6.0, height)
-        ]
-    }
-
-    private func trapezoidPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0 - (2.0 * height) / 6.0, 0.0),
-            DagrePoint(width + (2.0 * height) / 6.0, 0.0),
-            DagrePoint(width - height / 6.0, height),
-            DagrePoint(height / 6.0, height)
-        ]
-    }
-
-    private func invTrapezoidPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(height / 6.0, 0.0),
-            DagrePoint(width - height / 6.0, 0.0),
-            DagrePoint(width + (2.0 * height) / 6.0, height),
-            DagrePoint(0.0 - (2.0 * height) / 6.0, height)
-        ]
-    }
-
-    private func cardPoints(width: Float64, height: Float64): Array<DagrePoint> {
+    private func cardPoints(width: Float64, height: Float64): Array<GraphPoint> {
         let notch = 12.0
         return [
-            DagrePoint(notch, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height),
-            DagrePoint(0.0, height),
-            DagrePoint(0.0, notch)
+            GraphPoint(notch, 0.0),
+            GraphPoint(width, 0.0),
+            GraphPoint(width, height),
+            GraphPoint(0.0, height),
+            GraphPoint(0.0, notch)
         ]
     }
 
-    private func documentPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let wave = height / 8.0
+    private func trianglePoints(width: Float64, height: Float64): Array<GraphPoint> {
         return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height - wave),
-            DagrePoint(width * 0.75, height),
-            DagrePoint(width * 0.5, height - wave),
-            DagrePoint(width * 0.25, height - (wave * 2.0)),
-            DagrePoint(0.0, height - wave)
+            GraphPoint(0.0, height),
+            GraphPoint(width, height),
+            GraphPoint(width / 2.0, 0.0)
         ]
     }
 
-    private func multiProcessOuterPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let offset = 5.0
+    private func notchedPentagonPoints(width: Float64, height: Float64): Array<GraphPoint> {
         return [
-            DagrePoint(0.0, offset),
-            DagrePoint(0.0, height),
-            DagrePoint(width - offset, height),
-            DagrePoint(width - offset, height - offset),
-            DagrePoint(width, height - offset),
-            DagrePoint(width, 0.0),
-            DagrePoint(offset, 0.0),
-            DagrePoint(offset, offset)
+            GraphPoint(width * 0.1, 0.0),
+            GraphPoint(width * 0.9, 0.0),
+            GraphPoint(width, height * 0.2),
+            GraphPoint(width, height),
+            GraphPoint(0.0, height),
+            GraphPoint(0.0, height * 0.2)
         ]
     }
 
-    private func trianglePoints(width: Float64, height: Float64): Array<DagrePoint> {
+    private func flippedTrianglePoints(width: Float64, height: Float64): Array<GraphPoint> {
         return [
-            DagrePoint(0.0, height),
-            DagrePoint(width, height),
-            DagrePoint(width / 2.0, 0.0)
+            GraphPoint(0.0, 0.0),
+            GraphPoint(width, 0.0),
+            GraphPoint(width / 2.0, height)
         ]
     }
 
-    private func slopedRectanglePoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let h = height / 1.5
+    private func oddPoints(width: Float64, height: Float64): Array<GraphPoint> {
         return [
-            DagrePoint(0.0, h / 2.0),
-            DagrePoint(0.0, h + h / 2.0),
-            DagrePoint(width, h + h / 2.0),
-            DagrePoint(width, 0.0)
+            GraphPoint(0.0, 0.0),
+            GraphPoint(width, 0.0),
+            GraphPoint(width, height),
+            GraphPoint(0.0, height),
+            GraphPoint(width * 0.18, height / 2.0)
         ]
-    }
-
-    private func taggedRectPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let tag = height * 0.2
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height),
-            DagrePoint(0.0, height)
-        ]
-    }
-
-    private func waveRectanglePoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let wave = height / 8.0
-        return [
-            DagrePoint(0.0, wave),
-            DagrePoint(width * 0.25, 0.0),
-            DagrePoint(width * 0.5, wave),
-            DagrePoint(width * 0.75, wave * 2.0),
-            DagrePoint(width, wave),
-            DagrePoint(width, height - wave),
-            DagrePoint(width * 0.75, height),
-            DagrePoint(width * 0.5, height - wave),
-            DagrePoint(width * 0.25, height - (wave * 2.0)),
-            DagrePoint(0.0, height - wave)
-        ]
-    }
-
-    private func hourglassPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(0.0, height),
-            DagrePoint(width, height)
-        ]
-    }
-
-    private func notchedPentagonPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(width * 0.1, 0.0),
-            DagrePoint(width * 0.9, 0.0),
-            DagrePoint(width, height * 0.2),
-            DagrePoint(width, height),
-            DagrePoint(0.0, height),
-            DagrePoint(0.0, height * 0.2)
-        ]
-    }
-
-    private func flippedTrianglePoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width / 2.0, height)
-        ]
-    }
-
-    private func delayPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let radius = height / 2.0
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width - radius, 0.0),
-            DagrePoint(width, radius),
-            DagrePoint(width - radius, height),
-            DagrePoint(0.0, height)
-        ]
-    }
-
-    private func curvedTrapezoidPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let radius = height / 2.0
-        let rw = width - radius
-        let tw = height / 4.0
-        return [
-            DagrePoint(rw, 0.0),
-            DagrePoint(tw, 0.0),
-            DagrePoint(0.0, height / 2.0),
-            DagrePoint(tw, height),
-            DagrePoint(rw, height),
-            DagrePoint(width, height * 0.75),
-            DagrePoint(width, height * 0.25)
-        ]
-    }
-
-    private func windowPaneOuterPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height),
-            DagrePoint(0.0, height)
-        ]
-    }
-
-    private func multiDocumentOuterPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let offset = 10.0
-        let base = waveRectanglePoints(width - offset, height - offset)
-        let out = ArrayList<DagrePoint>()
-        for (point in base) {
-            out.add(DagrePoint(point.x, point.y + offset))
-        }
-        out.add(DagrePoint(width - offset, height - offset))
-        out.add(DagrePoint(width, height - offset))
-        out.add(DagrePoint(width, 0.0))
-        out.add(DagrePoint(offset, 0.0))
-        return out.toArray()
-    }
-
-    private func intersectHorizontalCylinder(node: LayoutNode, towardX: Float64, towardY: Float64): AnchorPoint {
-        let dagreNode = toDagreNode(node)
-        let rectPoint = intersectRect(dagreNode, DagrePoint(towardX, towardY))
-        let ry = node.height / 2.0
-        let rx = ry / (2.5 + node.height / 50.0)
-        let cy = centerY(node)
-        let y = rectPoint.y - cy
-        if (ry != 0.0 && (absFloat(y) < node.height / 2.0 || (absFloat(y) == node.height / 2.0 && absFloat(rectPoint.x - centerX(node)) > node.width / 2.0 - rx))) {
-            var x = rx * rx * (1.0 - (y * y) / (ry * ry))
-            if (x > 0.0) {
-                x = sqrtFloat(x)
-            }
-            x = rx - x
-            if (towardX - centerX(node) > 0.0) {
-                x = -x
-            }
-            return AnchorPoint(rectPoint.x + x, rectPoint.y)
-        }
-        return AnchorPoint(rectPoint.x, rectPoint.y)
-    }
-
-    private func lightningBoltPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let h = height / 2.0
-        let gap = 7.0
-        return [
-            DagrePoint(width, 0.0),
-            DagrePoint(0.0, h + gap / 2.0),
-            DagrePoint(width - 2.0 * gap, h + gap / 2.0),
-            DagrePoint(0.0, 2.0 * h),
-            DagrePoint(width, h - gap / 2.0),
-            DagrePoint(2.0 * gap, h - gap / 2.0)
-        ]
-    }
-
-    private func bowTieRectanglePoints(width: Float64, height: Float64): Array<DagrePoint> {
-        let inset = min(width * 0.12, height * 0.24)
-        return [
-            DagrePoint(inset, 0.0),
-            DagrePoint(width - inset, 0.0),
-            DagrePoint(width, height * 0.25),
-            DagrePoint(width, height * 0.75),
-            DagrePoint(width - inset, height),
-            DagrePoint(inset, height),
-            DagrePoint(0.0, height * 0.75),
-            DagrePoint(0.0, height * 0.25)
-        ]
-    }
-
-    private func curlyBraceLeftBounds(width: Float64, height: Float64): Array<DagrePoint> {
-        let radius = max(5.0, height * 0.1)
-        return [
-            DagrePoint(radius, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height),
-            DagrePoint(radius, height),
-            DagrePoint(0.0, height / 2.0)
-        ]
-    }
-
-    private func curlyBraceRightBounds(width: Float64, height: Float64): Array<DagrePoint> {
-        let radius = max(5.0, height * 0.1)
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width - radius, 0.0),
-            DagrePoint(width, height / 2.0),
-            DagrePoint(width - radius, height),
-            DagrePoint(0.0, height)
-        ]
-    }
-
-    private func oddPoints(width: Float64, height: Float64): Array<DagrePoint> {
-        return [
-            DagrePoint(0.0, 0.0),
-            DagrePoint(width, 0.0),
-            DagrePoint(width, height),
-            DagrePoint(0.0, height),
-            DagrePoint(width * 0.18, height / 2.0)
-        ]
-    }
-
-    private func sqrtFloat(value: Float64): Float64 {
-        var x = if (value > 1.0) { value } else { 1.0 }
-        var i: Int64 = 0
-        while (i < 12) {
-            x = (x + value / x) / 2.0
-            i++
-        }
-        return x
-    }
-
-    private func toDagreNode(node: LayoutNode): DagreNode {
-        return DagreNode(node.id, x: Some(centerX(node)), y: Some(centerY(node)), width: Some(node.width), height: Some(node.height))
-    }
-
-    private func absFloat(value: Float64): Float64 {
-        if (value < 0.0) {
-            return -value
-        }
-        return value
-    }
-
-    private func computeSlotHints(diagram: FlowchartDiagram, ranks: Array<Int64>): Array<Float64> {
-        let indexes = HashMap<String, Int64>()
-        for (i in 0..diagram.nodes.size) {
-            indexes[diagram.nodes[i].id] = i
-        }
-        let hints = Array<Float64>(diagram.nodes.size, repeat: 0.0)
-        let counts = Array<Int64>(diagram.nodes.size, repeat: 0)
-        for (i in 0..diagram.nodes.size) {
-            if (ranks[i] == 0) {
-                hints[i] = Float64(i)
-                counts[i] = 1
-            }
-        }
-
-        var maxRank: Int64 = 0
-        for (rank in ranks) {
-            maxRank = max(maxRank, rank)
-        }
-
-        for (rank in 0..(maxRank + 1)) {
-            for (sourceIndex in 0..diagram.nodes.size) {
-                if (ranks[sourceIndex] != rank || counts[sourceIndex] == 0) {
-                    continue
-                }
-                let outgoing = forwardOutgoingIndexes(diagram, indexes, ranks, sourceIndex)
-                for (j in 0..outgoing.size) {
-                    let targetIndex = outgoing[j]
-                    let offset = if (outgoing.size == 1) {
-                        0.0
-                    } else if (hints[sourceIndex] < 0.0) {
-                        Float64(j)
-                    } else {
-                        Float64(j) - (Float64(outgoing.size - 1) / 2.0)
-                    }
-                    hints[targetIndex] = hints[targetIndex] + hints[sourceIndex] + offset
-                    counts[targetIndex] = counts[targetIndex] + 1
-                }
-            }
-            for (i in 0..diagram.nodes.size) {
-                if (counts[i] > 1 && ranks[i] == rank + 1) {
-                    hints[i] = hints[i] / Float64(counts[i])
-                    counts[i] = 1
-                }
-            }
-        }
-        refineParentHints(diagram, indexes, ranks, hints)
-        return hints
-    }
-
-    private func computeDagreSlotHints(diagram: FlowchartDiagram, edges: Array<DagreEdge>, ranks: Array<Int64>): Array<Float64> {
-        let indexes = HashMap<String, Int64>()
-        for (i in 0..diagram.nodes.size) {
-            indexes[diagram.nodes[i].id] = i
-        }
-        let hints = Array<Float64>(diagram.nodes.size, repeat: 0.0)
-        let counts = Array<Int64>(diagram.nodes.size, repeat: 0)
-        for (i in 0..diagram.nodes.size) {
-            if (ranks[i] == 0) {
-                hints[i] = Float64(i)
-                counts[i] = 1
-            }
-        }
-
-        var maxRank: Int64 = 0
-        for (rank in ranks) {
-            maxRank = max(maxRank, rank)
-        }
-
-        for (rank in 0..(maxRank + 1)) {
-            for (sourceIndex in 0..diagram.nodes.size) {
-                if (ranks[sourceIndex] != rank || counts[sourceIndex] == 0) {
-                    continue
-                }
-                let outgoing = forwardDagreOutgoingIndexes(diagram, edges, indexes, ranks, sourceIndex)
-                for (j in 0..outgoing.size) {
-                    let targetIndex = outgoing[j]
-                    let offset = if (outgoing.size == 1) {
-                        0.0
-                    } else if (hints[sourceIndex] < 0.0) {
-                        Float64(j)
-                    } else {
-                        Float64(j) - (Float64(outgoing.size - 1) / 2.0)
-                    }
-                    hints[targetIndex] = hints[targetIndex] + hints[sourceIndex] + offset
-                    counts[targetIndex] = counts[targetIndex] + 1
-                }
-            }
-            for (i in 0..diagram.nodes.size) {
-                if (counts[i] > 1 && ranks[i] == rank + 1) {
-                    hints[i] = hints[i] / Float64(counts[i])
-                    counts[i] = 1
-                }
-            }
-        }
-        refineDagreParentHints(diagram, edges, indexes, ranks, hints)
-        return hints
-    }
-
-    private func refineDagreParentHints(diagram: FlowchartDiagram, edges: Array<DagreEdge>, indexes: HashMap<String, Int64>, ranks: Array<Int64>, hints: Array<Float64>): Unit {
-        var maxRank: Int64 = 0
-        for (rank in ranks) {
-            maxRank = max(maxRank, rank)
-        }
-        for (rankOffset in 0..(maxRank + 1)) {
-            let rank = maxRank - rankOffset
-            for (sourceIndex in 0..diagram.nodes.size) {
-                if (ranks[sourceIndex] != rank) {
-                    continue
-                }
-                let outgoing = forwardDagreOutgoingIndexes(diagram, edges, indexes, ranks, sourceIndex)
-                if (outgoing.isEmpty()) {
-                    continue
-                }
-                if (outgoing.size == 1) {
-                    if (incomingDagreCount(edges, diagram.nodes[outgoing[0]].id) <= 1) {
-                        hints[sourceIndex] = hints[outgoing[0]]
-                    }
-                    continue
-                }
-                var sumTargetHint = 0.0
-                for (targetIndex in outgoing) {
-                    sumTargetHint += hints[targetIndex]
-                }
-                hints[sourceIndex] = sumTargetHint / Float64(outgoing.size)
-            }
-        }
-    }
-
-    private func forwardDagreOutgoingIndexes(diagram: FlowchartDiagram, edges: Array<DagreEdge>, indexes: HashMap<String, Int64>, ranks: Array<Int64>, sourceIndex: Int64): Array<Int64> {
-        let out = ArrayList<Int64>()
-        let sourceId = diagram.nodes[sourceIndex].id
-        for (edge in edges) {
-            if (edge.start != sourceId || edge.start == edge.end) {
-                continue
-            }
-            if (isReverseOfDoubleEndedEdge(diagram, edge.start, edge.end)) {
-                continue
-            }
-            if (let Some(targetIndex) <- indexes.get(edge.end)) {
-                if (ranks[targetIndex] > ranks[sourceIndex]) {
-                    out.add(targetIndex)
-                }
-            }
-        }
-        return out.toArray()
-    }
-
-    private func incomingDagreCount(edges: Array<DagreEdge>, nodeId: String): Int64 {
-        var count: Int64 = 0
-        for (edge in edges) {
-            if (edge.end == nodeId && edge.start != edge.end) {
-                count++
-            }
-        }
-        return count
-    }
-
-    private func refineParentHints(diagram: FlowchartDiagram, indexes: HashMap<String, Int64>, ranks: Array<Int64>, hints: Array<Float64>): Unit {
-        var maxRank: Int64 = 0
-        for (rank in ranks) {
-            maxRank = max(maxRank, rank)
-        }
-        for (rankOffset in 0..(maxRank + 1)) {
-            let rank = maxRank - rankOffset
-            for (sourceIndex in 0..diagram.nodes.size) {
-                if (ranks[sourceIndex] != rank) {
-                    continue
-                }
-                let outgoing = forwardOutgoingIndexes(diagram, indexes, ranks, sourceIndex)
-                if (outgoing.isEmpty()) {
-                    continue
-                }
-                if (outgoing.size == 1) {
-                    hints[sourceIndex] = hints[outgoing[0]]
-                    continue
-                }
-                var hasLongEdge = false
-                var maxTargetHint = hints[outgoing[0]]
-                for (targetIndex in outgoing) {
-                    if (ranks[targetIndex] > ranks[sourceIndex] + 1) {
-                        hasLongEdge = true
-                    }
-                    maxTargetHint = max(maxTargetHint, hints[targetIndex])
-                }
-                if (hasLongEdge) {
-                    hints[sourceIndex] = maxTargetHint
-                }
-            }
-        }
-    }
-
-    private func forwardOutgoingIndexes(diagram: FlowchartDiagram, indexes: HashMap<String, Int64>, ranks: Array<Int64>, sourceIndex: Int64): Array<Int64> {
-        let out = ArrayList<Int64>()
-        let sourceId = diagram.nodes[sourceIndex].id
-        for (edge in diagram.edges) {
-            if (edge.source != sourceId) {
-                continue
-            }
-            if (isReverseOfDoubleEndedEdge(diagram, edge.source, edge.target)) {
-                continue
-            }
-            if (let Some(targetIndex) <- indexes.get(edge.target)) {
-                if (ranks[targetIndex] > ranks[sourceIndex]) {
-                    out.add(targetIndex)
-                }
-            }
-        }
-        return out.toArray()
-    }
-
-    private func isReverseOfDoubleEndedEdge(diagram: FlowchartDiagram, source: String, target: String): Bool {
-        for (edge in diagram.edges) {
-            if (edge.source == target && edge.target == source && hasStartMarker(edge.markerStart)) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private func hasStartMarker(marker: FlowEdgeMarker): Bool {
-        match (marker) {
-            case FlowEdgeMarker.None => return false
-            case _ => return true
-        }
-    }
-
-    private func isHorizontal(direction: FlowDirection): Bool {
-        match (direction) {
-            case FlowDirection.LR => return true
-            case FlowDirection.RL => return true
-            case _ => return false
-        }
-    }
-
-    private func isReverse(direction: FlowDirection): Bool {
-        match (direction) {
-            case FlowDirection.RL => return true
-            case FlowDirection.BT => return true
-            case _ => return false
-        }
-    }
-
-    private func directionName(direction: FlowDirection): String {
-        match (direction) {
-            case FlowDirection.TD => return "TD"
-            case FlowDirection.TB => return "TB"
-            case FlowDirection.BT => return "BT"
-            case FlowDirection.LR => return "LR"
-            case FlowDirection.RL => return "RL"
-        }
-    }
-
-    private func nodeLabelVisualWidth(source: String, start: Int64, end: Int64, labelText: ?String): Float64 {
-        if (let Some(text) <- labelText) {
-            var longest = 0.0
-            var lineStart: Int64 = 0
-            var i: Int64 = 0
-            while (i < text.size) {
-                if (text[i] == b'\n' || text[i] == b'\r') {
-                    longest = max(longest, textMeasurer.measureText(text[lineStart..i]))
-                    if (text[i] == b'\r' && i + 1 < text.size && text[i + 1] == b'\n') {
-                        i++
-                    }
-                    lineStart = i + 1
-                }
-                i++
-            }
-            return max(longest, textMeasurer.measureText(text[lineStart..text.size]))
-        }
-        return textMeasurer.measureText(source[start..end])
-    }
-
-    private func countNodeLabelLines(source: String, start: Int64, end: Int64, labelText: ?String): Int64 {
-        if (let Some(text) <- labelText) {
-            return textMeasurer.countLines(text)
-        }
-        return 1
     }
 }

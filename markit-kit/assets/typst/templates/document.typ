@@ -1,6 +1,11 @@
+#let markit-mermaid-image(path, max-height) = layout(size => {
+  let natural = measure(image(path))
+  image(path, width: calc.min(size.width, max-height * (natural.width / natural.height)))
+})
 #set document(title: [{{ESCAPED_TITLE}}])
 #set page(
-  margin: (left: 2cm, right: 1.5cm, top: 2cm, bottom: 2cm){{PAGE_NUMBER_CONFIG}}
+  width: {{PAGE_WIDTH_MM}}mm, height: {{PAGE_HEIGHT_MM}}mm,
+  margin: (left: {{LEFT_MARGIN_MM}}mm, right: {{RIGHT_MARGIN_MM}}mm, top: 2cm, bottom: 2cm){{PAGE_NUMBER_CONFIG}}
 )
 #set text(font: {{BODY_FONTS}}, size: 11pt, fill: rgb("#111827"){{TEXT_LANG_CONFIG}})
 {{PARAGRAPH_STYLE_CONFIG}}{{HEADING_STYLE_CONFIG}}#set list(indent: 2em)

@@ -1,63 +1,37 @@
 package mermaid4cj.svg
 
+import mermaid4cj.svg.xml.appendEscapedXml
+
+internal func svgRootLink(href: String): String {
+    let lower = href.toAsciiLower()
+    let start = if (lower.startsWith("https://")) { 8 } else if (lower.startsWith("http://")) { 7 } else { 0 }
+    if (start > 0 && href.size > start) {
+        let authority = href[start..]
+        if (!authority.contains("/") && !authority.contains("\\") && !authority.contains("?") && !authority.contains("#")) {
+            return href + "/"
+        }
+    }
+    return href
+}
+
 public class SvgEscaper {
     public static func appendText(out: StringBuilder, text: String): Unit {
-        appendTextRange(out, text, 0, text.size)
+        appendEscapedXml(out, text, false)
     }
-
     public static func appendTextRange(out: StringBuilder, source: String, start: Int64, end: Int64): Unit {
-        var segmentStart = start
-        for (i in start..end) {
-            let replacement = textReplacement(source[i])
-            if (replacement.isEmpty()) {
-                continue
-            }
-            out.append(source[segmentStart..i])
-            out.append(replacement)
-            segmentStart = i + 1
-        }
-        out.append(source[segmentStart..end])
+        appendEscapedXml(out, source[start..end], false)
     }
-
     public static func appendAttribute(out: StringBuilder, text: String): Unit {
-        var segmentStart: Int64 = 0
-        for (i in 0..text.size) {
-            let replacement = attributeReplacement(text[i])
-            if (replacement.isEmpty()) {
-                continue
-            }
-            out.append(text[segmentStart..i])
-            out.append(replacement)
-            segmentStart = i + 1
-        }
-        out.append(text[segmentStart..text.size])
+        appendEscapedXml(out, text, true)
     }
-
     public static func text(text: String): String {
-        let out = StringBuilder(text.size)
-        appendText(out, text)
+        let out = StringBuilder(max(1, text.size));
+        appendText(out, text);
         return out.toString()
     }
-
     public static func attribute(text: String): String {
-        let out = StringBuilder(text.size)
-        appendAttribute(out, text)
+        let out = StringBuilder(max(1, text.size));
+        appendAttribute(out, text);
         return out.toString()
-    }
-
-    private static func textReplacement(ch: Byte): String {
-        if (ch == b'&') { return "&amp;" }
-        if (ch == b'<') { return "&lt;" }
-        if (ch == b'>') { return "&gt;" }
-        return ""
-    }
-
-    private static func attributeReplacement(ch: Byte): String {
-        if (ch == b'&') { return "&amp;" }
-        if (ch == b'<') { return "&lt;" }
-        if (ch == b'>') { return "&gt;" }
-        if (ch == b'"') { return "&quot;" }
-        if (ch == b'\'') { return "&#39;" }
-        return ""
     }
 }

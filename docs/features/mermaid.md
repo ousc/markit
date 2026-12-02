@@ -1,7 +1,7 @@
 <a id="mermaid"></a>
 # Mermaid 图表
 
-Markit 的 Mermaid 图表由 `mermaid4cj` 提供。它在构建阶段把 Markdown 中的 Mermaid 代码块渲染为静态 SVG，生成的网站不需要加载 Mermaid JS；PDF/Typst 输出也可以直接引用 SVG 资产。主题颜色按 Mermaid 官方 default/dark 主题语义输出，网站模式下可以同时生成浅色和暗色 SVG。
+Markit 的 Mermaid 图表由 `mermaid4cj` 提供。它在构建阶段把 Markdown 中的 Mermaid 代码块渲染为静态 SVG，生成的网站不需要加载 Mermaid JS；PDF/Typst 输出也可以直接引用 SVG 资产。网站使用一份内联 SVG，通过 CSS 颜色变量切换明暗或自定义配色；文件导出使用已解析的固定颜色。
 
 ## 引入 mermaid4cj
 
@@ -152,41 +152,54 @@ stateDiagram-v2
 
 ## 支持的图表
 
-| 图表 | 状态 | 说明 |
-| --- | --- | --- |
-| `flowchart` / `graph` | 主力可用 | 支持常见节点、边、子图、class/style 和 Dagre 布局 |
-| `sequenceDiagram` | 主力可用 | 支持 participant、alias、activation、note、alt/else/loop 等常见语法 |
-| `classDiagram` | 主力可用 | 支持 class、成员、泛型、annotation、namespace 和常见关系 |
-| `erDiagram` | 主力可用 | 支持 crow's foot cardinality、实体、属性和关系标签 |
-| `gantt` | 主力可用 | 支持 title、section、任务元数据、依赖和基础时间轴 |
-| `pie` | 常用子集 | 支持 title、showData、百分比和 legend |
-| `mindmap` | 常用子集 | 支持缩进树和常见节点形状 |
-| `stateDiagram` | 常用子集 | 支持基础 state、transition 和 composite state |
+当前仓库版本可在 Markdown 中渲染 33 种图表。上面的八个示例展示了常用写法。完整的[图表声明列表](../../mermaid4cj/README.md#support-matrix)列出了其余图种，包括架构图、泳道图、桑基图、雷达图和事件建模图。部分声明需要保留 `-beta` 后缀，例如泳道图使用 `swimlane-beta LR`。
+
+下载 [Mermaid.js 离线对照画廊](../../mermaid4cj/mermaid4cj-gallery.html)后，可按图种或输入搜索 4,340 个用例，查看同一份源码在两个渲染器中的结果。
 
 不支持的 Mermaid 类型会输出稳定的错误 SVG 和诊断信息，避免构建时静默生成错误图。
 
 ## 主题输出
 
-网站输出可以生成浅色和暗色两份 SVG，并通过页面主题切换显示。站点主题为浅色时显示 default 主题 SVG；站点主题为暗色，或主题模式为 `auto` 且系统偏好为暗色时，显示 dark 主题 SVG。dark 主题图表会使用深色背景，这是 Mermaid 官方暗色主题的表现方式。
+网站输出一份内联 SVG，颜色通过 `--mmd-*` CSS 变量从宿主页继承。Arctic 主题在页面明暗模式之间切换这些变量；SVG 节点和布局保持原样，无需浏览器端重新渲染。
 
 ```html
-<div class="mk-mermaid-container" data-mermaid4cj="native" data-mermaid4cj-theme="dual">
-  <div class="mk-mermaid-diagram mk-mermaid-theme-light">...</div>
-  <div class="mk-mermaid-diagram mk-mermaid-theme-dark">...</div>
+<div class="mk-mermaid-container" data-mermaid4cj="native" data-mermaid4cj-theme="css">
+  <div class="mk-mermaid-diagram mk-mermaid-theme-css"><svg>...</svg></div>
 </div>
 ```
 
-PDF/Typst 输出通常生成单主题 SVG 文件，由 Typst 直接引用。
+可以在文档或图表容器上定义 `--mmd-surface`、`--mmd-border`、`--mmd-fg`、`--mmd-line` 和 `--mmd-series-1` 至 `--mmd-series-8` 等变量来设置配色。源码中显式声明的 `style` / `classDef` 颜色保持不变。
+
+PDF/Typst 输出使用已解析为固定颜色的单主题 SVG 文件，由 Typst 直接引用。完整主题 API 和变量表见 [mermaid4cj README](../../mermaid4cj/README.md#css-color-themes)。
 
 ## Cangjie API
 
+网站 HTML 使用 `renderMarkitHtml`：
+
 ```cangjie
-import mermaid4cj.{MermaidRenderer, MermaidRenderOptions, MermaidTheme}
+import mermaid4cj.{MermaidRenderer, MermaidHtmlOptions}
+
+let result = MermaidRenderer().renderMarkitHtml(
+    source,
+    options: MermaidHtmlOptions(
+        classPrefix: "mk-mermaid",
+        idPrefix: "page-1-mermaid-0"
+    )
+)
+
+if (result.supported) {
+    println(result.html)
+}
+```
+
+独立宿主页可使用 `MermaidRenderer.markitThemeCss()` 提供的 CSS 变量配色。独立 SVG 使用 `renderSvg`：
+
+```cangjie
+import mermaid4cj.{MermaidRenderer, MermaidRenderOptions, ThemeTokens}
 
 let result = MermaidRenderer().renderSvg(
     "flowchart TD\nA[Start] --> B[Done]",
     options: MermaidRenderOptions(
-        theme: MermaidTheme.Default,
         classPrefix: "mk-mermaid",
         idPrefix: "page-1-mermaid-0"
     )
@@ -197,4 +210,4 @@ if (result.supported) {
 }
 ```
 
-同一份源码需要输出浅色、暗色或 PDF 资产时，可以先 parse 再多次 render，减少重复扫描。
+同一份源码需要生成多个独立 SVG 或 PDF 资产时，可以先 parse 再多次 render，减少重复扫描。

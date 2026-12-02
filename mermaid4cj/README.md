@@ -4,7 +4,7 @@
 
 它在 Markdown 编译阶段把支持的 Mermaid 图表渲染成静态 SVG。网站页面不需要加载 Mermaid JS；PDF/Typst 输出也可以直接引用生成好的 SVG 资产。
 
-当前目标不是完整复制 Mermaid 的全部图表生态，而是覆盖 Markit 文档中最常用的图表类型，并在不支持的语法边界上给出确定的诊断和错误 SVG，避免静默渲染成错误结果。
+当前分支支持 33 种图表。各图声明见[支持列表](#support-matrix)，逐例输出见 [Mermaid.js 离线对照画廊](mermaid4cj-gallery.html)。
 
 ## Public API
 
@@ -15,23 +15,21 @@ import mermaid4cj.{
     MermaidRenderer,
     MermaidRenderOptions,
     MermaidHtmlOptions,
-    MermaidHtmlThemeMode,
-    MermaidTheme
+    ThemeTokens
 }
 ```
 
 ### SVG string
 
-用于直接获取 SVG 字符串，适合 HTML 内联或调用方自行管理写入。
+用于获取独立 SVG 字符串，由调用方管理保存或后续处理。
 
 ```cangjie
 let result = MermaidRenderer().renderSvg(
     "flowchart TD\nA[Start] --> B[Done]",
     options: MermaidRenderOptions(
-        theme: MermaidTheme.Default,
         classPrefix: "mk-mermaid",
         idPrefix: "page-1-mermaid-0",
-        title: Some("Build flow")
+        title: "Build flow"
     )
 )
 
@@ -50,15 +48,15 @@ let parsed = renderer.parseFlowchart(source)
 
 let light = renderer.renderFlowchartSvg(
     parsed,
-    options: MermaidRenderOptions(theme: MermaidTheme.Default, idPrefix: "diagram-light")
+    options: MermaidRenderOptions(idPrefix: "diagram-light")
 )
 let dark = renderer.renderFlowchartSvg(
     parsed,
-    options: MermaidRenderOptions(theme: MermaidTheme.Dark, idPrefix: "diagram-dark")
+    options: MermaidRenderOptions(tokens: ThemeTokens(surface: "#374151", foreground: "#f9fafb"), idPrefix: "diagram-dark")
 )
 ```
 
-`MermaidRenderer` uses a shared bounded `MermaidRenderCache` by default. The cache reuses prepared diagrams for matching source and stores SVG or HTML for matching cacheable output options. Pass `cache: Some(cache)` to use a caller-owned cache.
+`MermaidRenderer` uses a shared bounded `MermaidRenderCache` by default. The cache reuses prepared diagrams for matching source and stores SVG or HTML for matching cacheable output options. Pass `cache: cache` to use a caller-owned cache.
 
 `renderSvgIfCurrent` and `renderMarkitHtmlIfCurrent` check the caller's predicate before and after rendering. They return `None` when the request is obsolete. A change to the diagram source prepares a new diagram.
 
@@ -75,113 +73,103 @@ MermaidRenderer().renderSvgToStream(source, out)
 用于 `markit-cli` 生成 Typst/PDF 资产，父目录会自动创建。
 
 ```cangjie
-let result = MermaidRenderer().renderSvgFileWithTheme(
+let result = MermaidRenderer().renderSvgFile(
     source,
     Path("assets/typst/page-mermaid-0.svg"),
-    "dark-plus",
     options: MermaidRenderOptions(idPrefix: "page-mermaid-0")
 )
 ```
 
-便捷主题名规则：
-
-- `"dark"`、`"dark-plus"`、`"night"` 输出暗色 SVG
-- 其他值输出默认浅色 SVG
-
-PDF 资产通常使用单主题 SVG。网站输出建议使用下面的双主题 HTML 协议。
+SVG 字符串、文件和流输出使用显式颜色，可直接交给 Typst/PDF。通过 `ThemeTokens` 设置九个角色颜色，通过 `seriesColors` 设置最多八个系列颜色。需要静态解析 CSS 变量时，在 `resolvedVariables` 中传入实际变量值。
 
 ## Markit HTML API
 
-`renderMarkitHtml` 返回包含静态 SVG 的 HTML wrapper，不需要浏览器端 Mermaid runtime。
+`renderMarkitHtml` 输出一份内联 SVG，不需要浏览器端 Mermaid runtime。颜色从宿主页继承，切换颜色不会重新解析、布局或替换 SVG。
 
 ```cangjie
 let html = MermaidRenderer().renderMarkitHtml(
     source,
     options: MermaidHtmlOptions(
-        themeMode: MermaidHtmlThemeMode.Dual,
         classPrefix: "mk-mermaid",
         idPrefix: "page-1-mermaid-0",
-        title: Some("Build flow")
+        title: "Build flow"
     )
 ).html
 ```
 
-双主题输出结构：
-
 ```html
 <div class="mk-mermaid-container mermaid4cj-container"
-     data-mermaid4cj="native"
-     data-mermaid4cj-theme="dual">
-  <div class="mk-mermaid-diagram mk-mermaid-theme-light">...</div>
-  <div class="mk-mermaid-diagram mk-mermaid-theme-dark">...</div>
+     data-mermaid4cj="native" data-mermaid4cj-theme="css">
+  <div class="mk-mermaid-diagram mk-mermaid-theme-css">
+    <svg id="page-1-mermaid-0-css">...</svg>
+  </div>
 </div>
 ```
 
-双主题内联 SVG 会使用不同的确定性 marker ID：
+每份 SVG 的节点、marker 和样式使用确定性的 ID 前缀。`includeSource: true` 可以附带转义后的源码。返回结果提供 `html`、`diagnostics` 和 `supported`。`renderMarkitHtmlToStream(source, out)` 可以将同样的 HTML 直接写入流。
 
-- `{idPrefix}-light_flowchart-v2-pointEnd`
-- `{idPrefix}-light_flowchart-v2-pointStart`
-- `{idPrefix}-light_flowchart-v2-circleEnd`
-- `{idPrefix}-light_flowchart-v2-circleStart`
-- `{idPrefix}-light_flowchart-v2-crossEnd`
-- `{idPrefix}-light_flowchart-v2-crossStart`
-- `{idPrefix}-dark_flowchart-v2-pointEnd`
-- `{idPrefix}-dark_flowchart-v2-pointStart`
-- `{idPrefix}-dark_flowchart-v2-circleEnd`
-- `{idPrefix}-dark_flowchart-v2-circleStart`
-- `{idPrefix}-dark_flowchart-v2-crossEnd`
-- `{idPrefix}-dark_flowchart-v2-crossStart`
+## CSS Color Themes
 
-这样同一个页面同时存在浅色/暗色两份 SVG 时不会发生 ID 冲突。
-
-也支持单主题输出：
-
-```cangjie
-MermaidHtmlOptions(themeMode: MermaidHtmlThemeMode.Light)
-MermaidHtmlOptions(themeMode: MermaidHtmlThemeMode.Dark)
-```
-
-只有需要可见源码或调试 fallback UI 时才建议设置 `includeSource: true`。
-
-## Theme Class Protocol
-
-网站可以使用下面的 CSS 协议切换明暗主题：
-
-```cangjie
-let css = MermaidRenderer.markitThemeCss(classPrefix: "mk-mermaid")
-```
-
-等价 CSS：
+网站入口使用 mermaid4cj 的 CSS 主题变量，宿主页切换它们时复用同一份 SVG。可以在文档或图表容器上设置：
 
 ```css
-.mk-mermaid-diagram.mk-mermaid-theme-dark { display: none; }
-html[data-theme="dark"] .mk-mermaid-diagram.mk-mermaid-theme-light { display: none; }
-html[data-theme="dark"] .mk-mermaid-diagram.mk-mermaid-theme-dark { display: block; }
-html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-light { display: block; }
-html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-dark { display: none; }
+.my-document {
+  --mmd-surface: #edf4f5;
+  --mmd-border: #397a89;
+  --mmd-fg: #20383e;
+  --mmd-line: #527c88;
+  --mmd-series-1: #397a89;
+}
 ```
 
-宿主页需要设置 `html[data-theme="light"]` 或 `html[data-theme="dark"]`。Markit 网站主题切换器已经使用这个形态。
+九个角色为 `--mmd-bg`、`--mmd-fg`、`--mmd-muted`、`--mmd-line`、`--mmd-surface`、`--mmd-surface-alt`、`--mmd-border`、`--mmd-accent`、`--mmd-critical`。`--mmd-bg` 用于不透明文字衬底等纸面角色，SVG 画布保持透明。
+
+系列颜色使用 `--mmd-series-1` 至 `--mmd-series-8`。Pie 读取 `themeVariables.pie1..8`，Mindmap 读取 `themeVariables.cScale1..8`。可判断对比度的自定义系列使用 `--mmd-fg-on-light` / `--mmd-fg-on-dark`。作者 `classDef` / `style` 仍由同一 CSS 级联决定。
+
+Arctic 主题定义页面明暗配色。独立宿主页可加入 `MermaidRenderer.markitThemeCss()` 返回的变量定义。HTML 使用 `renderMarkitHtml`；独立文件、流和 PDF 使用对应的 SVG 入口和显式 `ThemeTokens`。
 
 ## Support Matrix
 
-状态说明：
+在 Markdown 中使用 `mermaid` 代码块，将表中的声明写在图表正文的第一行。下表列出 mermaid4cj 支持的 33 种图及常用写法。
 
-- `主力可用`：已有 dedicated AST/parser/SVG writer，覆盖 Markit 文档主力语法，并有上游语义迁移测试。
-- `常用子集`：已有 dedicated AST/parser/SVG writer，可以用于常见文档图，但仍缺少 Mermaid 官方完整语义或布局 parity。
-- `不支持`：返回 `supported: false`、诊断信息和稳定错误 SVG。
-
-| Diagram kind | Status | Notes |
+| 图表 | 代码块中的图表声明 | 支持示例 |
 | --- | --- | --- |
-| `flowchart` / `graph` | 主力可用 | Dedicated parser，迁移 Dagre/graphlib 布局，支持常见节点、边、子图、class/style、markdown string 等用法。 |
-| `sequenceDiagram` | 主力可用 | Dedicated parser/writer。支持 participant/alias、常见箭头、activation、note、title、autonumber、alt/else/loop 等文档常用语法；复杂官方 renderer/svgDraw 细节仍未承诺完全 parity。 |
-| `classDiagram` | 主力可用 | Dedicated parser/writer。支持 class 定义、成员、泛型、annotation、namespace、常见关系和关系标签；复杂布局和长尾语义仍按边界诊断。 |
-| `erDiagram` | 主力可用 | Dedicated parser/writer。支持 crow's foot cardinality、实体别名、属性、PK/UK/comment、关系标签、方向声明；复杂官方布局细节仍未完全迁移。 |
-| `gantt` | 主力可用 | Dedicated parser/writer。支持 title/section、任务元数据、状态、milestone、after/until 依赖和基础时间轴渲染；复杂日期轴和官方渲染细节仍未完整迁移。 |
-| `pie` | 常用子集 | Dedicated parser/writer。支持 title/showData、数值校验、百分比和 legend；长尾渲染细节仍未承诺 Mermaid 全 parity。 |
-| `mindmap` | 常用子集 | Dedicated parser/layout/writer。支持缩进树、常见节点形状、icon/class、section/edge class；布局是原生实现，不等价于 Mermaid 的 `cose-bilkent` 完整布局引擎。 |
-| `stateDiagram` / `stateDiagram-v2` | 常用子集 | Dedicated parser/writer。支持基础 state、transition、composite state、direction；choice/fork/join/notes 仍会诊断为不支持。 |
-| Other Mermaid kinds | 不支持 | 返回 `supported: false`、诊断信息和稳定错误 SVG。 |
+| 流程图 | `flowchart`、`graph` | 节点、连线、子图、方向和作者样式 |
+| 时序图 | `sequenceDiagram` | 参与者、消息、激活区间、注释和分支 |
+| 类图 | `classDiagram` | 类成员、泛型、命名空间和关系标签 |
+| 实体关系图 | `erDiagram` | 实体属性、键、基数和关系标签 |
+| 甘特图 | `gantt` | 分组、任务依赖、里程碑和紧凑排程 |
+| 饼图 | `pie` | 数值、百分比、图例和数据标签 |
+| 思维导图 | `mindmap` | 分支层级、节点形状和自适应布局 |
+| 状态图 | `stateDiagram`、`stateDiagram-v2` | 状态转换、复合状态、方向和注释 |
+| 架构图 | `architecture-beta` | 服务、分组和连接端口 |
+| Git 分支图 | `gitGraph` | 提交、分支与合并 |
+| XY 图 | `xychart` | 坐标轴、折线和柱形 |
+| 时间线 | `timeline` | 时期、分段和事件 |
+| 块图 | `block-beta` | 网格、块和连接线 |
+| C4 图 | `C4Context`、`C4Container`、`C4Component`、`C4Dynamic`、`C4Deployment` | 上下文、容器、组件、交互和部署视图 |
+| 看板 | `kanban` | 按列组织卡片 |
+| 用户旅程图 | `journey` | 分段、任务和参与者 |
+| 象限图 | `quadrantChart` | 坐标轴、象限和数据点 |
+| 需求图 | `requirementDiagram` | 需求、元素和关系 |
+| 用例图 | `usecase-beta` | 参与者、用例和系统边界 |
+| 泳道图 | `swimlane-beta` | 泳道和跨泳道连线 |
+| 目录树 | `treeView-beta` | 目录层级和连接引导线 |
+| 桑基图 | `sankey` | 节点间的流量 |
+| 数据包图 | `packet` | 字段和位区间 |
+| 雷达图 | `radar-beta` | 多轴数值和图例 |
+| 矩形树图 | `treemap-beta` | 层级和面积占比 |
+| 铁路图 | `railroad-beta`、`railroad-ebnf-beta`、`railroad-abnf-beta`、`railroad-peg-beta` | 文法规则、分支和重复 |
+| 韦恩图 | `venn-beta` | 集合与交集 |
+| 鱼骨图 | `ishikawa-beta` | 原因与分支 |
+| Agent 流程图 | `agentflow-beta` | 流程分组和语义连线 |
+| 事件建模图 | `eventmodeling` | 按时间排列事件与界面 |
+| Wardley 地图 | `wardley-beta` | 组件、依赖和演化位置 |
+| Cynefin 图 | `cynefin-beta` | 决策域和边界 |
+| 版本信息 | `info` | 显示 mermaid4cj 品牌 |
+
+仓库收录 4,340 个输入，含有效图和预期拒绝的输入。下载[离线画廊](mermaid4cj-gallery.html)后直接打开，可查看 mermaid4cj 与 Mermaid.js 12.1.0 对同一输入的输出或诊断。
+
 
 ### Flowchart Boundary
 
@@ -205,7 +193,7 @@ html[data-theme="light"] .mk-mermaid-diagram.mk-mermaid-theme-dark { display: no
 
 Markit 的 Mermaid 代码块由 `mermaid4cj` 在构建期渲染：
 
-- 网站输出使用 `renderMarkitHtml`，默认写入 light/dark 两份静态 SVG，由页面主题 class/data attribute 切换显示。
+- 网站输出使用 `renderMarkitHtml`，写入一份内联 SVG，由继承的 CSS 颜色变量切换明暗主题。
 - PDF/Typst 输出使用单主题 SVG 文件，Typst 直接引用该 SVG。
 - 生成的网站不加载 Mermaid JS。
 - 不支持的 Mermaid 图会保留稳定错误 SVG 和诊断信息，避免构建期静默失败。
@@ -230,11 +218,4 @@ cjpm build --skip-script -V
 
 ## Known Boundaries
 
-下面这些能力还没有承诺和 Mermaid 官方完全等价：
-
-- 所有 Mermaid 图类型的完整支持。
-- sequence/class/ER/gantt/pie/mindmap/state 的所有长尾语法和视觉细节。
-- Mermaid 官方 renderer 的精确 DOM/SVG 结构 parity。
-- mindmap 官方 `cose-bilkent` 布局引擎的完整等价实现。
-- stateDiagram 的 choice/fork/join/notes。
-- 浏览器交互特性、点击回调、外部 JS 初始化、动态布局。
+其他图种会返回 `supported: false`、诊断信息和错误 SVG。图表在构建期生成，浏览器中的点击回调和动态布局不在支持范围内。
