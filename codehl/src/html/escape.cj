@@ -2,9 +2,18 @@ package codehl.html
 
 public class HtmlEscaper {
     public static func escapeText(text: String): String {
+        var first: Int64 = 0
+        while (first < text.size && textReplacement(text[first]).isEmpty()) {
+            first++
+        }
+        if (first == text.size) {
+            return text
+        }
         let out = StringBuilder(text.size)
-        var segmentStart: Int64 = 0
-        for (i in 0..text.size) {
+        out.append(text[0..first])
+        out.append(textReplacement(text[first]))
+        var segmentStart = first + 1
+        for (i in segmentStart..text.size) {
             let replacement = textReplacement(text[i])
             if (replacement.isEmpty()) {
                 continue
