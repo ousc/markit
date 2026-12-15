@@ -1,0 +1,39 @@
+name: Markit CLI Release
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  project: read
+  repository: write
+
+jobs:
+  build:
+    runs-on: [ubuntu-latest, x64, medium]
+    steps:
+      - uses: checkout
+      - name: Build CLI and website
+        run: |
+          bash -e <<'BUILD'
+          version=1.3.0-alpha.20261117001016
+          sdk=$(mktemp -d)
+          curl -fSL --retry 3 "https://gitcode.com/Cangjie/nightly_build/releases/download/$version/cangjie-sdk-linux-x64-$version.tar.gz" -o "$sdk/sdk.tar.gz"
+          echo "543c6e73eb3e178d97d68195ff18114ad8b5647a181feb8baea1f35db27fc15b  $sdk/sdk.tar.gz" | sha256sum -c -
+          tar -xzf "$sdk/sdk.tar.gz" -C "$sdk"
+          source "$sdk/cangjie/envsetup.sh"
+          bash website/build.sh
+          BUILD
+      - name: Save release files
+        uses: upload-artifact
+        with:
+          name: markit-linux-x64
+          path: target/dist/
+      - name: Publish tagged release
+        if: ${{ atomgit.ref_type == 'tag' && atomgit.event_name == 'push' }}
+        env:
+          TAG: ${{ atomgit.ref_name }}
+          ATOMGIT_TOKEN: ${{ secrets.ATOMGIT_TOKEN }}
+        run: |
+          bash website/publish.sh
