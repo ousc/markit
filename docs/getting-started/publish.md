@@ -2,15 +2,15 @@
 
 站点、PDF 和合并 Markdown 可以共用同一批正文。为每种格式维护单独的配置和目录文件，就能让网页按任务导航，同时让 PDF 保持书本的章节顺序。
 
-## 两种语言，一套章节
+## 配置中英文共用的章节目录
 
-以[仓颉规约实测](../showcase/spec.md)为例，`build/website/markit.md` 使用相对路径指向 `docs` 里的文章。下方是其中一条目录记录。
+在[仓颉规约](../showcase/spec.md)的目录文件 `build/website/markit.md` 中，第九章的中文标题是「泛型」，英文标题是「Generics」。两个标题指向同一个 Markdown 文件。
 
 ```markdown
 - [泛型:en{Generics}:](../../docs/Chapter_09_Generics.md)
 ```
 
-在 `markit.json` 中把 `i18n.target` 设为 `zh`，复制出 `markit.en.json` 并把目标设为 `en`。两份文件都引用同一个目录文件。正文也要提供翻译，切换目标语言只会选择已写好的内容。
+将 `markit.json` 复制为 `markit.en.json`。两份配置的 `summary` 都引用 `markit.md`，分别把 `i18n.target` 设为 `zh` 和 `en`。Markit 按这个设置选取目录标题和正文译文，正文中的英文内容需要作者提供。
 
 ```bash
 markit render -i build/website -o target/website -c build/website/markit.json,build/website/markit.en.json
