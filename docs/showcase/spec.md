@@ -1,6 +1,6 @@
 # 用仓颉规约构建双语网站
 
-同一份《仓颉编程语言规约》，读者可以在网页里按章节检索，也可以下载 PDF 阅读。本次使用 [Cangjie/cangjie_spec](https://gitcode.com/Cangjie/cangjie_spec) 的 `8316ab3` 提交，在 Intel Mac 上用 Markit v1.0.0 发布包构建。正文包含 17 章和一份 BNF 附录。
+同一份《仓颉编程语言规约》，读者可以在网页里按章节检索，也可以下载 PDF 阅读。本次使用 [Cangjie/cangjie_spec](https://gitcode.com/Cangjie/cangjie_spec) 的 `8316ab3` 提交，在 Intel Mac 上用 Markit v1.0.1 发布包构建。正文包含 17 章和一份 BNF 附录。
 
 ## 中英文页面预览
 
@@ -27,7 +27,7 @@ git switch --detach 8316ab3
 ## 构建中英文站点
 
 ```bash
-export cjHeapSize=4GB
+export cjHeapSize=8GB
 markit render -i build/website -o target/website -c build/website/markit.json,build/website/markit.en.json
 ```
 
@@ -44,7 +44,7 @@ markit render -i build/website -o target/website -c build/website/markit.json,bu
 | [中文泛型](http://127.0.0.1:8080/zh/docs/Chapter_09_Generics.html) | 第九章标题为「泛型」 |
 | [英文泛型](http://127.0.0.1:8080/en/docs/Chapter_09_Generics.html) | 同一章标题为 Generics |
 | HTML 文件 | 41 个，包含目录页和入口页 |
-| 本地引用与页内片段 | 2,245 个引用、907 个片段，检查结果为 0 个问题 |
+| 本地引用与页内片段 | 2,325 个引用、907 个片段，检查结果为 0 个问题 |
 
 最后一项使用规约仓库随附的检查脚本，可在相同目录复核。
 

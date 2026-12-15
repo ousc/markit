@@ -7,7 +7,7 @@
 先确认 `typst --version` 可用。本次使用 Typst 0.14.2。
 
 ```bash
-export cjHeapSize=4GB
+export cjHeapSize=8GB
 markit render -i build/pdf -o target/pdf -c build/pdf/markit.json
 ```
 
