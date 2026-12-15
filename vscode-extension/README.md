@@ -1,4 +1,4 @@
-<img src="media/logo.png" width="64" alt="Markit">
+<img src="https://raw.gitcode.com/Cangjie-TPC/markit/files/main/vscode-extension/media/logo.png" width="64" alt="Markit">
 
 # Markit Preview for VS Code
 
@@ -6,9 +6,9 @@ Markit Preview 0.1.0 displays the current Markdown document beside its editor, w
 
 ## Install and open a preview
 
-1. Download `markit-preview-0.1.0.vsix` from [GitHub Releases](https://github.com/cangjielanguage-tpc/markit/releases) and install it using **Extensions: Install from VSIX…**.
+1. Download `markit-preview-0.1.0.vsix` from [GitHub Releases](https://github.com/ousc/markit/releases) and install it using **Extensions: Install from VSIX…**.
 2. Open the documentation repository as a trusted workspace. Include the configuration and referenced sources, even when a Summary links outside the configuration directory.
-3. Use **Markit: Select Executable**, or configure `markit.executablePath`. Keep the complete `assets/` directory beside the executable. Download desktop distributions from [GitHub Releases](https://github.com/cangjielanguage-tpc/markit/releases). Source builds require Cangjie SDK **1.1.0 or newer** and its runtime environment.
+3. Use **Markit: Select Executable**, or configure `markit.executablePath`. Keep the complete `assets/` directory beside the executable. Download desktop distributions from [GitHub Releases](https://github.com/ousc/markit/releases). Source builds require Cangjie SDK **1.1.0 or newer** and its runtime environment.
 4. Open a Markdown file and run **Markit: Open Preview to the Side**, or use its editor title button.
 5. Choose a language when opening a project without a saved preference. Use the status bar or **Markit: Switch Preview Language** to change it later.
 
@@ -80,7 +80,7 @@ Set `MARKIT_TEST_BINARY` to an actual native executable for worker and Host inte
 
 The package script writes `target/markit-preview-0.1.0.vsix` in the repository. Inspect its contents and validate installation locally; packaging does not publish to the marketplace. The [source repository](https://gitcode.com/Cangjie-TPC/markit) remains on GitCode.
 
-The **Build release assets** workflow installs dependencies, runs extension tests, and packages the VSIX on Ubuntu with Node.js 22. Every run archives it as the `markit-preview` artifact. A `v*` tag also uploads the VSIX to the [GitHub release](https://github.com/cangjielanguage-tpc/markit/releases), alongside the CLI archives. Manually dispatch the workflow to download a build from its Actions run.
+The **Build release assets** workflow installs dependencies, runs extension tests, and packages the VSIX on Ubuntu with Node.js 22. Every run archives it as the `markit-preview` artifact. A `v*` tag also uploads the VSIX to the [GitHub release](https://github.com/ousc/markit/releases), alongside the CLI archives. Manually dispatch the workflow to download a build from its Actions run.
 
 CI's extension job runs the tests available in its Node.js environment. Native worker and Chromium tests use the tool paths described above.
 

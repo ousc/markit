@@ -15,6 +15,13 @@ jobs:
     steps:
       - name: Checkout Markit
         uses: checkout
+      - name: Test and package Markit Preview
+        run: bash website/package-extension.sh
+      - name: Archive VS Code extension
+        uses: upload-artifact
+        with:
+          name: markit-preview
+          path: target/dist/
       - name: Build CLI and website
         run: |
           bash -e <<'BUILD'
