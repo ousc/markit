@@ -23,7 +23,7 @@ const examples = [
 examples.push([
   '# :zh{安装}: :en{Install}:\n\n:::zh\n下载 Markit。\n:::\n:::en\nDownload Markit.\n:::',
   '<div class="bilingual"><div><small>ZH</small><h3>安装</h3>下载 Markit。</div><div><small>EN</small><h3>Install</h3>Download Markit.</div></div>',
-  '在标题和正文中维护对应译文。为每种语言指定 i18n.target，分别构建导航和内容。'
+  '原文和译文写在一起，修改时方便对照。构建时选择语言，正文和导航会一起切换。'
 ]);
 const buttons = document.querySelectorAll('[data-tab]');
 let timer;
