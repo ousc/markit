@@ -51,6 +51,9 @@ jobs:
               if 'seajson = { version = "1.5.0"' in text:
                   manifest.write_text(text.replace('seajson = { version = "1.5.0"', 'seajson = { path = "../.github/vendor/seajson"'))
           PYTHON
+      - name: Install patchelf
+        if: runner.os == 'Linux'
+        run: command -v patchelf || (sudo apt-get update -qq && sudo apt-get install -y patchelf)
 
       - name: Download and configure Cangjie SDK (Unix)
         if: runner.os != 'Windows'
