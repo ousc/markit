@@ -1,3 +1,5 @@
+<img src="assets/markit-logo.svg" width="64" alt="Markit">
+
 # Markit 文档
 
 这里是 Markit 项目的用户文档入口。Markit 是一组围绕 Markdown 文档处理构建的仓颉项目，包含解析内核、命令行工具、构建期代码高亮、数学公式、Mermaid 图表、文件监听和 CLI 框架等能力。

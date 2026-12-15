@@ -1,3 +1,5 @@
+<img src="../assets/logo.svg" width="64" alt="Markit">
+
 # Markit CLI
 
 > Build Markdown outputs, serve documentation locally, and run persistent editor previews.

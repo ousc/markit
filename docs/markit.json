@@ -60,6 +60,7 @@
   "website": {
     "assets": {
       "styles": [
+        "assets/brand.css",
         "assets/ai-stream-demo.css",
         "assets/ast-walkthrough.css"
       ],

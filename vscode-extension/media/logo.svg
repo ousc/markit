@@ -1,7 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-labelledby="title">
-  <title id="title">Markit: blue lowercase m and green downward arrow</title>
-  <path d="M28 184V87M28 119C28 76 91 76 91 119V184M91 119C91 76 154 76 154 119V184"
-        fill="none" stroke="#2684E8" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M211 72V176M185 151L211 177L237 151"
-        fill="none" stroke="#29B36B" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 -20 152 152" role="img" aria-label="Markit">
+  <path fill="#00D6AA" d="M119 13c7 8 10 17 10 28v35h14l-28 34-29-34h15V42z"/>
+  <path fill="#087BFA" d="M1 80V42C1 19 18 3 39 3c11 0 20 4 26 12C72 7 81 3 92 3c11 0 20 4 27 10a54 54 0 0 1 4 21v42h-22V42c0-8-4-13-11-13S79 34 79 42v38a4 4 0 0 1-4 4H55a4 4 0 0 1-4-4V42c0-8-4-13-11-13S29 34 29 42v38a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4Z"/>
 </svg>

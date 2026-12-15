@@ -1,3 +1,5 @@
+<img src="media/logo.png" width="64" alt="Markit">
+
 # Markit Preview for VS Code
 
 Markit Preview 0.1.0 displays the current Markdown document beside its editor, with native rendering, code highlighting, math and diagrams. The preview contains the page body rather than website navigation, headers or footers.
