@@ -1,4 +1,4 @@
-<img src="../assets/logo.svg" width="64" alt="Markit">
+<a href="https://markit.cangjie.design/"><img src="../assets/logo.png" width="80" alt="Markit"></a>
 
 # Markit CLI
 
