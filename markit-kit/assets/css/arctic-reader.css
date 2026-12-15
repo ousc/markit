@@ -840,3 +840,23 @@ body .top-nav .site-title-link {
   text-overflow: ellipsis;
 }
 body .top-nav .site-title-link::before { vertical-align: middle; display: inline-block; }
+
+/* Keep the article centered between the sidebar and the page outline. */
+@media (min-width: 961px) {
+  body:not(.homepage) .website-container .main-content {
+    padding-left: 72px;
+    gap: 72px;
+  }
+  body:not(.homepage) .website-container .main-content:not(:has(.floating-toc)) {
+    padding-right: 72px;
+  }
+}
+@media (min-width: 961px) and (max-width: 1200px) {
+  body:not(.homepage) .website-container .main-content { padding-right: 72px; }
+}
+@media (max-width: 960px) and (any-pointer: fine) {
+  body:not(.homepage) .website-container .main-content,
+  body:not(.homepage) .website-container.sidebar-collapsed .main-content {
+    padding-inline: min(68px, 10vw);
+  }
+}
