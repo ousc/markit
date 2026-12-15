@@ -13,7 +13,8 @@ jobs:
   build:
     runs-on: [ubuntu-latest, x64, medium]
     steps:
-      - uses: checkout
+      - name: Checkout Markit
+        uses: checkout
       - name: Build CLI and website
         run: |
           bash -e <<'BUILD'
