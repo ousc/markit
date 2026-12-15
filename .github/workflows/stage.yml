@@ -53,7 +53,7 @@ jobs:
             sha=$(gh api "$api" --jq .head_sha)
             git merge-base --is-ancestor "$sha" "$target"
             git diff --name-only "$sha" "$target" > changed.txt
-            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/logo\.|vscode-extension/|markit-kit/assets/icon/markit.ico$|markit-cli/example/assets/logo.png$|.*\.md$)' changed.txt; then exit 1; fi
+            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/logo\.|vscode-extension/|markit-kit/assets/(icon/markit\.ico|css/arctic-reader\.css|js/arctic-reader\.js|themes/arctic/(website\.html|styles\.css))$|markit-cli/example/assets/logo.png$|.*\.md$)' changed.txt; then exit 1; fi
             name=markit-$platform
             if ! gh api "$api/artifacts" --jq '.artifacts[].name' | grep -Fxq "$name"; then
               echo "Pending $name"
@@ -76,8 +76,15 @@ jobs:
                 test -x "unpack/$name/markit"
               fi
               for resource in icon/markit.ico css/arctic-reader.css js/arctic-reader.js themes/arctic/website.html themes/arctic/styles.css; do
-                git show "$target:markit-kit/assets/$resource" | cmp - "unpack/$name/assets/$resource"
+                git show "$sha:markit-kit/assets/$resource" | cmp - "unpack/$name/assets/$resource"
+                git show "$target:markit-kit/assets/$resource" > "unpack/$name/assets/$resource"
               done
+              # Theme files are read at runtime. Keep the online build's executable intact.
+              if [[ "$platform" = windows-x64 ]]; then
+                (cd unpack && zip -qr "../files/$file" "$name/assets")
+              else
+                tar -czf "files/$file" -C unpack "$name"
+              fi
               if [[ "$platform" = linux-x64 ]]; then
                 MARKIT_BIN="$PWD/unpack/$name/markit" bash website/build-docs.sh target/stage-site
               fi
