@@ -79,6 +79,8 @@ markit help --command render
 
 ## 文档与许可证
 
+将 `markit` 加入 PATH 后，在仓库根目录运行 `bash website/build-docs.sh`，即可把官网首页和文档一起生成到 `target/site/`。也可通过 `MARKIT_BIN` 指定可执行文件。运行 `python3 -m http.server 8080 --directory target/site` 预览完整站点。
+
 - [用户文档](docs/markit.md)
 - [库结构说明](docs/libraries/project-map.md)
 - [流式解析与文档编辑会话](docs/advanced/streaming-incremental.md)

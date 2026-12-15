@@ -28,6 +28,7 @@
 
 - [markit-cli 配置参考](reference/markit-cli-config.md)
 
+- [集成示例](examples/index.md)
 - [CLI 集成提示](examples/integration/cli-integration.md)
 
 # 核心概念

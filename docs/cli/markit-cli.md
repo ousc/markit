@@ -5,10 +5,10 @@
 
 ## 安装与运行
 
-从 [GitHub Releases](https://github.com/cangjielanguage-tpc/markit/releases) 下载对应平台的 CLI 压缩包后，把可执行文件所在目录加入 `PATH`：
+从 [GitHub Releases](https://github.com/ousc/markit/releases) 下载对应平台的 CLI 压缩包，完整解压并保留随附的资源和运行库，把可执行文件所在目录加入 `PATH`：
 
 ```bash
-export PATH=/path/to/markit-cli:$PATH
+export PATH=/path/to/markit-macos-x64:$PATH
 markit help --command render
 ```
 
@@ -84,7 +84,7 @@ markit serve -i ./docs -j 4
 
 GitHub Release 同时提供 `markit-preview-0.1.0.vsix`。在 VS Code 执行 **Extensions: Install from VSIX...** 安装，并将 `markit.executablePath` 设置为 CLI 路径。
 
-插件在本机随机端口监听，启动 `markit worker --client PORT` 后，由 worker 使用仓颉 `std.net.TcpSocket` 主动连接。每次启动的 token 验证完成后，扩展关闭监听端口，并通过已连接的 socket 发送未保存的 Markdown 编辑。插件按 Summary 自动识别文档项目，各项目独立保存预览语言。首屏分批显示，后续编辑更新对应的正文节点；滚动和选区按源码映射同步。操作说明见[插件文档](../../vscode-extension/README.md)，帧协议见 [CLI README](../../markit-cli/README.md#persistent-editor-worker)。
+插件在本机随机端口监听，启动 `markit worker --client PORT` 后，由 worker 使用仓颉 `std.net.TcpSocket` 主动连接。每次启动的 token 验证完成后，扩展关闭监听端口，并通过已连接的 socket 发送未保存的 Markdown 编辑。插件按 Summary 自动识别文档项目，各项目独立保存预览语言。首屏分批显示，后续编辑更新对应的正文节点；滚动和选区按源码映射同步。操作说明见[插件文档](https://gitcode.com/Cangjie-TPC/markit/blob/main/vscode-extension/README.md)，帧协议见 [CLI README](https://gitcode.com/Cangjie-TPC/markit/blob/main/markit-cli/README.md#persistent-editor-worker)。
 
 ## 文档目录约定
 

@@ -152,9 +152,9 @@ stateDiagram-v2
 
 ## 支持的图表
 
-当前仓库版本可在 Markdown 中渲染 33 种图表。上面的八个示例展示了常用写法。完整的[图表声明列表](../../mermaid4cj/README.md#support-matrix)列出了其余图种，包括架构图、泳道图、桑基图、雷达图和事件建模图。部分声明需要保留 `-beta` 后缀，例如泳道图使用 `swimlane-beta LR`。
+当前仓库版本可在 Markdown 中渲染 33 种图表。上面的八个示例展示了常用写法。完整的[图表声明列表](https://gitcode.com/Cangjie-TPC/markit/blob/main/mermaid4cj/README.md#support-matrix)列出了其余图种，包括架构图、泳道图、桑基图、雷达图和事件建模图。部分声明需要保留 `-beta` 后缀，例如泳道图使用 `swimlane-beta LR`。
 
-下载 [Mermaid.js 离线对照画廊](../../mermaid4cj/mermaid4cj-gallery.html)后，可按图种或输入搜索 4,340 个用例，查看同一份源码在两个渲染器中的结果。
+下载 [Mermaid.js 离线对照画廊](https://gitcode.com/Cangjie-TPC/markit/raw/main/mermaid4cj/mermaid4cj-gallery.html)后，可按图种或输入搜索 4,340 个用例，查看同一份源码在两个渲染器中的结果。
 
 不支持的 Mermaid 类型会输出稳定的错误 SVG 和诊断信息，避免构建时静默生成错误图。
 
@@ -170,7 +170,7 @@ stateDiagram-v2
 
 可以在文档或图表容器上定义 `--mmd-surface`、`--mmd-border`、`--mmd-fg`、`--mmd-line` 和 `--mmd-series-1` 至 `--mmd-series-8` 等变量来设置配色。源码中显式声明的 `style` / `classDef` 颜色保持不变。
 
-PDF/Typst 输出使用已解析为固定颜色的单主题 SVG 文件，由 Typst 直接引用。完整主题 API 和变量表见 [mermaid4cj README](../../mermaid4cj/README.md#css-color-themes)。
+PDF/Typst 输出使用已解析为固定颜色的单主题 SVG 文件，由 Typst 直接引用。完整主题 API 和变量表见 [mermaid4cj README](https://gitcode.com/Cangjie-TPC/markit/blob/main/mermaid4cj/README.md#css-color-themes)。
 
 ## Cangjie API
 

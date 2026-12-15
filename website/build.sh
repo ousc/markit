@@ -19,12 +19,7 @@ bash website/package-unix.sh "$tmp/$name"
 cli="$tmp/$name/markit"
 export COPYFILE_DISABLE=1
 tar -czf "$tmp/dist/$name.tar.gz" -C "$tmp" "$name"
-"$cli" render -i docs -o "$tmp/site" -c docs/markit.json
-test -s "$tmp/site/zh/index.html"
-cp website/index.html "$tmp/site/"
-cp -R website/site-assets "$tmp/site/"
-cp "$tmp/site/assets/favicon.ico" "$tmp/site/favicon.ico"
-test -s "$tmp/site/site-assets/scene.min.js"
+MARKIT_BIN="$cli" bash website/build-docs.sh "$tmp/site"
 tar -czf "$tmp/dist/markit-site.tar.gz" -C "$tmp/site" .
 (cd "$tmp/dist" && shasum -a 256 *.tar.gz > SHA256SUMS)
 mkdir -p target/dist

@@ -62,11 +62,13 @@
       "styles": [
         "assets/brand.css",
         "assets/ai-stream-demo.css",
-        "assets/ast-walkthrough.css"
+        "assets/ast-walkthrough.css",
+        "assets/reader.css"
       ],
       "scripts": [
         "assets/ai-stream-demo.js",
-        "assets/ast-walkthrough.js"
+        "assets/ast-walkthrough.js",
+        "assets/reader.js"
       ]
     },
     "git": {
