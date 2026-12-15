@@ -1,3 +1,5 @@
+<img src="../assets/logo.svg" width="64" alt="Markit">
+
 # Markit CLI
 
 > Build Markdown outputs, serve documentation locally, and run persistent editor previews.
@@ -35,7 +37,7 @@ let document = CliMarkitFactory.documentOf(output)
 
 ## Prebuilt binaries
 
-When a release provides prebuilt archives, download the one for your platform from the [official Markit releases](https://github.com/cangjielanguage-tpc/markit/releases). Keep the bundled `assets/` directory next to the executable.
+When a release provides prebuilt archives, download the one for your platform from the [official Markit releases](https://github.com/ousc/markit/releases). Keep the bundled `assets/` directory next to the executable.
 
 ```bash
 export PATH="/path/to/markit-cli:$PATH"

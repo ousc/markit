@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" width="64" alt="Markit">
+
 # Markit
 
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
@@ -54,7 +56,7 @@ See [`markit-cli/README.md`](markit-cli/README.md) and [`markit-cli/documentatio
 
 ## Prebuilt Binaries
 
-Tagged releases publish archives for Linux x64, macOS x64, macOS arm64, and Windows x64. Each archive contains the `markit` executable and the required `assets` directory. Download them from the [Releases page](https://github.com/cangjielanguage-tpc/markit/releases).
+Tagged releases publish archives for Linux x64, macOS x64, macOS arm64, and Windows x64. Each archive contains the `markit` executable and the required `assets` directory. Download them from the [Releases page](https://github.com/ousc/markit/releases).
 
 The same release includes `markit-preview-0.1.0.vsix`. In VS Code, run **Extensions: Install from VSIX...**, select the file, and set `markit.executablePath` to the downloaded CLI. See the [extension guide](vscode-extension/README.md) for preview controls.
 

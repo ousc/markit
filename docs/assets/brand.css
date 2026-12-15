@@ -1,0 +1,9 @@
+/* Only the Markit documentation site carries the project logo. */
+.site-title-link::before {
+    content: "";
+    flex: none;
+    width: 30px;
+    height: 24px;
+    margin-inline-end: 8px;
+    background: url("./markit-logo.svg") center / contain no-repeat;
+}
