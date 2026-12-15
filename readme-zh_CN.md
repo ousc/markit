@@ -1,4 +1,4 @@
-<img src="assets/logo.svg" width="64" alt="Markit">
+<a href="https://markit.cangjie.design/"><img src="assets/logo.png" width="80" alt="Markit"></a>
 
 # Markit
 
@@ -8,7 +8,7 @@
 
 Markit 是一套使用仓颉编写的 Markdown 解析、渲染与发布工具。它提供基于 session 的 Markdown 内核，以及面向文档站、PDF、Typst 和本地实时预览的命令行工具。
 
-![Markit CLI](https://raw.gitcode.com/zichexuelan/markit/files/main/assets/markit-cli.png)
+[![Markit CLI](assets/markit-cli.png)](https://markit.cangjie.design/zh/cli/markit-cli.html)
 
 ## 功能特性
 

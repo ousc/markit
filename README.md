@@ -1,4 +1,4 @@
-<img src="assets/logo.svg" width="64" alt="Markit">
+<a href="https://markit.cangjie.design/"><img src="assets/logo.png" width="80" alt="Markit"></a>
 
 # Markit
 
@@ -8,7 +8,7 @@
 
 Markit is a Cangjie toolkit for parsing, rendering, and publishing Markdown. It combines a session-based Markdown engine with a production CLI for websites, PDF, Typst, and local live preview workflows.
 
-![Markit CLI](https://raw.gitcode.com/zichexuelan/markit/files/main/assets/markit-cli.png)
+[![Markit CLI](assets/markit-cli.png)](https://markit.cangjie.design/zh/cli/markit-cli.html)
 
 ## Features
 
