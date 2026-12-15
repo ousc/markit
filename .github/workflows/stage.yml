@@ -53,14 +53,7 @@ jobs:
             sha=$(gh api "$api" --jq .head_sha)
             git merge-base --is-ancestor "$sha" "$target"
             git diff --name-only "$sha" "$target" > changed.txt
-            # Reuse an existing ARM64 compile only when source, dependencies and build flags match.
-            if [[ "$platform" = macos-arm64 && "$run" = 49455837475 ]]; then
-              test "$sha" = 34a1c21e5ce58215a7820d9ad3914e62c72ff09c
-              git show "$sha:markit-cli/cjpm.toml" | sed 's/^  version = "1.0.0"$/  version = "1.0.1"/' > expected.toml
-              git show "$target:markit-cli/cjpm.toml" | cmp - expected.toml
-              sed -i -e '/^markit-cli\/cjpm\.toml$/d' -e '/^markit-kit\/assets\/\.gitignore$/d' changed.txt
-            fi
-            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/markit-cli\.png$|assets/logo\.|vscode-extension/|markit-kit/assets/(icon/markit\.ico|css/arctic-reader\.css|js/arctic-reader\.js|themes/arctic/(website\.html|styles\.css))$|markit-cli/example/assets/logo\.png$|.*\.md$)' changed.txt; then exit 1; fi
+            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/logo\.|vscode-extension/|markit-kit/assets/(icon/markit\.ico|css/arctic-reader\.css|js/arctic-reader\.js|themes/arctic/(website\.html|styles\.css))$|markit-cli/example/assets/logo.png$|.*\.md$)' changed.txt; then exit 1; fi
             name=markit-$platform
             if ! gh api "$api/artifacts" --jq '.artifacts[].name' | grep -Fxq "$name"; then
               echo "Pending $name"
@@ -83,12 +76,7 @@ jobs:
                 test -x "unpack/$name/markit"
               fi
               for resource in icon/markit.ico css/arctic-reader.css js/arctic-reader.js themes/arctic/website.html themes/arctic/styles.css; do
-                if git cat-file -e "$sha:markit-kit/assets/$resource" 2>/dev/null; then
-                  git show "$sha:markit-kit/assets/$resource" | diff --strip-trailing-cr -q - "unpack/$name/assets/$resource"
-                else
-                  test "$run" = 49455837475
-                  test ! -e "unpack/$name/assets/$resource"
-                fi
+                git show "$sha:markit-kit/assets/$resource" | diff --strip-trailing-cr -q - "unpack/$name/assets/$resource"
                 git show "$target:markit-kit/assets/$resource" > "unpack/$name/assets/$resource"
               done
               # Theme files are read at runtime. Keep the online build's executable intact.
