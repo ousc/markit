@@ -60,7 +60,7 @@ jobs:
               git show "$target:markit-cli/cjpm.toml" | cmp - expected.toml
               sed -i -e '/^markit-cli\/cjpm\.toml$/d' -e '/^markit-kit\/assets\/\.gitignore$/d' changed.txt
             fi
-            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/markit-cli.png$|assets/logo\.|vscode-extension/|markit-kit/assets/(icon/markit\.ico|css/arctic-reader\.css|js/arctic-reader\.js|themes/arctic/(website\.html|styles\.css))$|markit-cli/example/assets/markit-cli.png$|assets/logo.png$|.*\.md$)' changed.txt; then exit 1; fi
+            if grep -Ev '^(\.github/workflows/|\.gitcode/workflows/|docs/|website/|assets/markit-cli\.png$|assets/logo\.|vscode-extension/|markit-kit/assets/(icon/markit\.ico|css/arctic-reader\.css|js/arctic-reader\.js|themes/arctic/(website\.html|styles\.css))$|markit-cli/example/assets/logo\.png$|.*\.md$)' changed.txt; then exit 1; fi
             name=markit-$platform
             if ! gh api "$api/artifacts" --jq '.artifacts[].name' | grep -Fxq "$name"; then
               echo "Pending $name"
