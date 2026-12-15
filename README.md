@@ -58,6 +58,22 @@ See [`markit-cli/README.md`](markit-cli/README.md) and [`markit-cli/documentatio
 
 Tagged releases publish archives for Linux x64, macOS x64, macOS arm64, and Windows x64. Each archive contains the `markit` executable and the required `assets` directory. Download them from the [Releases page](https://github.com/ousc/markit/releases).
 
+Keep the extracted directory intact. Open a terminal there and add it to PATH for the current session.
+
+macOS / Linux
+
+```sh
+export PATH="$PWD:$PATH"
+markit help --command render
+```
+
+Windows PowerShell
+
+```powershell
+$env:Path = "$($PWD.Path);$env:Path"
+markit help --command render
+```
+
 The same release includes `markit-preview-0.1.0.vsix`. In VS Code, run **Extensions: Install from VSIX...**, select the file, and set `markit.executablePath` to the downloaded CLI. See the [extension guide](vscode-extension/README.md) for preview controls.
 
 ## Documentation
