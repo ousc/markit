@@ -6,6 +6,10 @@ on:
         required: true
         description: Four-platform build run ID
         type: string
+      linux:
+        required: true
+        description: Linux Ubuntu 24.04 build run ID
+        type: string
       apple:
         required: false
         description: Optional native Apple Silicon run ID
@@ -30,16 +34,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BUILD: ${{ inputs.build }}
+          LINUX: ${{ inputs.linux }}
           APPLE: ${{ inputs.apple }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$BUILD" =~ ^[0-9]+$ ]]
+          [[ "$LINUX" =~ ^[0-9]+$ ]]
           [[ -z "$APPLE" || "$APPLE" =~ ^[0-9]+$ ]]
           test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true
           target=$(gh release view "$VERSION" --json targetCommitish --jq .targetCommitish)
           for platform in linux-x64 macos-x64 windows-x64 macos-arm64; do
             run=$BUILD
+            if [[ "$platform" = linux-x64 ]]; then run=$LINUX; fi
             if [[ "$platform" = macos-arm64 && -n "$APPLE" ]]; then run=$APPLE; fi
             api="repos/$GH_REPO/actions/runs/$run"
             test "$(gh api "$api" --jq .event)" = workflow_dispatch
@@ -79,6 +86,12 @@ jobs:
               grep -Fx "$name/markit" entries.txt
             fi
             grep -q "^$name/assets/" entries.txt
+            if [[ "$platform" = linux-x64 ]]; then
+              digest=$(gh release view "$VERSION" --json assets --jq '.assets[] | select(.name=="markit-linux-x64.tar.gz") | .digest')
+              if [[ "$digest" = "sha256:75b168726607bbde70337a4048f04e5700a03a2b22830fa4581bd1d76d89ab0d" ]]; then
+                gh release upload "$VERSION" "files/$file" --clobber
+              fi
+            fi
             if ! gh release view "$VERSION" --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
               gh release upload "$VERSION" "files/$file"
             fi
