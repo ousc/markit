@@ -12,6 +12,8 @@
 
 ![英文 Generics 章节的深色主题](../assets/shots/spec-en.png)
 
+要在编辑时对照双语原文和渲染结果，请看 [VS Code 分栏预览](../getting-started/editor.md)。
+
 ## 下载规约源码
 
 先[安装 CLI](../getting-started/install.md)，确认可以运行 `markit help --command render`。在一个新目录中执行以下命令。

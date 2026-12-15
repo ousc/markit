@@ -15,3 +15,4 @@ sed -e 's|"site-assets/|"../site-assets/|g' -e 's|href="zh/|href="|g' website/in
 cp -R website/site-assets "$out/"
 cp "$out/assets/favicon.ico" "$out/favicon.ico"
 test -s "$out/site-assets/scene.min.js"
+node website/version-assets.mjs "$out"

@@ -33,6 +33,7 @@ body .content .guide-links span {
 body:not(.homepage) .main-content .content .guide-links a:hover {
   border-color: var(--nav-accent);
 }
+body .main-content .content img { max-width: 100%; height: auto; }
 body .content img[src*="/shots/"] {
   border-radius: 12px;
   border: 1px solid var(--line);
