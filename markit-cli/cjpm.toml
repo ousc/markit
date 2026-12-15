@@ -24,6 +24,3 @@ link-option = "-rpath @executable_path/runtime"
 
 [target.aarch64-apple-darwin]
 link-option = "-rpath @executable_path/runtime"
-
-[target.x86_64-unknown-linux-gnu]
-link-option = "-rpath $ORIGIN/runtime"

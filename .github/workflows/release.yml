@@ -41,6 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install patchelf
+        if: runner.os == 'Linux'
+        run: command -v patchelf || (sudo apt-get update -qq && sudo apt-get install -y patchelf)
+
       - name: Download and configure Cangjie SDK (Unix)
         if: runner.os != 'Windows'
         shell: bash

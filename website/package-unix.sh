@@ -10,7 +10,10 @@ cp "$CANGJIE_HOME/LICENSE" "$out/runtime/LICENSE"
 cp "$CANGJIE_HOME/Open_Source_Software_Notice.docx" "$out/runtime/"
 case "$(uname -s)" in
   Darwin) ext=dylib ;;
-  Linux) ext=so ;;
+  Linux)
+    ext=so
+    patchelf --set-rpath '$ORIGIN/runtime' "$out/markit"
+    ;;
   *) exit 1 ;;
 esac
 for lib in libcangjie-runtime libboundscheck; do
