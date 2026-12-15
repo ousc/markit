@@ -29,7 +29,7 @@
 <nav class="wrap">
 <a class="brand" href="./"><img src="site-assets/markit.svg" width="42" height="32" alt="">Markit</a>
 <div class="links" id="navlinks">
-<a href="#examples">特性</a><a href="#vscode">VS Code 插件</a><a href="#start">快速开始</a><a href="#download">下载</a><a href="zh/index.html">文档<svg><use href="#book"/></svg></a>
+<a href="#examples">特性</a><a href="#vscode">VS Code 插件</a><a href="#start">快速开始</a><a href="#download">下载</a><a href="zh/getting-started/overview.html">文档<svg><use href="#book"/></svg></a>
 </div>
 <a class="repo" href="https://gitcode.com/Cangjie-TPC/markit">GitCode<svg><use href="#external"/></svg></a>
 <button class="menu" aria-label="导航菜单" aria-controls="navlinks" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg></button>
@@ -41,8 +41,8 @@
 <div class="intro">
 <a class="version" href="#download"><span><i></i> V1.0.0</span> <b>/</b> BUILT WITH CANGJIE<svg><use href="#external"/></svg></a>
 <h1>Markdown<br><em>文档编译引擎</em><span aria-hidden="true">_</span></h1>
-<p>用仓颉构建的开源工具链。从流式解析到静态发布，<br class="wide">把代码、公式和图表编译到网站、PDF 和 Typst。</p>
-<div class="actions"><a class="btn primary" href="#download"><svg><use href="#down"/></svg>下载 Markit</a><a class="btn" href="zh/index.html">阅读文档<svg><use href="#right"/></svg></a></div>
+<p>用 Markdown 写代码示例、公式和图表，<br class="wide">用 Markit 生成文档网站、PDF 和 Typst 源文件</p>
+<div class="actions"><a class="btn primary" href="#download"><svg><use href="#down"/></svg>下载 Markit</a><a class="btn" href="zh/getting-started/overview.html">阅读文档<svg><use href="#right"/></svg></a></div>
 <div class="cmd hero-cmd"><code>markit serve -i ./docs</code><button class="copy" aria-label="复制预览命令"><svg><use href="#copy"/></svg></button></div>
 </div>
 <div class="visual">
@@ -69,7 +69,7 @@
 <div class="narrative">
 <div class="label">01 / RENDERERS</div>
 <div class="headlines">
-<h2 id="storytitle">代码高亮，<br><span>随文档一起发布。</span></h2>
+<h2 id="storytitle">贴上代码，<br><span>语法自动高亮</span></h2>
 <p id="description">原生仓颉高亮和 TextMate 语法支持。编译时输出带样式的代码，页面加载后无需再次解析。</p>
 </div>
 <div class="options" aria-label="选择示例">
@@ -107,8 +107,8 @@ main() {
 </section>
 <section class="wrap editor" id="vscode">
 <div class="editor-title"><div><div class="label">02 / VS CODE EXTENSION</div>
-<h2>一边写，一边看<span>.</span></h2>
-<p class="lede">直接在 VS Code 预览未保存的修改。选择示例，看看编辑和预览如何同步。</p></div>
+<h2>边写边预览</h2>
+<p class="lede">直接在 VS Code 里预览未保存的修改。选择示例，看看编辑和预览如何同步。</p></div>
 <a class="btn primary" href="https://github.com/ousc/markit/releases/download/v1.0.0/markit-preview-0.1.0.vsix"><svg><use href="#down"/></svg>下载 Markit Preview</a></div>
 <div class="editor-strip"><div id="editorChoices"><button aria-pressed="true">流程图</button><button aria-pressed="false">代码</button><button aria-pressed="false">公式</button></div><button class="textlink" id="editorReplay">↻　重播编辑</button></div>
 <div class="workbench" aria-label="VS Code 分栏预览示意">
@@ -137,7 +137,7 @@ flowchart LR
 </section>
 <div class="band">
 <section class="wrap stream" id="stream">
-<div><div class="label">03 / STREAMING API</div><h2>逐块输入，<br>增量解析<span>.</span></h2>
+<div><div class="label">03 / STREAMING API</div><h2>边接收，<br>边渲染</h2>
 <p>把 AI 响应或网络输入交给同一个解析会话。<code>feed()</code> 接收字符串片段，<code>feedBytes()</code> 缓冲不完整的 UTF-8 字符。稳定的内容块会逐步提交，最后用 <code>finalize()</code> 收尾。</p>
 <button class="textlink" id="replay"><span>▶</span>重播分片示例</button>
 </div>
@@ -158,7 +158,7 @@ println(session.<strong>toHtml</strong>())</code></pre>
 </section>
 </div>
 <section class="wrap start" id="start">
-<div><div class="label">04 / LOCAL DEVELOPMENT</div><h2>在本地启动预览<span>.</span></h2><p>下载并完整解压，把 <code>markit</code> 所在目录加入 <code>PATH</code>。在文档项目根目录启动预览，打开 <code>127.0.0.1:8080</code>。当 Markdown 或配置改变，浏览器会自动刷新。</p><a class="textlink" href="zh/index.html">阅读文档<svg><use href="#right"/></svg></a></div>
+<div><div class="label">04 / LOCAL DEVELOPMENT</div><h2>本地预览，保存即刷新</h2><p>下载并完整解压，把 <code>markit</code> 所在目录加入 <code>PATH</code>。在文档项目根目录启动预览，打开 <code>127.0.0.1:8080</code>。当 Markdown 或配置改变，浏览器会自动刷新。</p><a class="textlink" href="zh/getting-started/overview.html">阅读文档<svg><use href="#right"/></svg></a></div>
 <div class="terminal">
 <div class="termhead"><i></i><i></i><i></i><span>Terminal / markit</span></div>
 <div class="commands">
@@ -170,7 +170,7 @@ println(session.<strong>toHtml</strong>())</code></pre>
 </section>
 <section class="wrap formats" id="formats">
 <div>
-<div class="label">05 / OUTPUT TARGETS</div><h2>一份源文件，<br>四种交付方式<span>.</span></h2>
+<div class="label">05 / OUTPUT TARGETS</div><h2>一份 Markdown，<br>导出四种格式</h2>
 <p>在 <code>markit.json</code> 里切换 <code>format</code> 字段。选中任一格式，复制对应的配置片段。</p>
 <div class="cmd"><code id="config">"format": "website"</code><button class="copy" aria-label="复制配置字段"><svg><use href="#copy"/></svg></button></div>
 </div>

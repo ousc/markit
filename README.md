@@ -78,6 +78,8 @@ The same release includes `markit-preview-0.1.0.vsix`. In VS Code, run **Extensi
 
 ## Documentation
 
+With `markit` on your PATH, run `bash website/build-docs.sh` from the repository root to build the homepage and documentation in `target/site/`. Set `MARKIT_BIN` to use another executable. Preview the site with `python3 -m http.server 8080 --directory target/site`.
+
 - [User documentation](docs/markit.md)
 - [Library map](docs/libraries/project-map.md)
 - [Streaming and editable document sessions](docs/advanced/streaming-incremental.md)
