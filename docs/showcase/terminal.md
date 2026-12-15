@@ -15,7 +15,7 @@
 下面只预览中文，另用 `target/preview` 保存临时文件，避免覆盖双语站点。在规约仓库根目录执行：
 
 ```bash
-export cjHeapSize=4GB
+export cjHeapSize=8GB
 markit serve -i build/website -o target/preview -c build/website/markit.json -p 8086
 ```
 
