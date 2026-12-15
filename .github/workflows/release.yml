@@ -41,6 +41,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Resolve SeaJson 1.5.0 offline
+        shell: bash
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          for manifest in Path('.').glob('*/cjpm.toml'):
+              text = manifest.read_text()
+              if 'seajson = { version = "1.5.0"' in text:
+                  manifest.write_text(text.replace('seajson = { version = "1.5.0"', 'seajson = { path = "../.github/vendor/seajson"'))
+          PYTHON
+
       - name: Download and configure Cangjie SDK (Unix)
         if: runner.os != 'Windows'
         shell: bash
@@ -79,14 +90,21 @@ jobs:
           set +u
           source "$CANGJIE_HOME/envsetup.sh"
           cd markit-cli
-          cjpm build
+          cjpm build 2>&1 | tee "$RUNNER_TEMP/build.log" || {
+            while IFS= read -r line; do echo "::error::$line"; done < <(tail -12 "$RUNNER_TEMP/build.log")
+            exit 1
+          }
 
       - name: Build markit-cli (Windows)
         shell: pwsh
         if: runner.os == 'Windows'
         run: |
           Set-Location markit-cli
-          cjpm build
+          cjpm build 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/build.log"
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content "$env:RUNNER_TEMP/build.log" -Tail 12 | ForEach-Object { Write-Host "::error::$_" }
+            exit 1
+          }
 
       - name: Assemble archive (Unix)
         if: runner.os != 'Windows'
