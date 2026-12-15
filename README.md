@@ -74,7 +74,7 @@ $env:Path = "$($PWD.Path);$env:Path"
 markit help --command render
 ```
 
-The same release includes `markit-preview-0.1.1.vsix`. In VS Code, run **Extensions: Install from VSIX...**, select the file, and set `markit.executablePath` to the downloaded CLI. See the [extension guide](vscode-extension/README.md) for preview controls.
+The same release includes `markit-preview-0.1.0.vsix`. In VS Code, run **Extensions: Install from VSIX...**, select the file, and set `markit.executablePath` to the downloaded CLI. See the [extension guide](vscode-extension/README.md) for preview controls.
 
 ## Documentation
 
