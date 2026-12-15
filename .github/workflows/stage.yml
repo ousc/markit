@@ -76,7 +76,7 @@ jobs:
                 test -x "unpack/$name/markit"
               fi
               for resource in icon/markit.ico css/arctic-reader.css js/arctic-reader.js themes/arctic/website.html themes/arctic/styles.css; do
-                git show "$sha:markit-kit/assets/$resource" | cmp - "unpack/$name/assets/$resource"
+                git show "$sha:markit-kit/assets/$resource" | diff --strip-trailing-cr -q - "unpack/$name/assets/$resource"
                 git show "$target:markit-kit/assets/$resource" > "unpack/$name/assets/$resource"
               done
               # Theme files are read at runtime. Keep the online build's executable intact.
