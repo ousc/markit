@@ -5,10 +5,10 @@ const MarkitSelection = {
     const document = article.ownerDocument;
     let lastSelection, lastToken, emittedToken, serial = 0, frame, pointerSelecting = false, pointerStart, pendingClick, suspended = false, mirroredText = '';
     const caret = document.createElement('div'); caret.id = 'markit-preview-caret'; caret.hidden = true; caret.setAttribute('aria-hidden', 'true');
-    caret.style.cssText = 'position:fixed;width:2px;background:var(--vscode-editorCursor-foreground,#2376bc);pointer-events:none;z-index:100';
+    caret.style.cssText = 'position:absolute;width:2px;background:var(--vscode-editorCursor-foreground,#2376bc);pointer-events:none;z-index:100';
     document.body.append(caret);
     const style = document.createElement('style');
-    style.textContent = '::highlight(markit-selection){background:var(--vscode-editor-selectionBackground,#b4d5fe);color:var(--vscode-editor-selectionForeground,inherit)}[data-markit-cursor]{outline:1px solid var(--vscode-editor-rangeHighlightBorder,#75a6d6);outline-offset:3px}';
+    style.textContent = '::selection,::highlight(markit-selection){background-color:var(--accent-primary,#2563eb);color:white}[data-markit-cursor]{outline:1px solid var(--vscode-editor-rangeHighlightBorder,#75a6d6);outline-offset:3px}';
     document.head.append(style);
     const disposables = [];
     function listen(target, name, action, options) { target.addEventListener(name, action, options); disposables.push(() => target.removeEventListener(name, action, options)); }
@@ -64,14 +64,15 @@ const MarkitSelection = {
       }
       mirroredText = selected.join('');
       if (environment.CSS?.highlights && typeof environment.Highlight === 'function') environment.CSS.highlights.set('markit-selection', new environment.Highlight(...ranges));
+      if (start !== end) return true;
       const blocks = nativeView.blockEntries().filter(item => item.start <= message.activeUtf16 && message.activeUtf16 <= item.end).sort((a, b) => a.end - a.start - (b.end - b.start));
       blocks[0]?.node.setAttribute('data-markit-cursor', '');
-      if (start === end) for (const record of entries()) {
+      for (const record of entries()) {
         const at = nativeView.toLogical(record.runs, start);
         if (at === undefined) continue;
         const range = document.createRange(); range.setStart(record.node, at); range.collapse(true);
         const rect = range.getClientRects()[0];
-        if (rect?.height) { caret.style.left = rect.left + 'px'; caret.style.top = rect.top + 'px'; caret.style.height = rect.height + 'px'; caret.hidden = false; }
+        if (rect?.height) { caret.style.left = (rect.left + environment.scrollX) + 'px'; caret.style.top = (rect.top + environment.scrollY) + 'px'; caret.style.height = rect.height + 'px'; caret.hidden = false; }
         break;
       }
       return true;

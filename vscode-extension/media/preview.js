@@ -4,10 +4,11 @@ if (typeof window !== 'undefined') (() => {
   const vscode = acquireVsCodeApi();
   const article = document.getElementById('markit-preview-article');
   const bootstrap = JSON.parse(document.getElementById('markit-preview-data')?.textContent || '{}');
-  let settings = {}, applying = false, scrollFrame, programmaticTop, updatingTimer;
+  let settings = {}, applying = false, scrollTimer, programmaticTop, animationFrame, updatingTimer;
   const queuedTransactions = [];
   let lastUserScroll = -Infinity, transactionTimer;
   const scrollQuietMs = 120;
+  const syncInterval = 32;
   const scrollInset = 24;
   const blockSelector = 'p,li,tr,pre,blockquote,h1,h2,h3,h4,h5,h6,table,figure,hr,.code-block-group,.mk-mermaid-container,.math-block';
   let latestStatus = { busy: false };
@@ -37,22 +38,35 @@ if (typeof window !== 'undefined') (() => {
     }
     if (error) { error.hidden = !message.error; error.textContent = message.error || ''; }
   }
+  // Cache document coordinates, not viewport coordinates. A scroll alone
+  // changes neither the source map nor the layout of the article.
+  let layout;
+  function invalidateLayout() { layout = undefined; }
+  addEventListener('resize', invalidateLayout);
+  document.addEventListener('load', invalidateLayout, true);
+  if (window.ResizeObserver) new window.ResizeObserver(invalidateLayout).observe(article);
   function anchors() {
+    if (layout) return layout;
     const entries = nativeView.blockEntries().map(item => {
       const row = item.node.closest('.codehl-line');
       return row ? { ...item, node: row } : item;
     });
     const blocks = entries.filter(item => item.node.matches(blockSelector + ',.codehl-line'));
-    return (blocks.length ? blocks : entries).map(item => ({ ...item, rect: item.node.getBoundingClientRect() }))
-      .filter(item => item.rect.height > 0);
+    const y = scrollY;
+    layout = (blocks.length ? blocks : entries).map(item => {
+      const { top, bottom, height } = item.node.getBoundingClientRect();
+      return { ...item, rect: { top: top + y, bottom: bottom + y, height } };
+    }).filter(item => item.rect.height > 0);
+    return layout;
   }
   function nearestAnchor() {
+    const inset = scrollY + scrollInset;
     let containing, next, previous;
     for (const item of anchors()) {
       const { top, bottom, height } = item.rect;
-      if (top <= scrollInset && scrollInset < bottom) {
+      if (top <= inset && inset < bottom) {
         if (!containing || height < containing.rect.height) containing = item;
-      } else if (top > scrollInset) {
+      } else if (top > inset) {
         if (!next || top < next.rect.top) next = item;
       } else if (!previous || bottom > previous.rect.bottom) previous = item;
     }
@@ -63,10 +77,32 @@ if (typeof window !== 'undefined') (() => {
     window.scrollTo({ top: Math.max(0, top), behavior: 'instant' });
     if (scrollY !== before) programmaticTop = scrollY;
   }
+  function stopFollowing() {
+    if (animationFrame !== undefined) cancelAnimationFrame(animationFrame);
+    animationFrame = undefined;
+  }
+  function followEditor(top) {
+    stopFollowing();
+    // Interpolate line-sized editor updates without animating large jumps.
+    const start = scrollY, delta = top - start;
+    if (Math.abs(delta) >= window.innerHeight || !window.matchMedia ||
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      moveViewport(top);
+      return;
+    }
+    const began = performance.now();
+    function step(now) {
+      const fraction = Math.min(1, Math.max(0, (now - began) / 85));
+      moveViewport(start + delta * (1 - (1 - fraction) ** 2));
+      animationFrame = fraction < 1 ? requestAnimationFrame(step) : undefined;
+    }
+    animationFrame = requestAnimationFrame(step);
+  }
   function scrollToSource(message) {
     if (!current(message) || !Number.isSafeInteger(message.offsetUtf16)) return;
+    if (performance.now() - lastUserScroll < scrollQuietMs) return;
     const offset = message.offsetUtf16;
-    if (offset === 0) { moveViewport(0); return; }
+    if (offset === 0) { followEditor(0); return; }
     let point, distance = Infinity;
     for (const item of anchors()) {
       const gap = offset < item.start ? item.start - offset : offset >= item.end ? offset - item.end + 1 : 0;
@@ -76,7 +112,7 @@ if (typeof window !== 'undefined') (() => {
     }
     if (!point) return;
     const ratio = Math.max(0, Math.min(1, (offset - point.start) / Math.max(1, point.end - point.start)));
-    moveViewport(scrollY + point.rect.top + point.rect.height * ratio - scrollInset);
+    followEditor(point.rect.top + point.rect.height * ratio - scrollInset);
   }
   function apply(message) {
     if (!same(message.view)) return;
@@ -93,7 +129,7 @@ if (typeof window !== 'undefined') (() => {
     effects?.cancel(); selection.suspend(); applying = true;
     let accepted;
     try { accepted = nativeView.apply(message); }
-    finally { applying = false; selection.refresh(); }
+    finally { invalidateLayout(); applying = false; selection.refresh(); }
     if (!accepted) return;
     status({ view: nativeView.view, ...latestStatus });
     const code = new Set(); let addedDiagram = false;
@@ -107,7 +143,7 @@ if (typeof window !== 'undefined') (() => {
     if (addedDiagram) window.MarkitRenderer?.initializeMermaidViewer?.();
     selection.restoreNative(nativeSelection);
     if (viewport && article.contains(viewport.node)) {
-      const delta = viewport.node.getBoundingClientRect().top - viewport.rect.top;
+      const delta = viewport.node.getBoundingClientRect().top + top - viewport.rect.top;
       if (delta) moveViewport(scrollY + delta);
     }
     if (window.scrollY !== top) programmaticTop = window.scrollY;
@@ -126,6 +162,8 @@ if (typeof window !== 'undefined') (() => {
     if (message?.type === 'init') {
       const changed = !same(message.view);
       if (changed) {
+        stopFollowing(); clearTimeout(scrollTimer); scrollTimer = undefined;
+        invalidateLayout(); programmaticTop = undefined;
         clearTimeout(transactionTimer); queuedTransactions.length = 0; lastUserScroll = -Infinity;
         effects?.cancel(); selection.reset();
       }
@@ -148,25 +186,32 @@ if (typeof window !== 'undefined') (() => {
     else if (message?.type === 'select') selection.show(message);
     else if (message?.type === 'scroll') scrollToSource(message);
   });
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    addEventListener(event, stopFollowing, { passive: true });
+  }
   addEventListener('scroll', () => {
-    effects?.cancel();
-    if (scrollFrame !== undefined) return;
-    scrollFrame = requestAnimationFrame(() => {
-      scrollFrame = undefined;
-      const echo = programmaticTop !== undefined && Math.abs(scrollY - programmaticTop) < 1;
-      programmaticTop = undefined;
-      if (echo || applying || nativeView.cursor.renderRevision < 0) return;
-      lastUserScroll = performance.now();
-      if (queuedTransactions.length) resumeTransactions();
+    const echo = programmaticTop !== undefined && Math.abs(scrollY - programmaticTop) < 1;
+    programmaticTop = undefined;
+    if (echo || applying || nativeView.cursor.renderRevision < 0) return;
+    stopFollowing();
+    lastUserScroll = performance.now();
+    if (queuedTransactions.length) resumeTransactions();
+    // Sample the latest position during the gesture. Later events must not
+    // postpone an already scheduled update or drive the preview in reverse.
+    if (scrollTimer !== undefined) return;
+    scrollTimer = setTimeout(() => {
+      scrollTimer = undefined;
       const point = nearestAnchor(); if (!point) return;
-      const offsetUtf16 = Math.round(point.start + Math.max(0, Math.min(1, (scrollInset - point.rect.top) / point.rect.height)) * (point.end - point.start));
+      const ratio = Math.max(0, Math.min(1, (scrollY + scrollInset - point.rect.top) / point.rect.height));
+      const offsetUtf16 = Math.round(point.start + ratio * (point.end - point.start));
       postMessage({ type: 'scroll', ...context(), offsetUtf16, echoToken: 'preview-scroll-' + nativeView.cursor.renderRevision });
       vscode.setState({ documentId: nativeView.view?.documentId, offsetUtf16 });
-    });
+    }, syncInterval);
   }, { passive: true });
   document.addEventListener('click', event => {
     const tab = event.target.closest?.('.code-tab');
     if (tab) {
+      invalidateLayout();
       const group = tab.closest('.code-block-group');
       group?.querySelectorAll('.code-tab').forEach(node => node.classList.toggle('active', node === tab));
       group?.querySelectorAll('.code-panel').forEach(node => node.classList.toggle('active', node.dataset.panel === tab.dataset.tab));
