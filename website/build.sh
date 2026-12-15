@@ -10,16 +10,13 @@ esac
 if [[ ${1:-} != --package-only ]]; then
   (cd markit-cli && cjpm build)
 fi
-bin=markit-cli/target/release/bin
 name=markit-$platform
 mkdir -p target
 tmp=$(mktemp -d "$PWD/target/package.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/$name" "$tmp/dist"
-cp "$bin/main" "$tmp/$name/markit"
-cp -R "$bin/assets" LICENSE "$tmp/$name/"
+bash website/package-unix.sh "$tmp/$name"
 cli="$tmp/$name/markit"
-"$cli" help --command render
 export COPYFILE_DISABLE=1
 tar -czf "$tmp/dist/$name.tar.gz" -C "$tmp" "$name"
 "$cli" render -i docs -o "$tmp/site" -c docs/markit.json
