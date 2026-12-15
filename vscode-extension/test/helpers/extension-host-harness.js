@@ -14,8 +14,8 @@ async function until(predicate) {
   while(Date.now()<deadline){if(predicate())return;await new Promise(r=>setTimeout(r,2));}
   assert(predicate(),'expected bounded asynchronous progress');
 }
-function harness({saved=false,trusted=true,root,nativeExecutable,initialText='alpha😀',webviewAdapter}={}) {
-  const commands=new Map(),events={},posted=[],clipboard=[],clients=[],notifications=[],settings={debounceMs:0}, subscriptions=[];
+function harness({saved=false,trusted=true,root,nativeExecutable,initialText='alpha😀',webviewAdapter,setup,showOpenDialog=async()=>undefined}={}) {
+  const commands=new Map(),events={},posted=[],clipboard=[],clients=[],notifications=[],settings={debounceMs:0,...setup}, subscriptions=[];
   const folder=root||path.resolve('host-fixture'),file=path.join(folder,'page.md');
   let text=initialText,panel,receive,host,uiLanguageResolve,heldApplied=false,browserLoad;
   let nativeState={nodes:new Map(),parents:new Map(),history:[],version:-1},nativeIdentity;
@@ -85,12 +85,12 @@ function harness({saved=false,trusted=true,root,nativeExecutable,initialText='al
       showQuickPick:async()=>new Promise(resolve=>{uiLanguageResolve=resolve;}),
       showInputBox:async()=>undefined,showWarningMessage:async text=>notifications.push(text),
       onDidChangeActiveTextEditor:bind('active'),onDidChangeTextEditorSelection:bind('selection'),onDidChangeTextEditorVisibleRanges:bind('scroll'),
-      showTextDocument:async()=>{},showOpenDialog:async()=>undefined},
+      showTextDocument:async()=>{},showOpenDialog},
     workspace:{isTrusted:trusted,workspaceFolders:[{uri:{scheme:'file',fsPath:folder}}],textDocuments:[doc],
-      getConfiguration:()=>({get:(key,fallback)=>settings[key]??fallback,update:async()=>{}}),getWorkspaceFolder:()=>({uri:{fsPath:folder}}),
+      getConfiguration:()=>({get:(key,fallback)=>settings[key]??fallback,update:async(key,value)=>{settings[key]=value;}}),getWorkspaceFolder:()=>({uri:{fsPath:folder}}),
       onDidChangeTextDocument:bind('change'),onDidCloseTextDocument:bind('closeDocument'),onDidChangeWorkspaceFolders:bind('folders'),onDidChangeConfiguration:bind('configuration'),
       createFileSystemWatcher:()=>({dispose(){},onDidCreate:bind('create'),onDidChange:bind('disk'),onDidDelete:bind('delete')})},
-    commands:{registerCommand(name,fn){commands.set(name,fn);return disposable();}}
+    commands:{executeCommand:name=>commands.get(name)(),registerCommand(name,fn){commands.set(name,fn);return disposable();}}
   };
   function apply(message){
     const b=message.begin;
@@ -98,7 +98,7 @@ function harness({saved=false,trusted=true,root,nativeExecutable,initialText='al
   }
   const module={exports:{}};
   vm.runInNewContext(sourceText,{module,require:name=>name==='vscode'?vscode:name==='./session'?{SessionHost:Host}:
-    name==='./document'?{...require('../../src/document'),resolveExecutable:async()=>nativeExecutable||path.join(folder,'markit.exe'),assetDirectory:nativeExecutable?require('../../src/document').assetDirectory:async()=>path.join(folder,'assets')}:
+    name==='./document'&&!setup?{...require('../../src/document'),resolveExecutable:async()=>nativeExecutable||path.join(folder,'markit.exe'),assetDirectory:nativeExecutable?require('../../src/document').assetDirectory:async()=>path.join(folder,'assets')}:
     name.startsWith('./')?require(path.join(__dirname,'../../src',name)):require(name),setTimeout,clearTimeout,console});
   module.exports.activate({subscriptions,extensionUri:{fsPath:path.resolve(__dirname,'../..')}});
   return {commands,events,posted,clipboard,clients,doc,editor,notifications,documents:vscode.workspace.textDocuments,get host(){return host;},get panel(){return panel;},

@@ -75,7 +75,7 @@ $env:Path = "$($PWD.Path);$env:Path"
 markit help --command render
 ```
 
-同一发布版本还提供 `markit-preview-0.1.0.vsix`。在 VS Code 执行 **Extensions: Install from VSIX...** 安装，并将 `markit.executablePath` 配置为下载的 CLI。预览操作见[插件说明](vscode-extension/README.md)。
+同一发布版本还提供 `markit-preview-0.1.1.vsix`。在 VS Code 执行 **Extensions: Install from VSIX...** 安装，并将 `markit.executablePath` 配置为下载的 CLI。预览操作见[插件说明](vscode-extension/README.md)。
 
 ## 文档与许可证
 

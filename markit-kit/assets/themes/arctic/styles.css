@@ -2056,11 +2056,23 @@ hr {
         right: 4px;
     }
     
-    .code-language {
-        top: 4px;
-        left: 4px;
-        right: auto;
-        bottom: auto;
+    /* Reserve one toolbar row without stretching the label over the source. */
+    pre.codehl:has(.code-language, .code-actions) > code {
+        margin-top: 28px;
+    }
+
+    .codehl .code-actions {
+        opacity: 1;
+    }
+
+    .codehl .code-language {
+        inset: 7px auto auto 10px;
+        max-width: calc(100% - 72px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        pointer-events: none;
+        opacity: 0.85;
     }
 }
 
