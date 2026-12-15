@@ -1,6 +1,6 @@
 # 用仓颉规约构建双语网站
 
-同一份《仓颉编程语言规约》，读者可以在网页里按章节检索，也可以下载 PDF 阅读。本次使用 [Cangjie/cangjie_spec](https://gitcode.com/Cangjie/cangjie_spec) 的 `8316ab3` 提交，在 Intel Mac 上用 Markit v1.0.1 发布包构建。正文包含 17 章和一份 BNF 附录。
+同一份《仓颉编程语言规约》，读者可以在网页里按章节检索，也可以下载 PDF 阅读。本次使用 [Cangjie/cangjie_spec](https://gitcode.com/Cangjie/cangjie_spec) 的 `8316ab3` 提交，在 Intel Mac 上用 Markit v1.0.0 发布包构建。正文包含 17 章和一份 BNF 附录。
 
 ## 中英文页面预览
 

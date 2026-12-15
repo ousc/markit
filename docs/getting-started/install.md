@@ -6,10 +6,10 @@
 
 | 设备 | 压缩包 |
 | --- | --- |
-| Mac，M 系列芯片 | [macOS ARM64](https://github.com/ousc/markit/releases/download/v1.0.1/markit-macos-arm64.tar.gz) |
-| Mac，Intel 处理器 | [macOS x64](https://github.com/ousc/markit/releases/download/v1.0.1/markit-macos-x64.tar.gz) |
-| Windows，Intel 或 AMD 64 位 | [Windows x64](https://github.com/ousc/markit/releases/download/v1.0.1/markit-windows-x64.zip) |
-| Linux，x86_64 | [Linux x64](https://github.com/ousc/markit/releases/download/v1.0.1/markit-linux-x64.tar.gz) |
+| Mac，M 系列芯片 | [macOS ARM64](https://github.com/ousc/markit/releases/download/v1.0.0/markit-macos-arm64.tar.gz) |
+| Mac，Intel 处理器 | [macOS x64](https://github.com/ousc/markit/releases/download/v1.0.0/markit-macos-x64.tar.gz) |
+| Windows，Intel 或 AMD 64 位 | [Windows x64](https://github.com/ousc/markit/releases/download/v1.0.0/markit-windows-x64.zip) |
+| Linux，x86_64 | [Linux x64](https://github.com/ousc/markit/releases/download/v1.0.0/markit-linux-x64.tar.gz) |
 
 在 Mac 的「关于本机」中查看芯片类型，或在终端运行 `uname -m`。解压后保留整个目录。主题、字体和脚本存放在 `assets` 下，运行库也要跟随可执行文件一起移动。
 
