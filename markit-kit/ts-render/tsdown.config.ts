@@ -14,6 +14,7 @@ export default defineConfig([
     platform: 'browser',
     target: 'es2022',
     outExtensions: () => ({ js: '.markit.bundle.js' }),
+    inlineOnly: ['flexsearch'],
     noExternal: [
       'flexsearch'
     ],
