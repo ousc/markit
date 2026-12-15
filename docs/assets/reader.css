@@ -504,8 +504,10 @@ body:not(.homepage) .floating-toc .floating-toc-link[aria-current] {
     background: var(--code-bg);
     border-radius: 10px;
   }
-  body .top-nav .search-trigger::after {
+  /* The search label shares ::after with the theme tooltip. Reset its offset. */
+  body .top-nav #search-trigger::after {
     content: "搜索文档";
+    line-height: 20px;
     position: static;
     transform: none;
     opacity: 1;
