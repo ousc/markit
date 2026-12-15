@@ -44,7 +44,7 @@ jobs:
           [[ -z "$APPLE" || "$APPLE" =~ ^[0-9]+$ ]]
           test "$(gh release view "$VERSION" --json isDraft --jq .isDraft)" = true
           target=$(gh release view "$VERSION" --json targetCommitish --jq .targetCommitish)
-          for platform in linux-x64 macos-x64 windows-x64 macos-arm64; do
+          for platform in preview macos-x64 linux-x64 windows-x64 macos-arm64; do
             run=$BUILD
             if [[ "$platform" = linux-x64 ]]; then run=$LINUX; fi
             if [[ "$platform" = macos-arm64 && -n "$APPLE" ]]; then run=$APPLE; fi
@@ -60,37 +60,28 @@ jobs:
               continue
             fi
             gh run download "$run" -n "$name" -D files
-            icon=assets/icon/markit.ico
-            git show "$target:markit-kit/$icon" > markit.ico
-            mkdir unpack
-            if [[ "$platform" = windows-x64 ]]; then
-              unzip -q "files/$name.zip" -d unpack
-              cp markit.ico "unpack/$name/$icon"
-              (cd unpack && zip -q "../files/$name.zip" "$name/$icon")
+            if [[ "$platform" = preview ]]; then
+              git diff --exit-code "$sha" "$target" -- vscode-extension/
+              file=$(basename files/markit-preview-*.vsix)
+              unzip -tq "files/$file"
             else
-              tar -xzf "files/$name.tar.gz" -C unpack
-              cp markit.ico "unpack/$name/$icon"
-              tar -czf "files/$name.tar.gz" -C unpack "$name"
+              mkdir unpack
+              if [[ "$platform" = windows-x64 ]]; then
+                file=$name.zip
+                unzip -q "files/$file" -d unpack
+                test -s "unpack/$name/markit.exe"
+              else
+                file=$name.tar.gz
+                tar -xzf "files/$file" -C unpack
+                test -x "unpack/$name/markit"
+              fi
+              for resource in icon/markit.ico css/arctic-reader.css js/arctic-reader.js themes/arctic/website.html themes/arctic/styles.css; do
+                git show "$target:markit-kit/assets/$resource" | cmp - "unpack/$name/assets/$resource"
+              done
               if [[ "$platform" = linux-x64 ]]; then
-                "unpack/$name/markit" help --command render
+                MARKIT_BIN="$PWD/unpack/$name/markit" bash website/build-docs.sh target/stage-site
               fi
-            fi
-            mv unpack "unpacked-$name"
-            if [[ "$platform" = windows-x64 ]]; then
-              file=$name.zip
-              unzip -Z1 "files/$file" > entries.txt
-              grep -Fx "$name/markit.exe" entries.txt
-            else
-              file=$name.tar.gz
-              tar -tzf "files/$file" > entries.txt
-              grep -Fx "$name/markit" entries.txt
-            fi
-            grep -q "^$name/assets/" entries.txt
-            if [[ "$platform" = linux-x64 ]]; then
-              digest=$(gh release view "$VERSION" --json assets --jq '.assets[] | select(.name=="markit-linux-x64.tar.gz") | .digest')
-              if [[ "$digest" = "sha256:75b168726607bbde70337a4048f04e5700a03a2b22830fa4581bd1d76d89ab0d" ]]; then
-                gh release upload "$VERSION" "files/$file" --clobber
-              fi
+              mv unpack "unpacked-$name"
             fi
             if ! gh release view "$VERSION" --json assets --jq '.assets[].name' | grep -Fxq "$file"; then
               gh release upload "$VERSION" "files/$file"
