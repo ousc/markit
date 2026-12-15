@@ -18,25 +18,25 @@ jobs:
       matrix:
         include:
           - platform: linux-x64
-            sha256: 543c6e73eb3e178d97d68195ff18114ad8b5647a181feb8baea1f35db27fc15b
+            sha256: faccd03d8b1399fe3e1df19b17304508afca077bfa4e9e41bfdd0a6415db5a60
             runner: ubuntu-latest
             archive: tar.gz
-            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261117001016/cangjie-sdk-linux-x64-1.3.0-alpha.20261117001016.tar.gz
+            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261215001009/cangjie-sdk-linux-x64-1.3.0-alpha.20261215001009.tar.gz
           - platform: macos-x64
-            sha256: 19cfa2ce35399834f2674fb3598fbb0a41917fd9ef4759384c2de2f51aa25803
+            sha256: efbb82b8036227b3c44cee415692574daf46ff608b07141cf3ff795da9891f46
             runner: macos-15-intel
             archive: tar.gz
-            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261117001016/cangjie-sdk-mac-x64-1.3.0-alpha.20261117001016.tar.gz
+            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261215001009/cangjie-sdk-mac-x64-1.3.0-alpha.20261215001009.tar.gz
           - platform: macos-arm64
-            sha256: 3e0f03f22a77dd45f925b8b803c00f9298ed744d7dbbf7991558c1ce75c119ba
+            sha256: 501b299d688d961f75b3737b715baf0d30892dc11b94624312d23d0fa0b64619
             runner: macos-15
             archive: tar.gz
-            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261117001016/cangjie-sdk-mac-aarch64-1.3.0-alpha.20261117001016.tar.gz
+            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261215001009/cangjie-sdk-mac-aarch64-1.3.0-alpha.20261215001009.tar.gz
           - platform: windows-x64
-            sha256: 91a00f1ccd504091d46b464723570da97a75ec17f859ee10c131d940eb5fc32a
+            sha256: 009c9cd793b5d2128cb9dd6627212a63f97005e00e493b4dd4b55a96ca6b54b1
             runner: windows-latest
             archive: zip
-            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261117001016/cangjie-sdk-windows-x64-1.3.0-alpha.20261117001016.zip
+            sdk_url: https://gitcode.com/Cangjie/nightly_build/releases/download/1.3.0-alpha.20261215001009/cangjie-sdk-windows-x64-1.3.0-alpha.20261215001009.zip
 
     steps:
       - uses: actions/checkout@v4

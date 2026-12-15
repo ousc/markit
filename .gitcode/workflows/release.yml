@@ -18,10 +18,10 @@ jobs:
       - name: Build CLI and website
         run: |
           bash -e <<'BUILD'
-          version=1.3.0-alpha.20261117001016
+          version=1.3.0-alpha.20261215001009
           sdk=$(mktemp -d)
           curl -fSL --retry 3 "https://gitcode.com/Cangjie/nightly_build/releases/download/$version/cangjie-sdk-linux-x64-$version.tar.gz" -o "$sdk/sdk.tar.gz"
-          echo "543c6e73eb3e178d97d68195ff18114ad8b5647a181feb8baea1f35db27fc15b  $sdk/sdk.tar.gz" | sha256sum -c -
+          echo "faccd03d8b1399fe3e1df19b17304508afca077bfa4e9e41bfdd0a6415db5a60  $sdk/sdk.tar.gz" | sha256sum -c -
           tar -xzf "$sdk/sdk.tar.gz" -C "$sdk"
           source "$sdk/cangjie/envsetup.sh"
           bash website/build.sh
