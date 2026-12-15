@@ -197,7 +197,7 @@ class HighlighterTests {
     }
 
     @TestCase
-    func cangjieHighlightSupportsPlainChineseIdentifierText() {
+    func cangjieHighlightRecognizesChineseIdentifier() {
         let highlighter = Highlighter()
         let html = highlighter.highlight(
             "仓颉",
@@ -206,7 +206,7 @@ class HighlighterTests {
 
         @Expect(
             html,
-            "<pre class=\"codehl codehl-lang-cangjie\"><code><span class=\"codehl-line\" data-line=\"1\">仓颉</span></code></pre>"
+            "<pre class=\"codehl codehl-lang-cangjie\"><code><span class=\"codehl-line\" data-line=\"1\"><span class=\"codehl-token codehl-support-variable-Cangjie\">仓颉</span></span></code></pre>"
         )
     }
 
@@ -254,6 +254,16 @@ class HighlighterTests {
     }
 
     @TestCase
+    func swiftCommentsPreserveMultibyteText() {
+        let fragments = Highlighter().highlightDualThemeFragments(
+            "struct T <: Copyable {\n   var x: Int64 = 0\n}\n\nmain() {\n  var a: T @ immutable! = T()\n  a.x = 5 \n  // 根据赋值规则，不允许此赋值。\n  // Not allowed, by assignment rules.\n var b: T @ ~immutable = a\n // 允许此拷贝操作。\n // This copy is allowed\n b.x = 5\n// 允许此赋值。\n// This assignement is allowed\n}",
+            options: DualThemeOptions(base: HighlightOptions(lang: "swift", targetLang: "zh", i18nLines: [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 13, 14, 16]))
+        )
+        @Expect(fragments.lightHtml.contains("根据赋值规则"), true)
+        @Expect(fragments.darkHtml.contains("允许此拷贝操作"), true)
+    }
+
+    @TestCase
     func cangjieDualThemeSupportsBilingualNewlineCommentExample() {
         let highlighter = Highlighter()
         let fragments = highlighter.highlightDualThemeFragments(
@@ -278,9 +288,10 @@ class HighlighterTests {
         @Expect(block.lines[0].spans.size, 1)
         @Expect(block.lines[0].spans[0].scope, "comment-block-Cangjie")
         @Expect(block.lines[2].text, "    let 用户名 = \"张三\"")
-        @Expect(block.lines[2].spans.size, 2)
+        @Assert(block.lines[2].spans.size, 3)
         @Expect(block.lines[2].spans[0].scope, "keyword-control-Cangjie")
-        @Expect(block.lines[2].spans[1].scope, "string-quoted-double-Cangjie")
+        @Expect(block.lines[2].spans[1].scope, "support-variable-Cangjie")
+        @Expect(block.lines[2].spans[2].scope, "string-quoted-double-Cangjie")
         @Expect(block.lines[3].text, "    println(用户名)")
     }
 

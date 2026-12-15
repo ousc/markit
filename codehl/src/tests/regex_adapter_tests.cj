@@ -9,6 +9,18 @@ import codehl.languages.TokenizerState
 @Tag[RegexAdapter, TextMateGrammar]
 class RegexAdapterTests {
     @TestCase
+    func dotMatchesWholeCodePointsAndKeepsByteOffsets() {
+        let grammar = GrammarLoader().loadFromJson("{\"name\":\"Toy\",\"scopeName\":\"source.toy\",\"patterns\":[{\"match\":\".\",\"name\":\"string.toy\"}]}")
+        let tokens = GrammarTokenizer(grammar, ["toy"]).tokenizeLine("é中😀x", TokenizerState()).tokens
+        let boundaries = [0, 2, 5, 9, 10]
+        @Assert(tokens.size, 4)
+        for (i in 0..tokens.size) {
+            @Expect(tokens[i].startByte, boundaries[i])
+            @Expect(tokens[i].endByte, boundaries[i + 1])
+        }
+    }
+
+    @TestCase
     func tokenizerDowngradesPossessiveQuantifiersFromTextMatePatterns() {
         let grammar = GrammarLoader().loadFromJson("{\"name\":\"Toy\",\"scopeName\":\"source.toy\",\"patterns\":[{\"match\":\"name\\\\s*+=\",\"name\":\"keyword.operator.assignment.toy\"}]}")
         let tokenizer = GrammarTokenizer(grammar, ["toy"])
