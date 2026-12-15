@@ -2,7 +2,7 @@
 
 同一份《仓颉编程语言规约》，读者可以在网页里按章节检索，也可以下载 PDF 阅读。本次使用 [Cangjie/cangjie_spec](https://gitcode.com/Cangjie/cangjie_spec) 的 `8316ab3` 提交，在 Intel Mac 上用 Markit v1.0.0 发布包构建。正文包含 17 章和一份 BNF 附录。
 
-## 看最终页面
+## 中英文页面预览
 
 中文站点的第九章「泛型」。正文中的语法规则、侧栏章节和本页目录同时可见。
 
@@ -12,7 +12,7 @@
 
 ![英文 Generics 章节的深色主题](../assets/shots/spec-en.png)
 
-## 取得相同输入
+## 下载规约源码
 
 先[安装 CLI](../getting-started/install.md)，确认可以运行 `markit help --command render`。在一个新目录中执行以下命令。
 
@@ -24,7 +24,7 @@ git switch --detach 8316ab3
 
 `docs` 存放章节，`build/website` 保存站点配置、目录和自定义资源。输入参数指向 `build/website`，这样 Markit 才能从目录文件找到章节及其顺序。
 
-## 一次生成两个站点
+## 构建中英文站点
 
 ```bash
 export cjHeapSize=4GB
@@ -35,7 +35,7 @@ markit render -i build/website -o target/website -c build/website/markit.json,bu
 
 ![终端中完成两种语言的构建并写入 target/website](../assets/shots/terminal-built.png)
 
-## 如何核对结果
+## 检查页面和链接
 
 在仓库根目录执行 `python3 -m http.server 8080 --directory target/website`，用浏览器打开下列页面。
 

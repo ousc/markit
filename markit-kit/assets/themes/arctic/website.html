@@ -411,7 +411,7 @@
             choice(label('复制链接', 'Copy link'), urlFor);
             choice(label('复制带链接的引用', 'Copy linked reference'), referenceFor);
             choice(label('复制页内 Markdown 引用', 'Copy Markdown fragment'), markdownReferenceFor);
-            const source = choice('{{copyBlockMarkdownText}}', blockMarkdownFor);
+            const source = choice(label('复制 Markdown 块', 'Copy Markdown block'), blockMarkdownFor);
             const cancel = document.createElement('button');
             cancel.type = 'button';
             cancel.textContent = label('取消', 'Cancel');
