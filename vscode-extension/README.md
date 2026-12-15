@@ -2,13 +2,13 @@
 
 # Markit Preview for VS Code
 
-Markit Preview 0.1.0 displays the current Markdown document beside its editor, with native rendering, code highlighting, math and diagrams. The preview contains the page body rather than website navigation, headers or footers.
+Markit Preview 0.1.1 displays the current Markdown document beside its editor, with native rendering, code highlighting, math and diagrams. The preview contains the page body rather than website navigation, headers or footers.
 
 ## Install and open a preview
 
-1. Download `markit-preview-0.1.0.vsix` from [GitHub Releases](https://github.com/ousc/markit/releases) and install it using **Extensions: Install from VSIX…**.
+1. Download `markit-preview-0.1.1.vsix` from [GitHub Releases](https://github.com/ousc/markit/releases) and install it using **Extensions: Install from VSIX…**.
 2. Open the documentation repository as a trusted workspace. Include the configuration and referenced sources, even when a Summary links outside the configuration directory.
-3. Use **Markit: Select Executable**, or configure `markit.executablePath`. Keep the complete `assets/` directory beside the executable. Download desktop distributions from [GitHub Releases](https://github.com/ousc/markit/releases). Source builds require Cangjie SDK **1.1.0 or newer** and its runtime environment.
+3. If the CLI is missing, click **Select Executable** in the preview to choose the extracted binary and resume automatically. You can also use **Markit: Select Executable** from the Command Palette or configure `markit.executablePath`. Keep the complete `assets/` directory beside the executable. Download desktop distributions from [GitHub Releases](https://github.com/ousc/markit/releases). Source builds require Cangjie SDK **1.1.0 or newer** and its runtime environment.
 4. Open a Markdown file and run **Markit: Open Preview to the Side**, or use its editor title button.
 5. Choose a language when opening a project without a saved preference. Use the status bar or **Markit: Switch Preview Language** to change it later.
 
@@ -78,7 +78,7 @@ npm run package
 
 Set `MARKIT_TEST_BINARY` to an actual native executable for worker and Host integration tests. Set `MARKIT_TEST_CHROMIUM` to Chromium, with Playwright available to Node, for browser DOM, selection and clipboard tests. Tool-dependent tests report skips when tools are absent. `MARKIT_NATIVE_FIXTURE` selects captured native transaction fixtures.
 
-The package script writes `target/markit-preview-0.1.0.vsix` in the repository. Inspect its contents and validate installation locally; packaging does not publish to the marketplace. The [source repository](https://gitcode.com/Cangjie-TPC/markit) remains on GitCode.
+The package script writes `target/markit-preview-0.1.1.vsix` in the repository. Inspect its contents and validate installation locally; packaging does not publish to the marketplace. The [source repository](https://gitcode.com/Cangjie-TPC/markit) remains on GitCode.
 
 The **Build release assets** workflow installs dependencies, runs extension tests, and packages the VSIX on Ubuntu with Node.js 22. Every run archives it as the `markit-preview` artifact. A `v*` tag also uploads the VSIX to the [GitHub release](https://github.com/ousc/markit/releases), alongside the CLI archives. Manually dispatch the workflow to download a build from its Actions run.
 

@@ -3,15 +3,6 @@
 
 Markit 的 Mermaid 图表由 `mermaid4cj` 提供。它在构建阶段把 Markdown 中的 Mermaid 代码块渲染为静态 SVG，生成的网站不需要加载 Mermaid JS；PDF/Typst 输出也可以直接引用 SVG 资产。网站使用一份内联 SVG，通过 CSS 颜色变量切换明暗或自定义配色；文件导出使用已解析的固定颜色。
 
-## 引入 mermaid4cj
-
-`mermaid4cj` 已发布到仓颉中心仓。独立使用 Mermaid SVG 渲染库时，在 `cjpm.toml` 中添加：
-
-```toml
-[dependencies]
-mermaid4cj = { version = "0.1.0" }
-```
-
 ## Markdown 写法
 
 ````markdown
@@ -172,42 +163,6 @@ stateDiagram-v2
 
 PDF/Typst 输出使用已解析为固定颜色的单主题 SVG 文件，由 Typst 直接引用。完整主题 API 和变量表见 [mermaid4cj README](https://gitcode.com/Cangjie-TPC/markit/blob/main/mermaid4cj/README.md#css-color-themes)。
 
-## Cangjie API
+## 在仓颉程序中使用
 
-网站 HTML 使用 `renderMarkitHtml`：
-
-```cangjie
-import mermaid4cj.{MermaidRenderer, MermaidHtmlOptions}
-
-let result = MermaidRenderer().renderMarkitHtml(
-    source,
-    options: MermaidHtmlOptions(
-        classPrefix: "mk-mermaid",
-        idPrefix: "page-1-mermaid-0"
-    )
-)
-
-if (result.supported) {
-    println(result.html)
-}
-```
-
-独立宿主页可使用 `MermaidRenderer.markitThemeCss()` 提供的 CSS 变量配色。独立 SVG 使用 `renderSvg`：
-
-```cangjie
-import mermaid4cj.{MermaidRenderer, MermaidRenderOptions, ThemeTokens}
-
-let result = MermaidRenderer().renderSvg(
-    "flowchart TD\nA[Start] --> B[Done]",
-    options: MermaidRenderOptions(
-        classPrefix: "mk-mermaid",
-        idPrefix: "page-1-mermaid-0"
-    )
-)
-
-if (result.supported) {
-    println(result.svg)
-}
-```
-
-同一份源码需要生成多个独立 SVG 或 PDF 资产时，可以先 parse 再多次 render，减少重复扫描。
+[mermaid4cj 接入示例](../libraries/mermaid4cj.md)

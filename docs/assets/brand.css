@@ -7,3 +7,47 @@
     margin-inline-end: 8px;
     background: url("./markit-logo.svg") center / contain no-repeat;
 }
+
+body .content .guide-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 12px;
+  margin: 22px 0 32px;
+}
+body:not(.homepage) .main-content .content .guide-links a {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 18px;
+  color: var(--nav-accent);
+  text-decoration: none;
+  background: var(--code-bg);
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+body .content .guide-links span {
+  font-size: 14px;
+  color: var(--body-ink);
+}
+body:not(.homepage) .main-content .content .guide-links a:hover {
+  border-color: var(--nav-accent);
+}
+body .content img[src*="/shots/"] {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  box-sizing: border-box;
+  width: 100%;
+  height: auto;
+  display: block;
+  margin: 18px auto;
+}
+body .content img[src*="shots/spec-pdf"] {
+  max-width: 540px;
+}
+body .content img[src*="shots/terminal"] {
+  max-width: 860px;
+}
+body .main-content .content img[src*="shots/preview-setup"] {
+  max-width: 560px;
+}

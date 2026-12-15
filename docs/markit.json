@@ -49,12 +49,23 @@
     },
     {
       "file": "markit.md",
-      "showDrafts": true,
-      "label": "文档"
+      "label": "使用指南",
+      "showDrafts": true
     },
     {
       "file": "demos.md",
-      "label": "演示"
+      "label": "实测演示",
+      "showDrafts": true
+    },
+    {
+      "file": "design.md",
+      "label": "架构设计",
+      "showDrafts": true
+    },
+    {
+      "file": "libraries.md",
+      "label": "库与 API",
+      "showDrafts": true
     }
   ],
   "website": {
@@ -62,13 +73,11 @@
       "styles": [
         "assets/brand.css",
         "assets/ai-stream-demo.css",
-        "assets/ast-walkthrough.css",
-        "assets/reader.css"
+        "assets/ast-walkthrough.css"
       ],
       "scripts": [
         "assets/ai-stream-demo.js",
-        "assets/ast-walkthrough.js",
-        "assets/reader.js"
+        "assets/ast-walkthrough.js"
       ]
     },
     "git": {

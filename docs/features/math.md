@@ -3,15 +3,6 @@
 
 Markit 的数学公式由纯仓颉实现的 `mathtex` 提供。它在构建阶段解析 TeX 数学表达式，输出 HTML、MathML 或 Typst。HTML 使用 KaTeX 的 DOM 结构、CSS class 和字体，并提供 MathML 可访问性信息。
 
-## 引入 mathtex
-
-`mathtex` 已发布到仓颉中心仓。独立使用数学公式渲染库时，在 `cjpm.toml` 中添加：
-
-```toml
-[dependencies]
-mathtex = { version = "0.1.0" }
-```
-
 ## Markdown 写法
 
 行内公式：
@@ -103,24 +94,6 @@ $$
 
 遇到不支持的语法时，调用方可读取诊断信息，显示错误或公式源码。
 
-## Cangjie API
+## 在仓颉程序中使用
 
-```cangjie
-import mathtex.{MathRenderOptions, MathRenderer, MathTex}
-
-let renderer = MathRenderer()
-
-let html = renderer.renderHtmlAndMathMl(
-    "\\sum\\limits_{i=1}^n x_i",
-    options: MathRenderOptions(displayMode: true)
-)
-
-let typst = renderer.renderTypst("\\frac{a}{b}")
-
-let parser = MathTex().createSession(displayMode: false)
-parser.feed("E = ")
-parser.feed("mc^2")
-let parsed = parser.finalize()
-```
-
-`MathRenderResult` 会给出渲染结果、是否完全支持以及诊断信息，适合在构建器、服务端或测试中做清晰的错误处理。
+[mathtex 接入示例](../libraries/mathtex.md)

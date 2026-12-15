@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { SessionHost } = require('./session');
 const { fileKey, inside, projectFor, localLink, relevantFile } = require('./projects');
-const { resolveExecutable, assetDirectory, resourceBases, shell } = require('./document');
+const { resolveExecutable, assetDirectory, resourceBases, setupShell, shell } = require('./document');
 
 let shutdown;
 function activate(context) {
@@ -152,6 +152,7 @@ function activate(context) {
     if (panel) {
       shellReady = false;
       panel.webview.options = { enableScripts: true, localResourceRoots: [context.extensionUri, vscode.Uri.file(assets), ...roots.map(f => vscode.Uri.file(f))] };
+      panel.setup = false;
       panel.webview.html = shell(panel.webview, vscode.Uri, context.extensionUri, assets);
     }
     return next;
@@ -175,7 +176,22 @@ function activate(context) {
     // Opening is ordered; source ACK queues do not wait for render completion.
     opening = opening.catch(() => {}).then(async () => {
       if (ticket !== following) return;
-      const current = await ensureHost(document);
+      let current;
+      try { current = await ensureHost(document); }
+      catch (error) {
+        if (ticket !== following || !panel) return;
+        if (!['MARKIT_EXECUTABLE', 'MARKIT_ASSETS'].includes(error.code)) throw error;
+        const old = host;
+        host = undefined;
+        shellReady = false;
+        panel.setup = true;
+        panel.title = 'Markit Preview';
+        panel.webview.html = setupShell(error.code, /^zh/i.test(vscode.env.language));
+        report(error);
+        status.command = 'markit.selectExecutable';
+        await old?.dispose();
+        return;
+      }
       if (ticket !== following || host !== current) return;
       if (current.disconnected) await current.restart();
       current.ready = false;
@@ -190,7 +206,14 @@ function activate(context) {
     return opening;
   }
   async function receive(message) {
-    if (!host || !panel || typeof message !== 'object' || !message) return;
+    if (!panel || typeof message !== 'object' || !message) return;
+    if (panel.setup) {
+      if (!panel.visible || !vscode.workspace.isTrusted) return;
+      if (message.type === 'select-executable') return vscode.commands.executeCommand('markit.selectExecutable');
+      if (message.type === 'download-cli') return vscode.env.openExternal(vscode.Uri.parse('https://markit.cangjie.design/#download'));
+      return;
+    }
+    if (!host) return;
     if (message.type === 'ready') { shellReady = true; if (viewPrepared) await host.setReady(); return; }
     if (message.type === 'applied') { host.applied(message); return; }
     if (message.type === 'resync-needed') { await host.resync(message); return; }
