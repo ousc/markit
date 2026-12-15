@@ -1,34 +1,102 @@
+(() => {
+const tr = (zh, en) => document.documentElement.lang.startsWith('zh') ? zh : en;
 document.addEventListener("DOMContentLoaded", () => {
-  const side = document.querySelector("#sidebar"),
-    box = document.querySelector(".website-container"),
-    toggle = document.querySelector("#sidebar-toggle");
-  if (!box || !side || !toggle || !side.querySelector("a")) return;
+  const header = document.querySelector(".top-nav"),
+    side = document.querySelector("#sidebar");
+  const nav = header?.querySelector(".top-nav-links"),
+    toggle = header?.querySelector("#sidebar-toggle");
+  if (!nav || !toggle || !side) return;
   const narrow = matchMedia("(max-width:960px)");
-  function resize() {
-    side.classList.toggle("collapsed", narrow.matches);
-    box.classList.toggle("sidebar-collapsed", narrow.matches);
+  const create = (tag, cls, text) => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    if (text) el.textContent = text;
+    return el;
+  };
+  const drawer = create("dialog", "reader-drawer");
+  drawer.id = "reader-drawer";
+  drawer.setAttribute("aria-label", tr("文档导航", "Documentation"));
+  const bar = create("div", "drawer-bar");
+  const close = create("button", "drawer-close", "×");
+  close.setAttribute("aria-label", tr("关闭菜单", "Close menu"));
+  bar.append(create("strong", "", tr("文档导航", "Documentation")), close);
+  const body = create("nav", "drawer-body");
+  const sections = create("div", "drawer-sections");
+  function link(a, active) {
+    const item = create("a", "", a.textContent.trim());
+    item.href = a.href;
+    if (active) item.setAttribute("aria-current", "page");
+    return item;
   }
-  narrow.addEventListener("change", resize);
-  resize();
-  document.addEventListener("keydown", (e) => {
-    if (narrow.matches && e.key === "Escape") resize();
+  for (const a of nav.querySelectorAll("a")) {
+    const item = link(a, a.classList.contains("active"));
+    sections.append(item);
+  }
+  body.append(sections);
+  const label = nav.querySelector(".active")?.textContent.trim();
+  if (label) body.append(create("h2", "drawer-label", label));
+  // Native disclosure widgets use their content height, even when the desktop tree is hidden.
+  for (const row of side.querySelectorAll(".nav-list > li")) {
+    const title = row.querySelector(".nav-section-title");
+    const links = row.querySelectorAll("a.nav-link");
+    if (!links.length) continue;
+    const group = title ? create("details", "") : body;
+    if (title) {
+      group.append(create("summary", "", title.textContent.trim()));
+      group.open = !!row.querySelector(".nav-item.active");
+      body.append(group);
+    }
+    for (const a of links)
+      group.append(link(a, !!a.closest(".nav-item.active")));
+  }
+  drawer.append(bar, body);
+  document.body.append(drawer);
+  const open = create("button", "drawer-open");
+  open.setAttribute("aria-label", tr("打开文档菜单", "Open navigation"));
+  open.setAttribute("aria-controls", drawer.id);
+  open.setAttribute("aria-haspopup", "dialog");
+  open.setAttribute("aria-expanded", "false");
+  open.append(toggle.querySelector("svg").cloneNode(true));
+  toggle.before(open);
+  open.onclick = () => {
+    drawer.showModal();
+    open.setAttribute("aria-expanded", "true");
+  };
+  close.onclick = () => drawer.close();
+  drawer.addEventListener("click", (e) => {
+    if (e.target === drawer || e.target.closest("a")) drawer.close();
   });
-  document.addEventListener("click", (e) => {
+  drawer.addEventListener("close", () =>
+    open.setAttribute("aria-expanded", "false"),
+  );
+  function layout() {
+    header.classList.remove("compact-nav");
+    if (!narrow.matches) {
+      const left = header.querySelector(".nav-left"),
+        right = header.querySelector(".nav-right");
+      header.classList.toggle(
+        "compact-nav",
+        nav.scrollWidth > nav.clientWidth + 1 ||
+          left.scrollWidth > left.clientWidth + 1 ||
+          left.getBoundingClientRect().right + 8 >
+            right.getBoundingClientRect().left,
+      );
+    }
     if (
-      narrow.matches &&
-      !side.contains(e.target) &&
-      !toggle.contains(e.target)
+      !narrow.matches &&
+      !header.classList.contains("compact-nav") &&
+      drawer.open
     )
-      resize();
-  });
+      drawer.close();
+  }
+  window.addEventListener("resize", layout);
+  document.fonts?.ready.then(layout);
+  layout();
 });
 (() => {
   function init() {
     const q = (s, el = document) => el.querySelector(s),
       all = (s, el = document) => [...el.querySelectorAll(s)];
-    const home = q(".site-title-link");
-    const first = q(".top-nav-link");
-    if (home && first?.textContent.trim() === "首页") first.href = home.href;
     const toc = q("#floating-toc"),
       extra = q(".article-extra"),
       current = q("#sidebar .nav-item.active .nav-link");
@@ -37,7 +105,8 @@ document.addEventListener("DOMContentLoaded", () => {
       const ul = btn.nextElementSibling;
       if (!ul) continue;
       const sync = () => {
-        ul.style.setProperty("--menu-height", ul.scrollHeight + 14 + "px");
+        if (ul.scrollHeight)
+          ul.style.setProperty("--menu-height", ul.scrollHeight + 14 + "px");
         ul.inert = btn.getAttribute("aria-expanded") === "false";
       };
       sync();
@@ -49,7 +118,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const group =
       current?.closest(".nav-section")?.querySelector(".nav-section-title")
-        ?.title || "文档";
+        ?.title || tr("文档", "Docs");
     const crumb = document.createElement("div");
     crumb.className = "crumb";
     crumb.textContent = group;
@@ -83,20 +152,20 @@ document.addEventListener("DOMContentLoaded", () => {
         if (node.dataset.busy) return;
         node.dataset.busy = "1";
         const label = [...node.childNodes];
-        node.textContent = "已复制";
+        node.textContent = tr("已复制", "Copied");
         setTimeout(() => {
           node.replaceChildren(...label);
           delete node.dataset.busy;
         }, 1200);
       } catch {
-        prompt("复制链接", location.href);
+        prompt(tr("复制链接", "Copy link"), location.href);
       }
     }
     const tools = document.createElement("div");
     tools.className = "doc-tools";
-    const link = action("copy", "复制链接", copy);
+    const link = action("copy", tr("复制链接", "Copy link"), copy);
     tools.append(
-      action("top", "返回顶部", () =>
+      action("top", tr("返回顶部", "Back to top"), () =>
         window.scrollTo({
           top: 0,
           behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -113,8 +182,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const source = q(".git-link", extra);
     const markdown = q(".copy-markdown-btn", extra);
     for (const [node, text] of [
-      [source, "在 Git 查看源码"],
-      [markdown, "复制 Markdown"],
+      [source, tr("在 Git 查看源码", "View source on Git")],
+      [markdown, tr("复制 Markdown", "Copy Markdown")],
     ]) {
       if (!node) continue;
       node.setAttribute("aria-label", text);
@@ -140,7 +209,7 @@ document.addEventListener("DOMContentLoaded", () => {
     wide.addEventListener("change", positionTools);
     positionTools();
     const title = q(".floating-toc-header", toc);
-    title.innerHTML = '<span>本页目录</span><span class="percentage"></span>';
+    title.innerHTML = '<span>' + tr("本页目录", "On this page") + '</span><span class="percentage"></span>';
     const prog = document.createElement("div");
     prog.className = "doc-progress";
     prog.innerHTML = "<i></i>";
@@ -193,4 +262,6 @@ document.addEventListener("DOMContentLoaded", () => {
   if (document.readyState === "loading")
     document.addEventListener("DOMContentLoaded", init);
   else init();
+})();
+
 })();

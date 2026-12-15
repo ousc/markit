@@ -177,19 +177,7 @@ body:not(.homepage) .floating-toc .floating-toc-link.active {
     padding: 0;
     min-width: 0;
   }
-  body:not(.homepage) .website-container .sidebar {
-    position: fixed;
-    top: 54px;
-    left: 0;
-    bottom: 0;
-    width: min(305px, 83vw);
-    margin: 0;
-    height: calc(100dvh - 54px);
-    z-index: 999;
-    transform: none;
-    box-shadow: 10px 12px 40px #0002;
-  }
-  body:not(.homepage) .website-container .sidebar.collapsed {
+  body:not(.homepage) .website-container #sidebar {
     display: none;
   }
   body .top-nav {
@@ -374,7 +362,9 @@ body:not(.homepage) .floating-toc .floating-toc-content {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-body:not(.homepage) .floating-toc .floating-toc-content:is(:hover, :focus-within) {
+body:not(.homepage)
+  .floating-toc
+  .floating-toc-content:is(:hover, :focus-within) {
   scrollbar-color: var(--border-primary) transparent;
 }
 body:not(.homepage) .floating-toc .floating-toc-content ul {
@@ -506,7 +496,7 @@ body:not(.homepage) .floating-toc .floating-toc-link[aria-current] {
   }
   /* The search label shares ::after with the theme tooltip. Reset its offset. */
   body .top-nav #search-trigger::after {
-    content: "搜索文档";
+    content: var(--reader-search);
     line-height: 20px;
     position: static;
     transform: none;
@@ -584,7 +574,7 @@ body .top-nav .search-trigger::after {
   fill: currentColor;
 }
 .doc-tools .article-extra .copied::after {
-  content: "已复制";
+  content: var(--reader-copied);
 }
 .floating-toc > .crumb {
   padding: 6px 8px;
@@ -628,7 +618,7 @@ body .article-extra .crumb-action[data-busy] {
   font-size: 12px;
 }
 body .top-nav .search-trigger:hover::after {
-  content: "搜索文档";
+  content: var(--reader-search);
 }
 /* Short windows need room for the actions as well as the headings. */
 @media (min-width: 1201px) and (max-height: 600px) {
@@ -641,3 +631,212 @@ body .top-nav .search-trigger:hover::after {
     overflow: visible;
   }
 }
+
+/* Compact navigation is independent of the desktop sidebar's height and state. */
+.drawer-open,
+.drawer-close {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  border: 0;
+  background: none;
+  color: var(--body-ink);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+body .top-nav-links,
+body .top-nav-link {
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+body .top-nav.compact-nav :is(.top-nav-links, #sidebar-toggle) {
+  display: none;
+}
+body .top-nav.compact-nav .drawer-open,
+.drawer-close {
+  display: flex;
+}
+@media (max-width: 960px) {
+  body .top-nav {
+    height: 56px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+  }
+  body
+    .top-nav
+    :is(.top-nav-links, #sidebar-toggle, .repo-btn, .search-shortcut-hint) {
+    display: none;
+  }
+  body .top-nav .drawer-open {
+    display: flex;
+  }
+  body .top-nav :is(.nav-left, .nav-right) {
+    gap: 0;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  body .top-nav .nav-right {
+    flex-shrink: 0;
+  }
+  body .top-nav :is(#search-trigger, #theme-toggle) {
+    margin: 0;
+    width: 42px;
+    height: 44px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  body .top-nav .site-title-link {
+    border: 0;
+    white-space: nowrap;
+  }
+  body .site-title-link::before {
+    width: 26px;
+    margin-right: 6px;
+  }
+}
+html:has(.reader-drawer[open]) {
+  overflow: hidden;
+}
+.reader-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: min(360px, calc(100vw - 32px));
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  border-radius: 0 18px 18px 0;
+  overflow: hidden;
+}
+.reader-drawer[open] {
+  display: flex;
+  flex-direction: column;
+}
+.reader-drawer::backdrop {
+  background: rgba(10, 22, 39, 0.4);
+}
+.drawer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  padding: calc(7px + env(safe-area-inset-top)) 10px 7px 21px;
+  border-bottom: 1px solid var(--line);
+}
+.drawer-close {
+  font: 26px/1 system-ui;
+}
+.drawer-body {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px 14px calc(28px + env(safe-area-inset-bottom));
+}
+.drawer-sections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.reader-drawer .drawer-label {
+  font: 600 13px/1.5 system-ui;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  margin: 18px 0 6px;
+  padding: 18px 10px 0;
+}
+.reader-drawer :is(summary, a) {
+  display: flex;
+  box-sizing: border-box;
+  align-items: center;
+  min-height: 44px;
+  padding: 9px 12px;
+  color: var(--body-ink);
+  border: 0;
+  border-radius: 9px;
+  font: 500 15px/1.5 system-ui;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.reader-drawer summary {
+  list-style: none;
+  font-weight: 600;
+  justify-content: space-between;
+}
+.reader-drawer summary::-webkit-details-marker {
+  display: none;
+}
+.reader-drawer summary:after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin-right: 5px;
+}
+.reader-drawer details[open] summary:after {
+  transform: rotate(45deg);
+}
+.reader-drawer details a {
+  padding-left: 24px;
+  font-size: 14px;
+}
+.reader-drawer .drawer-sections a {
+  background: var(--code-bg);
+  justify-content: center;
+  font-size: 14px;
+}
+.reader-drawer a[aria-current],
+.reader-drawer .drawer-sections a[aria-current] {
+  color: var(--nav-accent);
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reader-drawer[open] {
+    animation: reader-enter 0.19s ease-out;
+  }
+  @keyframes reader-enter {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: none;
+    }
+  }
+}
+
+body .main-content .content :is(p,li,h1,h2,h3,h4,td,th) {
+  overflow-wrap: anywhere;
+}
+body .main-content .content :not(pre) > code:not(.code-block) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:root { --reader-search: "Search docs"; --reader-copied: "Copied"; }
+:root:lang(zh) { --reader-search: "搜索文档"; --reader-copied: "已复制"; }
+body .top-nav .site-title { flex: 0 1 auto; min-width: 0; overflow: hidden; border: 0; }
+body .top-nav .site-title-link {
+  display: block;
+  line-height: 36px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+body .top-nav .site-title-link::before { vertical-align: middle; display: inline-block; }

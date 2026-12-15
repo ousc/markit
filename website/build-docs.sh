@@ -6,7 +6,8 @@ cli=${MARKIT_BIN:-markit}
 out=${1:-target/site}
 "$cli" render -i docs -o "$out" -c docs/markit.json
 test -s "$out/zh/index.html"
-test -s "$out/public/assets/reader.js"
+test -s "$out/assets/js/arctic-reader.js"
+test -s "$out/assets/css/arctic-reader.css"
 test -s "$out/zh/getting-started/overview.html"
 cp website/index.html "$out/"
 # Keep the previous /zh/ entry point without duplicating the WebGL assets.

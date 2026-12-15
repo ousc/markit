@@ -1,3 +1,8 @@
-# dists
 js/
 css/
+!/js/
+!/css/
+/js/*
+/css/*
+!/js/arctic-reader.js
+!/css/arctic-reader.css

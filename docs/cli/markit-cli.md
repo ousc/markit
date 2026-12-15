@@ -14,8 +14,6 @@ markit help --command render
 
 从源码构建：
 
-网站导航使用 `summary[]` 按顺序定义首页和多个栏目；每个文件项对应独立侧栏，`i18n.summary.<语言>` 数组按相同下标翻译导航名称。
-
 ```bash
 git clone https://gitcode.com/Cangjie-TPC/markit.git
 cd markit/markit-cli

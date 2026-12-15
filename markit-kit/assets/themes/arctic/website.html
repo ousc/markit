@@ -21,6 +21,7 @@
     
     <!-- Theme CSS -->
     <link rel="stylesheet" href="{{themeCssPath}}">
+    <link rel="stylesheet" href="{{rootPath}}assets/css/arctic-reader.css">
     <!-- Custom CSS Assets -->
     {{customCssAssets}}
 </head>
@@ -127,6 +128,7 @@
     
     <!-- Markit widgets bundle -->
     <script src="{{markitJsPath}}" defer></script>
+    <script src="{{rootPath}}assets/js/arctic-reader.js" defer></script>
     <script>
         (function () {
             function setExpandedState(folder, expanded) {
@@ -257,98 +259,45 @@
         })();
 
         window.addEventListener('DOMContentLoaded', function () {
-            var toolbar = document.createElement('div');
-            toolbar.className = 'markit-anchor-toolbar';
-            toolbar.setAttribute('aria-hidden', 'true');
+            const content = document.querySelector('.main-content .content');
+            if (!content) return;
+            const zh = document.documentElement.lang.startsWith('zh');
+            const label = (cn, en) => zh ? cn : en;
+            const selector = '.markit-anchor-target[id], :is(h1,h2,h3,h4,h5,h6)[id]';
+            const linkIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-6 1-3 3a4.24 4.24 0 0 0 6 6l3-3m2-4 3-3a4.24 4.24 0 0 0-6-6l-3 3"/></svg>';
+            const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5L20 6"/></svg>';
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'markit-anchor-copy';
+            const tools = document.createElement('div');
+            tools.className = 'markit-anchor-tools';
+            tools.hidden = true;
+            const more = document.createElement('button');
+            more.type = 'button';
+            more.title = label('更多引用操作', 'More reference options');
+            more.setAttribute('aria-label',more.title);
+            more.setAttribute('aria-haspopup','dialog');
+            more.setAttribute('aria-expanded','false');
+            more.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M5 12h.01M12 12h.01M19 12h.01"/></svg>';
+            tools.append(button,more);
+            button.innerHTML = linkIcon;
+            button.title = label('复制链接', 'Copy link');
+            button.setAttribute('aria-label', label('复制此处链接', 'Copy link to this block'));
+            const menu = document.createElement('dialog');
+            menu.className = 'markit-reference-menu';
+            menu.setAttribute('aria-label', label('引用此处', 'Reference this block'));
+            const heading = document.createElement('strong');
+            menu.append(heading);
+            const status = document.createElement('span');
+            status.className = 'markit-anchor-notice';
+            status.setAttribute('role','status');
+            document.body.append(tools,menu,status);
 
-            var referenceButton = document.createElement('button');
-            referenceButton.type = 'button';
-            referenceButton.className = 'markit-anchor-copy';
-            referenceButton.setAttribute('aria-label', '{{copyReferenceLinkText}}');
-            referenceButton.setAttribute('aria-haspopup', 'menu');
-            referenceButton.setAttribute('aria-expanded', 'false');
-            referenceButton.setAttribute('aria-controls', 'markit-reference-menu');
-            var anchorIcon = '<svg aria-hidden="true" focusable="false" class="markit-anchor-copy-icon" viewBox="0 0 1024 1024" width="14" height="14"><path d="M680.192 497.408l-257.536-198.4-125.184 125.184 198.144 257.28 184.576-184.064zM418.048 253.952l18.432-18.688 12.288-12.032-25.856-25.856L196.352 424.96l25.6 25.6 29.696-30.72 1.28-1.28 165.12-164.608z m81.664 473.856l-0.512 0.512-15.104 15.104 25.6 25.6 257.28-257.536-25.6-25.344-6.656 6.912-0.512 0.256-0.512 0.256-7.424 7.68-0.768 0.512-225.792 226.048z m-16.384-456.192l219.648 169.216 16.128-16.128 1.792-1.792c11.264-11.264 30.208-11.264 41.472 0l67.072 67.072 0.512 0.512c11.264 11.52 11.264 30.464 0 41.728L701.44 660.992l182.784 182.784c11.776 11.264 11.776 30.208 0 41.728-11.52 11.776-30.208 11.776-41.728 0l-182.784-182.784-128.512 128.768h-0.256c-11.52 11.264-30.208 11.264-41.728 0L422.912 765.44l-1.536-1.28c-11.52-11.52-11.52-30.464 0-41.728l17.92-17.92-169.472-219.648L242.688 512l-0.512 0.256c-11.776 11.264-30.208 11.264-41.472 0l-66.304-65.536-1.536-1.536c-11.52-11.776-11.52-30.208 0-41.984L401.92 135.168c11.264-11.52 30.208-11.52 41.472 0l67.328 66.816v0.256c11.52 11.776 11.52 29.696 0 41.984l-27.392 27.392z" fill="currentColor"></path></svg>';
-
-            var blockButton = document.createElement('button');
-            blockButton.type = 'button';
-            blockButton.className = 'markit-block-copy';
-            blockButton.setAttribute('aria-label', '{{copyBlockMarkdownText}}');
-            blockButton.setAttribute('data-tooltip', '{{copyBlockMarkdownText}}');
-            var copyIcon = '<svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M0 6.75C0 5.784.784 5 1.75 5h1.5a.75.75 0 0 1 0 1.5h-1.5a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-1.5a.75.75 0 0 1 1.5 0v1.5A1.75 1.75 0 0 1 9.25 16h-7.5A1.75 1.75 0 0 1 0 14.25Z"></path><path d="M5 1.75C5 .784 5.784 0 6.75 0h7.5C15.216 0 16 .784 16 1.75v7.5A1.75 1.75 0 0 1 14.25 11h-7.5A1.75 1.75 0 0 1 5 9.25Zm1.75-.25a.25.25 0 0 0-.25.25v7.5c0 .138.112.25.25.25h7.5a.25.25 0 0 0 .25-.25v-7.5a.25.25 0 0 0-.25-.25Z"></path></svg>';
-            var checkIcon = '<svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="14" height="14" fill="currentColor"><path d="M13.78 4.22a.75.75 0 0 1 0 1.06l-7.25 7.25a.75.75 0 0 1-1.06 0L2.22 9.28a.75.75 0 0 1 1.06-1.06L6 10.94l6.72-6.72a.75.75 0 0 1 1.06 0Z"></path></svg>';
-            blockButton.innerHTML = copyIcon;
-
-            var referenceGroup = document.createElement('div');
-            referenceGroup.className = 'markit-reference-group';
-            var referenceMenu = document.createElement('div');
-            referenceMenu.id = 'markit-reference-menu';
-            referenceMenu.className = 'markit-reference-menu';
-            referenceMenu.setAttribute('role', 'menu');
-            referenceMenu.setAttribute('aria-label', '{{copyReferenceLinkText}}');
-            referenceMenu.hidden = true;
-            var htmlIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"/></svg>';
-            var markdownIcon = '<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 18V6l5 6 5-6v12m6-12v12m-4-4 4 4 4-4"/></svg>';
-            function makeReferenceChoice(format, icon) {
-                var button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'markit-reference-choice';
-                button.setAttribute('role', 'menuitem');
-                button.setAttribute('aria-label', '{{copyReferenceLinkText}} (' + format + ')');
-                button.title = '{{copyReferenceLinkText}} (' + format + ')';
-                button.innerHTML = icon;
-                referenceMenu.appendChild(button);
-                return button;
+            function urlFor(target) {
+                const url = new URL(location.href);
+                url.hash = encodeURIComponent(target.id);
+                return url.href;
             }
-            var htmlReferenceButton = makeReferenceChoice('HTML', htmlIcon);
-            var markdownReferenceButton = makeReferenceChoice('Markdown', markdownIcon);
-            referenceGroup.appendChild(referenceButton);
-            referenceGroup.appendChild(referenceMenu);
-            toolbar.appendChild(referenceGroup);
-            toolbar.appendChild(blockButton);
-            document.body.appendChild(toolbar);
-
-            var activeTarget = null;
-            var activePositionTarget = null;
-            var hideTimer = 0;
-            var copyFeedbackToken = 0;
-
-            function clearHideTimer() {
-                if (hideTimer !== 0) {
-                    window.clearTimeout(hideTimer);
-                    hideTimer = 0;
-                }
-            }
-
-            function clearCopiedState() {
-                copyFeedbackToken += 1;
-                if (activeTarget) {
-                    setReferenceButtonContent(activeTarget.id);
-                }
-                htmlReferenceButton.classList.remove('copied');
-                markdownReferenceButton.classList.remove('copied');
-                htmlReferenceButton.innerHTML = htmlIcon;
-                markdownReferenceButton.innerHTML = markdownIcon;
-                blockButton.classList.remove('copied');
-                blockButton.innerHTML = copyIcon;
-            }
-
-            function openReferenceMenu() {
-                clearHideTimer();
-                referenceMenu.hidden = false;
-                referenceButton.setAttribute('aria-expanded', 'true');
-            }
-
-            function closeReferenceMenu() {
-                referenceMenu.hidden = true;
-                referenceButton.setAttribute('aria-expanded', 'false');
-            }
-
-            function setReferenceButtonContent(label) {
-                referenceButton.innerHTML = anchorIcon + '<span class="markit-anchor-copy-label"></span>';
-                referenceButton.querySelector('.markit-anchor-copy-label').textContent = label;
-            }
-
             function referenceFor(target) {
                 var url = new URL(window.location.href);
                 url.hash = target.id;
@@ -386,160 +335,183 @@
                 var bytes = markdownSourceBytes(source);
                 return decoder.decode(bytes.slice(start, end)).trim();
             }
-
-            function setToolbarPosition(target, positionTarget) {
-                var anchorValue = target.id;
-                var referenceValue = referenceFor(target);
-                setReferenceButtonContent(anchorValue);
-                referenceButton.title = '{{copyReferenceLinkText}}';
-                htmlReferenceButton.dataset.copyValue = referenceValue;
-                markdownReferenceButton.dataset.copyValue = markdownReferenceFor(target);
-
-                var blockValue = blockMarkdownFor(target);
-                blockButton.dataset.copyValue = blockValue;
-                blockButton.disabled = !blockValue;
-
-                toolbar.classList.add('visible');
-                toolbar.setAttribute('aria-hidden', 'false');
-
-                var targetRect = (positionTarget || target).getBoundingClientRect();
-                var toolbarRect = toolbar.getBoundingClientRect();
-                var left = targetRect.left - toolbarRect.width - 12;
-                var topOffset = targetRect.height > 44 ? 10 : (targetRect.height - toolbarRect.height) / 2;
-                var top = targetRect.top + Math.max(0, topOffset);
-
-                toolbar.style.left = Math.max(8, left) + 'px';
-                toolbar.style.top = Math.max(68, top) + 'px';
+            let active, hideTimer, feedback, press, closeTimer;
+            function hide() {
+                clearTimeout(hideTimer);
+                clearTimeout(feedback);
+                tools.hidden = true;
+                status.textContent = '';
+                button.classList.remove('copied');
+                button.innerHTML = linkIcon;
+                active = null;
             }
-
-            function showToolbar(target, positionTarget) {
-                if (!target || !target.id) {
+            function delayHide() {
+                clearTimeout(hideTimer);
+                if (!tools.matches(':hover,:has(:focus-visible)') && !menu.open && !button.classList.contains('copied')) {
+                    hideTimer = window.setTimeout(hide, 300);
+                }
+            }
+            function resolveBlock(el) {
+                if (!(el instanceof Element) || !content.contains(el)) return;
+                const table = el.closest('table');
+                const target = table?.querySelector('th.markit-anchor-target[id]') || el.closest(selector);
+                if (target && content.contains(target)) return {target, box:table || target};
+            }
+            function show(block) {
+                if (!block || menu.open) return;
+                const rect = block.box.getBoundingClientRect();
+                const left = content.getBoundingClientRect().left - 72;
+                if (rect.height < 1 || left < 0) return;
+                clearTimeout(hideTimer);
+                if (active?.target !== block.target) hide();
+                active = block;
+                tools.style.left = left + scrollX + 'px';
+                const line = parseFloat(getComputedStyle(block.box).lineHeight) || 32;
+                const offset = block.box.matches('pre,table') ? 6 : (Math.min(rect.height,line) - 32) / 2;
+                tools.style.top = rect.top + scrollY + offset + 'px';
+                tools.hidden = false;
+            }
+            async function copy(value, source) {
+                const block = active;
+                if (!value || !block) return;
+                try {
+                    await navigator.clipboard.writeText(value);
+                } catch {
+                    window.prompt(label('请手动复制', 'Copy manually'), value);
                     return;
                 }
-                clearHideTimer();
-                if (activeTarget !== target) {
-                    closeReferenceMenu();
-                }
-                activeTarget = target;
-                activePositionTarget = positionTarget || target;
-                clearCopiedState();
-                setToolbarPosition(target, activePositionTarget);
-            }
-
-            function hideToolbarSoon() {
-                clearHideTimer();
-                if (toolbar.contains(document.activeElement)) {
-                    return;
-                }
-                hideTimer = window.setTimeout(function () {
-                    closeReferenceMenu();
-                    activeTarget = null;
-                    activePositionTarget = null;
-                    clearCopiedState();
-                    toolbar.classList.remove('visible');
-                    toolbar.setAttribute('aria-hidden', 'true');
-                }, 120);
-            }
-
-            function copyFromButton(button) {
-                var value = button.dataset.copyValue || '';
-                if (!value) {
-                    return;
-                }
-                navigator.clipboard.writeText(value).then(function () {
-                    clearCopiedState();
-                    var token = copyFeedbackToken + 1;
-                    copyFeedbackToken = token;
+                if (block !== active) return;
+                clearTimeout(feedback);
+                clearTimeout(hideTimer);
+                status.textContent = label('已复制', 'Copied');
+                if (source === button) {
                     button.classList.add('copied');
-                    button.innerHTML = checkIcon;
-                    setTimeout(function () {
-                        if (copyFeedbackToken !== token) {
-                            return;
-                        }
-                        button.classList.remove('copied');
-                        button.innerHTML = button === htmlReferenceButton ? htmlIcon :
-                            button === markdownReferenceButton ? markdownIcon : copyIcon;
-                    }, 1200);
-                });
+                    button.innerHTML = check;
+                } else {
+                    source.textContent = '✓ ' + status.textContent;
+                    clearTimeout(closeTimer);
+                    closeTimer = setTimeout(() => menu.close(), 700);
+                }
+                feedback = setTimeout(() => {
+                    status.textContent = '';
+                    button.classList.remove('copied');
+                    button.innerHTML = linkIcon;
+                    delayHide();
+                }, 1500);
             }
-
-            function bindAnchorTrigger(trigger, target) {
-                trigger.addEventListener('mouseenter', function () {
-                    showToolbar(target, trigger);
-                });
-                trigger.addEventListener('mouseleave', hideToolbarSoon);
-                trigger.addEventListener('focusin', function () {
-                    showToolbar(target, trigger);
-                });
-                trigger.addEventListener('focusout', hideToolbarSoon);
+            function choice(text, getValue) {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.textContent = text;
+                item.dataset.label = text;
+                item.onclick = () => copy(getValue(active.target), item);
+                menu.append(item);
+                return item;
             }
-
-            document.querySelectorAll('.markit-anchor-target[id], .content h1[id], .content h2[id], .content h3[id], .content h4[id], .content h5[id], .content h6[id]').forEach(function (target) {
-                bindAnchorTrigger(target, target);
+            choice(label('复制链接', 'Copy link'), urlFor);
+            choice(label('复制带链接的引用', 'Copy linked reference'), referenceFor);
+            choice(label('复制页内 Markdown 引用', 'Copy Markdown fragment'), markdownReferenceFor);
+            const source = choice('{{copyBlockMarkdownText}}', blockMarkdownFor);
+            const cancel = document.createElement('button');
+            cancel.type = 'button';
+            cancel.textContent = label('取消', 'Cancel');
+            cancel.onclick = () => menu.close();
+            menu.append(cancel);
+            menu.onclick = event => { if (event.target === menu) menu.close(); };
+            // Releasing the initiating long press can synthesize a click over the sheet.
+            let awaitingTouch = false;
+            menu.onpointerdown = () => { awaitingTouch = false; };
+            menu.addEventListener('click', e => {
+                if (awaitingTouch && e.detail) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                }
+            }, true);
+            menu.onclose = () => {
+                clearTimeout(closeTimer);
+                more.setAttribute('aria-expanded','false');
+                status.textContent = '';
+                if (tools.hidden) hide();
+                else if (!active?.box.matches(':hover')) delayHide();
+            };
+            function openMenu(block, touch) {
+                if (!block || menu.open) return;
+                clearTimeout(hideTimer);
+                if (touch) hide();
+                else more.setAttribute('aria-expanded','true');
+                awaitingTouch = touch;
+                active = block;
+                heading.textContent = '#' + block.target.id;
+                source.hidden = !blockMarkdownFor(block.target);
+                menu.querySelectorAll('[data-label]').forEach(item => item.textContent = item.dataset.label);
+                menu.classList.toggle('touch', touch);
+                menu.showModal();
+                if (!touch) {
+                    const rect = tools.getBoundingClientRect();
+                    const below = rect.bottom + 6;
+                    const above = rect.top - menu.offsetHeight - 6;
+                    menu.style.left = Math.max(8,Math.min(innerWidth - menu.offsetWidth - 8,rect.left)) + 'px';
+                    menu.style.top = Math.max(8, below + menu.offsetHeight <= innerHeight - 8 ? below : above) + 'px';
+                } else {
+                    menu.style.removeProperty('left');
+                    menu.style.removeProperty('top');
+                }
+            }
+            content.addEventListener('pointerover', e => {
+                if (e.pointerType !== 'mouse') return;
+                const block = resolveBlock(e.target);
+                if (block) show(block); else delayHide();
             });
-
-            document.querySelectorAll('.content table').forEach(function (table) {
-                var tableAnchor = table.querySelector('thead th.markit-anchor-target[id], th.markit-anchor-target[id]');
-                if (tableAnchor) {
-                    bindAnchorTrigger(table, tableAnchor);
+            content.addEventListener('pointerleave', delayHide);
+            content.addEventListener('focusin', e => show(resolveBlock(e.target)));
+            content.addEventListener('focusout', delayHide);
+            tools.onpointerenter = tools.onfocusin = () => clearTimeout(hideTimer);
+            tools.onpointerleave = tools.onfocusout = delayHide;
+            more.onclick = () => openMenu(active,false);
+            button.onclick = () => { if (active) copy(urlFor(active.target),button); };
+            tools.oncontextmenu = e => { e.preventDefault(); openMenu(active,false); };
+            tools.onkeydown = e => {
+                if (e.key === 'ArrowDown' || e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+                    e.preventDefault();
+                    openMenu(active,false);
+                }
+                if (e.key === 'Escape') hide();
+            };
+            function cancelPress() {
+                clearTimeout(press?.timer);
+                press = null;
+            }
+            document.addEventListener('pointerdown', e => {
+                cancelPress();
+                if (e.pointerType !== 'touch' || !e.isPrimary || menu.open ||
+                    e.target.closest('a,button,input,select,textarea,[contenteditable],summary') ||
+                    !window.getSelection().isCollapsed) return;
+                const block = resolveBlock(e.target);
+                if (!block) return;
+                press = {x:e.clientX,y:e.clientY,id:e.pointerId,block};
+                press.timer = setTimeout(() => {
+                    cancelPress();
+                    if (window.getSelection().isCollapsed) openMenu(block,true);
+                }, 450);
+            }, {passive:true});
+            document.addEventListener('pointermove', e => {
+                if (press && (e.pointerId !== press.id || Math.hypot(e.clientX-press.x,e.clientY-press.y)>9)) cancelPress();
+            }, {passive:true});
+            for (const event of ['pointercancel','pointerup','visibilitychange']) document.addEventListener(event,cancelPress);
+            content.addEventListener('contextmenu', e => {
+                if (menu.open || (press && window.getSelection().isCollapsed)) {
+                    e.preventDefault();
+                    if (press) { const block = press.block; cancelPress(); openMenu(block,true); }
                 }
             });
-
-            toolbar.addEventListener('mouseenter', clearHideTimer);
-            toolbar.addEventListener('mouseleave', hideToolbarSoon);
-            toolbar.addEventListener('focusin', clearHideTimer);
-            toolbar.addEventListener('focusout', function (event) {
-                if (!toolbar.contains(event.relatedTarget)) {
-                    closeReferenceMenu();
-                    hideToolbarSoon();
-                }
-            });
-            referenceGroup.addEventListener('mouseenter', openReferenceMenu);
-            referenceGroup.addEventListener('mouseleave', closeReferenceMenu);
-            referenceGroup.addEventListener('focusin', openReferenceMenu);
-            referenceButton.addEventListener('click', function (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                openReferenceMenu();
-            });
-            referenceButton.addEventListener('keydown', function (event) {
-                if (event.key === 'ArrowDown') {
-                    event.preventDefault();
-                    openReferenceMenu();
-                    htmlReferenceButton.focus();
-                }
-            });
-            referenceMenu.addEventListener('keydown', function (event) {
-                if (event.key === 'Escape') {
-                    event.preventDefault();
-                    referenceButton.focus();
-                    closeReferenceMenu();
-                } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-                    event.preventDefault();
-                    (document.activeElement === htmlReferenceButton ? markdownReferenceButton : htmlReferenceButton).focus();
-                }
-            });
-            [htmlReferenceButton, markdownReferenceButton].forEach(function (button) {
-                button.addEventListener('click', function (event) {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    copyFromButton(button);
-                });
-            });
-            blockButton.addEventListener('click', function (event) {
-                event.preventDefault();
-                event.stopPropagation();
-                copyFromButton(blockButton);
-            });
-            window.addEventListener('scroll', function () {
-                if (activeTarget) {
-                    setToolbarPosition(activeTarget, activePositionTarget || activeTarget);
-                }
-            }, { passive: true });
-            window.addEventListener('resize', function () {
-                if (activeTarget) {
-                    setToolbarPosition(activeTarget, activePositionTarget || activeTarget);
-                }
+            window.addEventListener('scroll', () => {
+                cancelPress();
+                if (!menu.open && active && !tools.matches(':focus-within')) delayHide();
+            }, {passive:true,capture:true});
+            window.addEventListener('resize', () => {
+                cancelPress();
+                if (menu.open && !tools.hidden) menu.close();
+                if (!menu.open) hide();
             });
         });
     </script>

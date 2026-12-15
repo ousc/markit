@@ -5058,138 +5058,84 @@ body.homepage .content table td:first-child {
     scroll-margin-top: 88px;
 }
 
-.markit-anchor-toolbar {
-    position: fixed;
-    z-index: 1100;
-    display: none;
-    align-items: center;
-    gap: 4px;
-    opacity: 0;
-    user-select: none;
-    -webkit-user-select: none;
-    transition: opacity 0.15s ease;
-}
-
-.markit-anchor-toolbar.visible,
-.markit-anchor-toolbar:focus-within {
-    display: inline-flex;
-    opacity: 1;
-}
-
-.markit-anchor-copy,
-.markit-block-copy,
-.markit-reference-choice {
-    position: relative;
-    min-width: 0;
-    height: 24px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--border-primary);
-    border-radius: 6px;
-    background: var(--bg-primary);
-    color: var(--text-muted);
-    line-height: 1;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    cursor: pointer;
-    box-shadow: 0 4px 12px var(--shadow-primary);
-    transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.markit-anchor-copy {
-    max-width: min(260px, 42vw);
-    padding: 0 8px;
-    gap: 5px;
-    font-family: var(--mk-font-mono);
-    font-size: 12px;
-}
-
-.markit-anchor-copy-icon {
-    width: 14px;
-    height: 14px;
-    flex: 0 0 14px;
-    color: currentColor;
-}
-
-.markit-anchor-copy-label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.markit-block-copy {
-    width: 24px;
-    padding: 0;
-    flex: 0 0 24px;
-}
-
-.markit-reference-group {
-    position: relative;
-    display: inline-flex;
-}
-
-.markit-reference-menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    left: 0;
-    min-width: 100%;
-    display: flex;
-    justify-content: center;
-    gap: 6px;
-    padding: 6px;
-    border: 1px solid var(--border-primary);
-    border-radius: 6px;
-    background: var(--bg-primary);
-    box-shadow: 0 6px 18px var(--shadow-primary);
-}
-
-.markit-reference-menu[hidden] {
-    display: none;
-}
-
-.markit-reference-menu::before {
-    content: '';
-    position: absolute;
-    top: -5px;
-    left: 0;
-    right: 0;
-    height: 5px;
-}
-
-.markit-reference-choice {
-    width: 32px;
-    height: 30px;
-    flex: 0 0 32px;
-    padding: 4px;
-    box-shadow: none;
-}
-
-.markit-reference-choice:focus-visible,
-.markit-anchor-copy:focus-visible,
-.markit-block-copy:focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: 2px;
-}
-
-.markit-anchor-copy:hover,
-.markit-block-copy:hover,
-.markit-reference-choice:hover,
-.markit-anchor-copy.copied,
-.markit-reference-choice.copied,
-.markit-block-copy.copied {
-    background: var(--bg-secondary);
-    color: var(--accent-primary);
-    border-color: var(--accent-primary);
-}
-
-.markit-block-copy:disabled {
-    display: none;
-}
-
-@media (max-width: 960px) {
-    .markit-anchor-copy {
-        max-width: min(220px, calc(100vw - 16px));
+@media (any-pointer:fine) {
+    body:not(.homepage) .website-container .main-content:has(.content .markit-anchor-target),
+    body:not(.homepage) .website-container.sidebar-collapsed .main-content:has(.content .markit-anchor-target) {
+        padding-left: max(90px, var(--gutter, 0px));
     }
+}
+.markit-anchor-tools {
+    position: absolute;
+    z-index: 8;
+    display: flex;
+    background: var(--bg-primary);
+    border-radius: 9px;
+    box-shadow: 0 0 0 1px var(--border-primary), 0 2px 5px #08152a09;
+}
+.markit-anchor-tools button {
+    position: relative;
+    width: 32px;
+    height: 32px;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 8px;
+    color: var(--text-muted);
+    background: transparent;
+    cursor: pointer;
+}
+.markit-anchor-tools[hidden], .markit-reference-menu button[hidden] { display: none; }
+.markit-anchor-tools::after { content: ""; position: absolute; inset: 0 -8px 0 100%; }
+.markit-anchor-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.markit-anchor-tools button:is(:hover,:focus-visible,[aria-expanded=true]), .markit-reference-menu button:hover {
+    background: var(--accent-bg, var(--bg-secondary));
+    color: var(--accent-primary);
+}
+.markit-anchor-copy.copied { color: #0c996e; background: #0bb98818; }
+.markit-anchor-notice { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.markit-reference-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    border: 1px solid var(--border-primary);
+    width: min(280px, 94vw);
+    max-height: calc(100dvh - 16px);
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: var(--bg-primary);
+    color: var(--text-primary);
+    padding: 8px;
+    box-shadow: 0 12px 42px #08152a26;
+    overflow: auto;
+}
+.markit-reference-menu::backdrop { background: transparent; }
+.markit-reference-menu strong { display:block; font: 500 13px/1.5 var(--mk-font-mono,monospace); padding: 8px 12px; overflow-wrap: anywhere; color: var(--text-muted); }
+.markit-reference-menu button {
+    display:block;
+    width:100%;
+    padding:10px 12px;
+    font: 14px/1.5 system-ui,sans-serif;
+    border:0;
+    border-radius:8px;
+    color:inherit;
+    background:transparent;
+    text-align:left;
+    cursor:pointer;
+}
+.markit-reference-menu button:last-child { color: var(--text-secondary); text-align:center; border-top:1px solid var(--border-primary); border-radius:0; }
+.markit-reference-menu.touch {
+    inset: auto 0 0;
+    width: min(100%, 520px);
+    max-width: 100%;
+    margin: 0 auto;
+    border-radius: 20px 20px 0 0;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+}
+.markit-reference-menu.touch button { min-height:48px; font-size:16px; }
+.markit-reference-menu.touch::backdrop { background:rgba(10,22,39,.35); }
+html:has(.markit-reference-menu[open]) { overflow: hidden; }
+@media (prefers-reduced-motion:no-preference) {
+    .markit-anchor-tools:not([hidden]) { animation: markit-anchor-in .12s ease-out; }
+    @keyframes markit-anchor-in { from { opacity:0 } to { opacity:1 } }
 }

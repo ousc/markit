@@ -2,21 +2,18 @@
 
 # Markit 文档
 
-这里是 Markit 项目的用户文档入口。Markit 是一组围绕 Markdown 文档处理构建的仓颉项目，包含解析内核、命令行工具、构建期代码高亮、数学公式、Mermaid 图表、文件监听和 CLI 框架等能力。
+- [使用指南](getting-started/overview.md) · 安装二进制、建立站点、预览与发布
+- [实测演示](showcase/spec.md) · 从仓颉规约生成双语站点、PDF 和 Markdown
+- [架构设计](core-concepts/design.md) · 阅读模块依赖、解析流程和增量编辑设计
+- [库与 API](libraries/project-map.md) · 按任务选择仓颉库，查看接入示例
 
-本目录可直接由 `markit-cli` 渲染为文档网站：
+## 在本地查看
+
+在仓库根目录运行 `markit serve -i docs -o target/preview` 预览文档。要同时构建官网首页和文档，请执行以下命令。
 
 ```bash
-markit render -i ./docs -o ./dist
-markit serve -i ./docs
+bash website/build-docs.sh
+python3 -m http.server 8080 --directory target/site
 ```
 
-主要入口：
-
-- [项目组成](libraries/project-map.md)
-- [markit-cli](cli/markit-cli.md)
-- [markit 内核](libraries/markit-core.md)
-- [快速开始](getting-started/quick-start.md)
-- [代码高亮](features/code-highlighting.md)
-- [数学公式](features/math.md)
-- [Mermaid 图表](features/mermaid.md)
+访问 [本地站点](http://127.0.0.1:8080/)。
