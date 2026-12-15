@@ -14,7 +14,7 @@
 
 ## 安装扩展并打开预览
 
-需要 VS Code 1.85 或以上版本、[Markit CLI](install.md) 和 [Markit Preview 0.1.1](https://github.com/ousc/markit/releases/download/v1.0.0/markit-preview-0.1.1.vsix)。扩展负责连接编辑器，本机 CLI 负责解析和渲染。
+需要 VS Code 1.85 或以上版本、[Markit CLI](install.md) 和 [Markit Preview 0.1.0](https://github.com/ousc/markit/releases/download/v1.0.0/markit-preview-0.1.0.vsix)。扩展负责连接编辑器，本机 CLI 负责解析和渲染。
 
 1. 在扩展面板的「…」菜单中选择「从 VSIX 安装」，选中下载的文件。升级后按提示重新加载窗口。
 2. 打开可信的文档项目文件夹，确保配置、目录和被引用的文件都在工作区内。
@@ -28,7 +28,7 @@
 
 ## 找不到「选择 Markit 可执行文件」按钮
 
-![Markit Preview 0.1.1 的配置页，提供选择可执行文件和下载 CLI 两个按钮](../assets/shots/preview-setup.png)
+![Markit Preview 0.1.0 的配置页，提供选择可执行文件和下载 CLI 两个按钮](../assets/shots/preview-setup.png)
 
 图中为已打包插件的配置页，使用 Chromium 加载扩展 Webview 内容并模拟深色主题。
 
