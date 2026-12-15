@@ -1,6 +1,6 @@
 # 在 VS Code 中预览
 
-需要 VS Code 1.85 或以上版本、[Markit CLI](install.md) 和 [Markit Preview 0.1.1](https://github.com/ousc/markit/releases/download/v1.0.1/markit-preview-0.1.1.vsix)。扩展负责连接编辑器，本机 CLI 负责解析和渲染。
+需要 VS Code 1.85 或以上版本、[Markit CLI](install.md) 和 [Markit Preview 0.1.1](https://github.com/ousc/markit/releases/download/v1.0.0/markit-preview-0.1.1.vsix)。扩展负责连接编辑器，本机 CLI 负责解析和渲染。
 
 ## 安装扩展并打开预览
 
