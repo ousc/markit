@@ -360,7 +360,7 @@
             function show(block) {
                 if (!block || menu.open) return;
                 const rect = block.box.getBoundingClientRect();
-                const left = content.getBoundingClientRect().left - 72;
+                const left = content.getBoundingClientRect().left - 62;
                 if (rect.height < 1 || left < 0) return;
                 clearTimeout(hideTimer);
                 if (active?.target !== block.target) hide();
@@ -504,8 +504,9 @@
                     if (press) { const block = press.block; cancelPress(); openMenu(block,true); }
                 }
             });
-            window.addEventListener('scroll', () => {
+            window.addEventListener('scroll', event => {
                 cancelPress();
+                if (event.target === document && menu.open && !tools.hidden) menu.close();
                 if (!menu.open && active && !tools.matches(':focus-within')) delayHide();
             }, {passive:true,capture:true});
             window.addEventListener('resize', () => {

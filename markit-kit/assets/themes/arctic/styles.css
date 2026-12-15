@@ -5058,12 +5058,6 @@ body.homepage .content table td:first-child {
     scroll-margin-top: 88px;
 }
 
-@media (any-pointer:fine) {
-    body:not(.homepage) .website-container .main-content:has(.content .markit-anchor-target),
-    body:not(.homepage) .website-container.sidebar-collapsed .main-content:has(.content .markit-anchor-target) {
-        padding-left: max(90px, var(--gutter, 0px));
-    }
-}
 .markit-anchor-tools {
     position: absolute;
     z-index: 8;
@@ -5074,7 +5068,7 @@ body.homepage .content table td:first-child {
 }
 .markit-anchor-tools button {
     position: relative;
-    width: 32px;
+    width: 28px;
     height: 32px;
     display: grid;
     place-items: center;
@@ -5086,7 +5080,7 @@ body.homepage .content table td:first-child {
     cursor: pointer;
 }
 .markit-anchor-tools[hidden], .markit-reference-menu button[hidden] { display: none; }
-.markit-anchor-tools::after { content: ""; position: absolute; inset: 0 -8px 0 100%; }
+.markit-anchor-tools::after { content: ""; position: absolute; inset: 0 -6px 0 100%; }
 .markit-anchor-tools svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .markit-anchor-tools button:is(:hover,:focus-visible,[aria-expanded=true]), .markit-reference-menu button:hover {
     background: var(--accent-bg, var(--bg-secondary));
@@ -5134,7 +5128,7 @@ body.homepage .content table td:first-child {
 }
 .markit-reference-menu.touch button { min-height:48px; font-size:16px; }
 .markit-reference-menu.touch::backdrop { background:rgba(10,22,39,.35); }
-html:has(.markit-reference-menu[open]) { overflow: hidden; }
+html:has(.markit-reference-menu.touch[open]) { overflow: hidden; }
 @media (prefers-reduced-motion:no-preference) {
     .markit-anchor-tools:not([hidden]) { animation: markit-anchor-in .12s ease-out; }
     @keyframes markit-anchor-in { from { opacity:0 } to { opacity:1 } }
