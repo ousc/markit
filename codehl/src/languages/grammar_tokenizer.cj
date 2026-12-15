@@ -111,13 +111,13 @@ public class GrammarTokenizer <: CodeTokenizer {
                     if (found.isBegin && found.end <= found.start) {
                         let key = zeroWidthBeginKey(found, cursor)
                         if (containsString(zeroWidthBeginKeys, key)) {
-                            cursor += 1
+                            cursor = nextRuneOffset(line, cursor)
                             continue
                         }
                         zeroWidthBeginKeys.add(key)
                     }
                     let next = applyRule(line, found, tokens, stack)
-                    cursor = if (next > cursor || found.isBegin) { next } else { cursor + 1 }
+                    cursor = if (next > cursor || found.isBegin) { next } else { nextRuneOffset(line, cursor) }
                 case None =>
                     break
             }
@@ -498,7 +498,7 @@ public class GrammarTokenizer <: CodeTokenizer {
                 if (!addCapturedTokens(line, tokens, activeMatch.range, rule.beginCaptures, activeGrammar: activeMatch.grammar) && !rule.name.isEmpty() && shouldTokenizeContextBoundary(rule.name)) {
                     tokens.add(scopedToken(activeMatch.start, activeMatch.end, rule.name, stack, activeGrammar: activeMatch.grammar))
                 }
-                return if (activeMatch.end > activeMatch.start) { activeMatch.end } else { activeMatch.start + 1 }
+                return if (activeMatch.end > activeMatch.start) { activeMatch.end } else { nextRuneOffset(line, activeMatch.start) }
             }
 
             if (shouldSplitBeginEndContent(rule)) {
@@ -896,7 +896,7 @@ public class GrammarTokenizer <: CodeTokenizer {
             match (findNextRuleInRange(segment, start, cursor, end, patterns, activeGrammar)) {
                 case Some(found) =>
                     let next = applyRule(line, found, tokens, stack)
-                    cursor = if (next > cursor) { next } else { cursor + 1 }
+                    cursor = if (next > cursor) { next } else { nextRuneOffset(line, cursor) }
                 case None =>
                     break
             }
@@ -1489,7 +1489,8 @@ class RegexAdapter {
             case Some(regex) => return Some(regex)
             case None =>
                 try {
-                    let regex = Regex(pattern)
+                    // Match complete code points while keeping UTF-8 byte offsets for slices.
+                    let regex = Regex(pattern, [RegexFlag.Unicode])
                     if (regexCache.size < maxCachedRegexCount) {
                         regexCache[pattern] = regex
                     }
@@ -1864,6 +1865,15 @@ private func appendPatternRune(out: StringBuilder, text: String, index: Int64): 
     let end = min(index + width, text.size)
     out.append(text[index..end])
     return end - index
+}
+
+// TextMate offsets are bytes. After a zero-width match the next scan
+// must start at a code point boundary, including inside nested captures.
+private func nextRuneOffset(line: String, offset: Int64): Int64 {
+    if (offset >= line.size) {
+        return line.size
+    }
+    return offset + utf8RuneWidth(line[offset])
 }
 
 private func utf8RuneWidth(lead: UInt8): Int64 {

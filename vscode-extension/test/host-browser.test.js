@@ -103,6 +103,15 @@ test('actual extension Host, worker and themed Chromium keep one shell through w
   const anchor = source.indexOf('H中😀llo'), active = anchor + 'H中😀llo'.length;
   h.editor.selections = [{ anchor, active }]; h.events.selection({ textEditor: h.editor }); await h.host.outgoing;
   await page.waitForFunction(() => CSS.highlights.get('markit-selection')?.size > 0);
+  const colors = await page.evaluate(() => {
+    const node = document.querySelector('#markit-preview-article p');
+    return ['::selection', '::highlight(markit-selection)'].map(pseudo => {
+      const style = getComputedStyle(node, pseudo);
+      return [style.backgroundColor, style.color];
+    });
+  });
+  assert.deepEqual(colors[0], colors[1]);
+  assert.notEqual(colors[0][0], 'rgba(0, 0, 0, 0)');
   await page.evaluate(() => MarkitPreview.selection.copy('source')); await until(() => h.clipboard.length > 0);
   assert.equal(h.clipboard.at(-1), source.slice(anchor, active)); assert.equal(h.doc.fullReads, 1);
   h.editor.visibleRanges = [{ start: source.indexOf('Filler 10') }]; h.events.scroll({ textEditor: h.editor }); await h.host.outgoing;
@@ -111,6 +120,22 @@ test('actual extension Host, worker and themed Chromium keep one shell through w
     return paragraph && Math.abs(paragraph.getBoundingClientRect().top - 24) < 10;
   });
   assert.equal(h.host.interaction({ view, sourceVersion: applied.sourceVersion, renderRevision: applied.renderRevision }), record);
+  // Reverse direction mid-document without rebuilding the layout on every frame.
+  const motion = await page.evaluate(async () => {
+    const view = MarkitPreview.nativeView, original = view.blockEntries;
+    let scans = 0;
+    view.blockEntries = () => { scans++; return original(); };
+    const start = scrollY;
+    for (const step of [24, 24, 24, -16, -16]) {
+      window.scrollBy(0, step);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
+    view.blockEntries = original;
+    return { start, end: scrollY, scans };
+  });
+  assert(motion.start > 0);
+  assert.equal(motion.end, motion.start + 40);
+  assert(motion.scans <= 1);
   await page.evaluate(() => { document.querySelector('#markit-preview-article').scrollIntoView(); });
   if (process.env.MARKIT_QA_DIR) { await fs.mkdir(process.env.MARKIT_QA_DIR, { recursive: true }); await page.screenshot({ path: path.join(process.env.MARKIT_QA_DIR, 'actual-host-theme.png'), fullPage: true }); }
   assert.deepEqual(context.errors, []); assert.deepEqual(context.missing, []);

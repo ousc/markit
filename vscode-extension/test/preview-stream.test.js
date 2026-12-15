@@ -32,13 +32,14 @@ function harness() {
   const document = {getElementById:id=>elements.get(id.replace('markit-preview-','')),documentElement:{lang:''},addEventListener:(key,value)=>callbacks.set('document:'+key,value)};
   const window = {MarkitNativeView:{identity,create:()=>nativeView},MarkitSelection:{create:()=>bridge},
     MarkitEditEffects:{create:()=>({cancel:()=>effects.push('cancel'),run:(changes,enabled)=>effects.push(['run',changes,enabled])})},scrollTo(){}};
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../media/preview.js'),'utf8'),{
+  const sandbox = {
     window,document,acquireVsCodeApi:()=>({postMessage:value=>messages.push(value),setState(){}}),
     addEventListener:(key,value)=>callbacks.set(key,value),performance:{now:()=>now},scrollY:0,
     requestAnimationFrame:callback=>{frame=callback;return 1;},
     setTimeout(callback,delay){timers.set(++timerId,{callback,at:now+delay});return timerId;},clearTimeout:id=>timers.delete(id)
-  });
-  return {elements,messages,calls,effects,selection,nativeView,document,advance,scroll(){callbacks.get('scroll')();frame();},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../media/preview.js'),'utf8'), sandbox);
+  return {elements,messages,calls,effects,selection,nativeView,document,advance,scroll(y = 0){sandbox.scrollY = y; callbacks.get('scroll')();},
     send:message=>callbacks.get('message')({data:message})};
 }
 const view = {generation:1,workerEpoch:'worker',workspaceId:'workspace',sessionId:'session',documentId:'doc'};
@@ -109,4 +110,22 @@ test('scrolling pauses progressive DOM growth and releases queued transactions i
   assert.equal(h.calls.filter(call => call[0] === 'apply').length, 0);
   h.advance(1);
   assert.deepEqual(h.calls.filter(call => call[0] === 'apply').map(call => call[1]), [continuation, edit]);
+});
+
+test('preview scrolling continuously tracks the latest offset and ignores stale editor reveals', () => {
+  const h = harness(); initialize(h);
+  h.nativeView.cursor = { sourceVersion: 0, renderRevision: 1 };
+  let scans = 0, top = 0;
+  const node = { closest: () => null, matches: () => true,
+    getBoundingClientRect: () => ({ top, bottom: top + 100, height: 100 }) };
+  h.nativeView.blockEntries = () => { scans++; return [{ node, start: 0, end: 100 }]; };
+  const positions = () => h.messages.filter(m => m.type === 'scroll').map(m => m.offsetUtf16);
+  for (const y of [10, 20, 30, 40, 35, 30]) {
+    top = -y; h.scroll(y);
+    h.send({ type: 'scroll', view, ...h.nativeView.cursor, offsetUtf16: 0 });
+    h.advance(16);
+    if (y === 20) assert.deepEqual(positions(), [44]);
+  }
+  assert.deepEqual(positions(), [44, 64, 54]);
+  assert.equal(scans, 1);
 });

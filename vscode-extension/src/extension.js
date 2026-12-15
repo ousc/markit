@@ -25,7 +25,7 @@ function activate(context) {
   function currentEditor() { return vscode.window.visibleTextEditors.find(e => fileKey(e.document.uri.fsPath) === host?.active?.key); }
   function currentSelection(editor) {
     const record = host?.active;
-    if (!editor || !record?.applied || record.document.version !== record.versions.get(record.applied.sourceVersion) ||
+    if (!editor || editor.document !== record?.document || !record?.applied || record.document.version !== record.versions.get(record.applied.sourceVersion) ||
         record.sourceVersion !== record.applied.sourceVersion) return;
     return { view: host.view(), sourceVersion: record.applied.sourceVersion, renderRevision: record.applied.renderRevision };
   }
@@ -58,7 +58,9 @@ function activate(context) {
       const target = previous.position;
       if (previous.version === editor.document.version && Date.now() <= previous.until) {
         const sameTop = top === target || (top.line !== undefined && top.line === target.line);
-        if (sameTop) return;
+        // VS Code can animate revealRange through several unrelated top lines.
+        // While the preview is driving, none of those are editor gestures.
+        if (sameTop || (previous.mode === vscode.TextEditorRevealType.AtTop && top.line !== undefined)) return;
         if (range.end?.line !== undefined && target.line >= top.line && target.line <= range.end.line &&
             (previous.mode === vscode.TextEditorRevealType.Default || range.end.line === editor.document.lineCount - 1)) {
           scrollEchoes.set(editor, { ...previous, position: top, mode: undefined });
@@ -234,6 +236,10 @@ function activate(context) {
       pendingScroll = undefined;
       if (!bounded(message.offsetUtf16) || !host.interaction(message)) return;
       const position = editor.document.positionAt(message.offsetUtf16);
+      const previous = scrollEchoes.get(editor);
+      if (position.line !== undefined && previous?.mode === vscode.TextEditorRevealType.AtTop &&
+          previous.version === editor.document.version && previous.position.line === position.line &&
+          Date.now() <= previous.until) return;
       revealFromPreview(editor, new vscode.Range(position, position), vscode.TextEditorRevealType.AtTop);
     } else if (message.type === 'copy' && panel.active) {
       if (message.mode === 'visible' && typeof message.text === 'string' && message.text.length <= 16 * 1024 * 1024) await vscode.env.clipboard.writeText(message.text);
@@ -287,7 +293,12 @@ function activate(context) {
         resource && vscode.workspace.getWorkspaceFolder(resource) ? vscode.ConfigurationTarget.WorkspaceFolder : vscode.ConfigurationTarget.Global);
       if (selectedDocument) await follow(selectedDocument, true);
     }),
-    vscode.window.onDidChangeActiveTextEditor(editor => { if (editor?.document.languageId === 'markdown') void follow(editor.document); }),
+    vscode.window.onDidChangeActiveTextEditor(editor => {
+      if (editor?.document.languageId !== 'markdown') return;
+      scrollEchoes.delete(editor);
+      if (viewPrepared && !host?.disconnected && host?.active?.document === editor.document) return;
+      void follow(editor.document);
+    }),
     vscode.workspace.onDidChangeTextDocument(event => {
       if (!host || event.document.uri.scheme !== 'file' || !event.contentChanges.length) return;
       const project = host.projects.find(p => fileKey(p.configPath) === fileKey(event.document.uri.fsPath));

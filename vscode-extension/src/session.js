@@ -258,6 +258,7 @@ class SessionHost extends EventEmitter {
     if (!cancellation(response.code) && response.code !== 'CANCELLED') accepted(response);
   }
   setVisible(visible) {
+    if (visible === this.visible) return;
     this.visible = visible;
     if (!visible) { this.scheduler.pause(); void this.cancel().catch(e => this.emit('failure', e)); }
     else { this.scheduler.resume(); if (this.active) this.schedule(this.active); }

@@ -70,3 +70,44 @@ test('hidden panel preserves source ACKs and resumes current display without a n
   h.panel.visible=true;h.events.viewState();await until(()=>h.host.active.applied?.sourceVersion===2);
   assert.equal(h.clients.length,1);assert.equal(h.doc.fullReads,1);
 });
+
+test('changing focus without changing documents does not reinitialize or flush the preview', async t => {
+  const h = harness({ saved: true }); t.after(() => h.dispose());
+  await h.commands.get('markit.preview')();
+  await until(() => h.posted.some(message => message.type === 'scroll'));
+  const view = h.host.view(), count = h.clients[0].calls.length;
+  h.events.active(undefined);
+  h.events.viewState();
+  h.events.active(h.editor);
+  h.events.viewState();
+  await turn(); await turn();
+  assert.deepEqual(h.host.view(), view);
+  assert.equal(h.clients[0].calls.length, count);
+});
+
+test('animated reveals do not feed intermediate top lines back to the preview', async t => {
+  const h = harness({ saved: true, initialText: 'a\nb\nc\nd\ne\nf\ng\nh' }); t.after(() => h.dispose());
+  await h.commands.get('markit.preview')();
+  await until(() => h.posted.some(message => message.type === 'scroll'));
+  const record = h.host.active;
+  const scope = { view: h.host.view(), sourceVersion: record.sourceVersion, renderRevision: record.applied.renderRevision };
+  h.doc.positionAt = offset => ({ line: Math.floor(offset / 2), character: offset % 2 });
+  h.doc.offsetAt = position => position.line * 2 + position.character;
+  const scroll = line => {
+    h.editor.visibleRanges = [{ start: { line, character: 0 } }];
+    h.events.scroll({ textEditor: h.editor });
+  };
+  let reveals = 0;
+  h.editor.revealRange = () => { reveals++; };
+  h.posted.length = 0;
+  for (const offsetUtf16 of [12, 13, 10]) h.receive({ type: 'scroll', ...scope, offsetUtf16 });
+  await turn();
+  assert.equal(reveals, 2);
+  for (const line of [1, 3, 6, 5]) scroll(line);
+  await h.host.outgoing;
+  assert.equal(h.posted.filter(m => m.type === 'scroll').length, 0);
+  h.events.active(h.editor);
+  scroll(4);
+  await h.host.outgoing;
+  assert.deepEqual(h.posted.filter(m => m.type === 'scroll').map(m => m.offsetUtf16), [8]);
+});
